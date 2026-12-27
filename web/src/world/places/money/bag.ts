@@ -5,7 +5,7 @@ import type { LaunchVault } from "./launch-vault";
 import type { NameOf } from "./names";
 import type { MONEY } from "./words";
 
-type Look = Pick<ReturnType<typeof useRecover>, "balances" | "classHoldings" | "otherVaults" | "classVaults" | "unreadable" | "ethLeg"> & { newCoinVault?: NewCoins | null };
+type Look = Pick<ReturnType<typeof useRecover>, "balances" | "classHoldings" | "otherVaults" | "classVaults" | "unreadable" | "ethLeg"> & Partial<Pick<ReturnType<typeof useRecover>, "needEther" | "ethUnread">> & { newCoinVault?: NewCoins | null };
 export type Thing = {
   key: string; /** What the way out calls it, and what a person calls it. */ label: string; coin: string; /** Only the coin itself says that this is its name: its address stands beside it. */ own: boolean; address?: string;
   /** As the chain has it; null where the engine could not say how much. */ n: string | null; note?: string;
@@ -17,6 +17,7 @@ export type Bag = {
   /** How many transactions all of that takes. */ steps: number;
   eth: { goes: string; stays: string } | null;
   /** In yet another vault: not this time. */ later: Thing[];
+  /** The account's own ETH would have to pay for bringing it, and there is not enough. */ dry: Thing[]; /** Or nobody could read whether there is. */ dryUnread: boolean;
   /** What stays in the launch vault: only where the look itself said nothing about it. */ launch: LaunchVault; /** What nobody could read. */ unread: string[];
   /** Whatever the vaults have to say for themselves. */ notes: string[];
   /** Nothing is known to stay behind and everything was read, the vaults' own past too. Only then may the bow say "all". */ all: boolean;
@@ -33,16 +34,16 @@ const plainly: NameOf = (label) => ({ name: label, own: false });
 export function bagOf(r: Look, launch: LaunchVault, nameOf: NameOf = plainly): Bag {
   const things = (list: readonly Raw[]): Thing[] => list.map((b, i) => { const address = b.token ?? b.address, c = nameOf(b.symbol, address); return { key: address ?? `${b.symbol} ${i}`, label: b.symbol, coin: c.name, own: c.own, address, n: exact(b.amount), note: b.note }; });
   const later = things(r.otherVaults.flatMap((v) => v.holdings)), unread = r.unreadable.filter((u) => u !== NEW_COIN_VAULT), notes = r.classVaults.flatMap((v) => (v.note ? [v.note] : []));
-  const vault = things(r.classHoldings), fresh = things(r.newCoinVault?.holdings ?? []), stays: LaunchVault = r.newCoinVault === undefined ? launch : { state: r.newCoinVault && !r.newCoinVault.vault ? "unread" : "none" };
+  const vault = things(r.classHoldings), fresh = things(r.newCoinVault?.holdings ?? []), dry = things(r.needEther ?? []), stays: LaunchVault = r.newCoinVault === undefined ? launch : { state: r.newCoinVault && !r.newCoinVault.vault ? "unread" : "none" };
   return {
-    goes: things(r.balances), vault, fresh, steps: stepsOut(vault.length, fresh.length), eth: r.ethLeg ? { goes: exact(r.ethLeg.recoverable)!, stays: exact(r.ethLeg.reserve)! } : null, later, launch: stays, unread,
-    notes, all: stays.state === "none" && !later.length && !unread.length && !notes.length,
+    goes: things(r.balances), vault, fresh, steps: stepsOut(vault.length, fresh.length), eth: r.ethLeg ? { goes: exact(r.ethLeg.recoverable)!, stays: exact(r.ethLeg.reserve)! } : null, later, dry, dryUnread: !!r.ethUnread, launch: stays, unread,
+    notes, all: stays.state === "none" && !later.length && !dry.length && !unread.length && !notes.length,
   };
 }
 /** Discs for the picture: what goes stands in the bag, what stays lies beside it. */
 export function pictureOf(b: Bag) {
   const disc = (t: Thing) => ({ id: t.key, tag: t.coin.replace(/^\$/, "").slice(0, 6), seed: t.key }), all = [...b.goes, ...b.vault, ...b.fresh], goes = all.filter((t, i) => all.findIndex((u) => u.key === t.key) === i).map(disc);
-  return { goes: (b.eth ? [...goes.slice(0, 7), { id: "eth", tag: "ETH", seed: "eth" }] : goes.slice(0, 8)), stays: b.later.map(disc).slice(0, 4) };
+  return { goes: (b.eth ? [...goes.slice(0, 7), { id: "eth", tag: "ETH", seed: "eth" }] : goes.slice(0, 8)), stays: [...b.later, ...b.dry].map(disc).slice(0, 4) };
 }
 
 type Words = { word: keyof typeof MONEY } | { text: string };
@@ -78,7 +79,9 @@ export function endedWord(error: string): { say: keyof typeof MONEY; why: keyof 
   if (error.startsWith("a first step was sent, operation ")) return { say: "vaultNo", why: "firstWhy" }; return null;
 }
 
-const RAW: [RegExp, keyof typeof MONEY][] = [[/^that isn't a 32-byte owner key/, "rawKey"], [/^no owner key/, "rawNoKey"], [/^this browser doesn't hold that wallet|^(this wallet has )?no owner signer|^recovery needs an owner that can sign/, "rawNotHere"], [/^this key does not control the account shown|^this owner controls /, "rawOther"], [/^could not start recovery|^the site would not issue a recovery ticket/, "rawShut"], [/^couldn't reach the recovery service/, "rawAway"], [/^couldn't read that wallet|wallet grant could not be read/, "rawUnread"], [/^enter a valid destination|^destination is not a valid/, "rawTo"], [/^check what's in it first|^nothing was sent\. Check what's in it/, "rawLook"], [/^recovery needs a bundler/, "rawBundler"], [/^recovery failed\.$/, "rawNo"]];
+/** The fee was to be paid by the house, and it was not. Whether the account's own ETH can pay it instead decides what is offered. */
+export const NOBODY_PAID = /^refusing to recover: nobody (paid|pays) the network fee/, OWN_CAN_PAY = /^refusing to recover: nobody paid the network fee .*and the ETH in your account can pay it\. Nothing was sent\.$/, OWN_UNREAD = /^refusing to recover: nobody paid the network fee .*and the ETH in your account could not be read\. Nothing was sent\.$/;
+const RAW: [RegExp, keyof typeof MONEY][] = [[OWN_CAN_PAY, "rawFeeOwn"], [OWN_UNREAD, "rawFeeUnread"], [NOBODY_PAID, "rawFee"], [/^nothing was sent: the network fee is only paid to your own wallet, and the ETH/, "gasUnread"], [/^nothing was sent: the network fee is only paid to your own wallet/, "feeElse"], [/^that isn't a 32-byte owner key/, "rawKey"], [/^no owner key/, "rawNoKey"], [/^this browser doesn't hold that wallet|^(this wallet has )?no owner signer|^recovery needs an owner that can sign/, "rawNotHere"], [/^this key does not control the account shown|^this owner controls /, "rawOther"], [/^could not start recovery|^the site would not issue a recovery ticket/, "rawShut"], [/^couldn't reach the recovery service/, "rawAway"], [/^couldn't read that wallet|wallet grant could not be read/, "rawUnread"], [/^enter a valid destination|^destination is not a valid/, "rawTo"], [/^check what's in it first|^nothing was sent\. Check what's in it/, "rawLook"], [/^recovery needs a bundler/, "rawBundler"], [/^recovery failed\.$/, "rawNo"]];
 /** What the way out answers, in our words. A sentence that nobody foresaw stays as it came: it is about somebody's money. */
 export function saidOf(error: string, say: (key: keyof typeof MONEY) => string): string {
   const known = RAW.find(([r]) => r.test(error)); if (known) return say(known[1]);

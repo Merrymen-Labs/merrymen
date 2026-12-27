@@ -8,8 +8,8 @@ import { Address, Bow, Gold, Paper, Pegs, Plate, Quill, Say, Tick, Why } from ".
 import { useWords } from "../../words";
 import { saidOf, type Bag, type Thing } from "./bag";
 import { Boards, Golds } from "./bits";
-import type { NameOf } from "./names";
-import { Amount, Stays, useNote } from "./out-bag";
+import { short, type NameOf } from "./names";
+import { Amount, NotPaid, Stays, useNote } from "./out-bag";
 import type { Recover } from "./out-door";
 import { cleaned, whereOf, type Where } from "./pay";
 import { MONEY } from "./words";
@@ -19,8 +19,8 @@ const WHY: Record<Exclude<Where, "ok">, keyof typeof MONEY> = { none: "needAddre
 
 export function Whither({ r, whose, onWhose, onBack }: { r: Recover; whose: Whose; onWhose: (w: Whose) => void; onBack: () => void }) {
   const say = useWords("money", MONEY), o = useOwner(), { kind, told } = whose;
-  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, ...[...r.classHoldings, ...r.newCoins].map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])], vaults: [r.classVault, r.newCoinVault?.vault, ...r.classVaults.map((v) => v.vault), o.account?.status.grant && grantTrencher(o.account.status.grant)?.vault] }), ask = kind === "exchange" && !told;
-  const why = ask ? say("askThem") : w === "ok" ? null : say(WHY[w]), field = useRef<HTMLDivElement>(null);
+  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, ...[...r.classHoldings, ...r.newCoins].map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])], vaults: [r.classVault, r.newCoinVault?.vault, ...r.classVaults.map((v) => v.vault), o.account?.status.grant && grantTrencher(o.account.status.grant)?.vault] }), ask = kind === "exchange" && !told, far = w === "ok" && (r.noEther || r.ethUnread) && !r.feePaid ? (r.ethUnread ? "gasUnread" : "feeElse") : null;
+  const why = ask ? say("askThem") : far ? say(far) : w === "ok" ? null : say(WHY[w]), field = useRef<HTMLDivElement>(null);
   useEffect(() => { if (kind) field.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [kind]);
   return <>
     <Say>{say("whereSay")}</Say>
@@ -28,6 +28,7 @@ export function Whither({ r, whose, onWhose, onBack }: { r: Recover; whose: Whos
     {kind && <div ref={field} className="mny-ask">
       {kind === "exchange" && <><Why>{say("askFirst")}</Why><Tick checked={told} onChange={(on) => onWhose({ kind, told: on })}>{say("toldYes")}</Tick></>}
       <Quill value={r.to} onChange={(v) => r.setTo(cleaned(v))} label={say(kind === "own" ? "toOwn" : "toExchange")} placeholder={say("likeWallet")} lines={2} autoComplete="off" error={r.to.trim() && w !== "ok" && w !== "none" ? say(WHY[w]) : undefined} hint={w === "ok" ? say("isFull") : undefined} />
+      {kind === "own" && r.feePaidTo && <><Why quiet>{say("feeHome")}</Why><p className="mny-side">{r.feePaidTo.map((a) => <Gold key={a} small onPress={() => r.setTo(normalizeAddr(a))}>{say("useMine", { address: short(a) })}</Gold>)}</p></>}{kind === "own" && r.feeNot === "wallet" && <NotPaid why="wallet" />}{far && <p className="mny-told mny-told-no" role="status">{say(far)} {far === "gasUnread" ? <Gold small busy={r.checkBlocked} onPress={r.check}>{say("lookAgain")}</Gold> : <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold>}</p>}
       <Boards><Plate disabled={why !== null || r.recoverBlocked} why={why ?? undefined} onPress={r.recover}>{say("readBack")}</Plate></Boards>
       {r.error && <p className="mny-told mny-told-no" role="alert">{saidOf(r.error, say)}</p>}
     </div>}
@@ -45,7 +46,7 @@ export function SayBack({ r, bag, name, nameOf, onYes, onNo }: { r: Recover; bag
         {bag.steps > 1 && (bag.goes.length > 0 || bag.eth) && <li className="mny-goes-s">{say("fromAccount")}</li>}<Things list={bag.goes} />
         {bag.eth && <li><span>{say("eth")}</span><span className="mny-n"><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></span></li>}
       </ul>
-      {bag.eth && <p className="mny-stay">{say("ethStays", { n: bag.eth.stays })}</p>}{!bag.eth && <p className="mny-stay">{say("ethKept")}</p>}{bag.steps > 1 && <p className="mny-stay">{say("vaultsWhy", { n: bag.steps })}</p>}
+      <p className="mny-stay">{r.housePays ? say("feeOut") : bag.eth ? say("ethStays", { n: bag.eth.stays }) : say("ethKept")}</p>{bag.steps > 1 && <p className="mny-stay">{say("vaultsWhy", { n: bag.steps })}</p>}
       {[...bag.vault, ...bag.fresh, ...bag.goes].map((t, i) => t.note && <p key={i} className="mny-stay"><b>{t.coin}.</b> {noted(t.note)}</p>)}{bag.notes.map((n) => <p key={n} className="mny-stay">{noted(n)}</p>)}
       <Stays bag={bag} name={name} nameOf={nameOf} ruled />
       <p className="mny-back-to">{say("toThis")}</p><Address value={to} label={say("toThis")} copy={false} />

@@ -224,3 +224,15 @@ describe("the partner prompt is unchanged", () => {
     }
   });
 });
+
+describe("who pays when money goes out", () => {
+  it("nobody is sent for ETH to take dollars home while the house pays for it, and nothing is said of it otherwise", async () => {
+    const env = { MERRYMEN_HOSTED: "1", MERRYMEN_BUNDLER_API_KEY: "k", MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID: "sp_test" }, had = Object.keys(env).map((k) => [k, process.env[k]] as const), said = /Merrymen pays the network fee when your owner takes dollars/;
+    try {
+      assert.doesNotMatch((await ask(undefined)).system, said);
+      Object.assign(process.env, env);
+      assert.match((await ask(undefined)).system, said);
+      assert.doesNotMatch((await ask(undefined, { surface: "partner" })).system, said);
+    } finally { for (const [k, v] of had) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+});

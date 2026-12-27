@@ -85,12 +85,12 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
             <Golds><Gold onPress={stopWatching}>{say("notSigned")}</Gold><Back /></Golds></>}
           {/* What was typed is still there for whoever comes back without having signed. */}
           {converting && <div hidden={waiting}><Convert key={way} coin={way === "eth" ? "eth" : "sol"} agent={agent} name={name} onLeave={startWatch} /></div>}
-          {!waiting && !converting && (way === "ether" ? <Ether agent={agent} name={name} network={network} converts={converts} wei={wei} sponsored={sponsored} chain={chain} />
+          {!waiting && !converting && (way === "ether" ? <Ether agent={agent} name={name} network={network} converts={converts} wei={wei} sponsored={sponsored} homePaid={status.withdrawalPaid === true} chain={chain} />
             : way === "usdg" ? <>
               <Say size="m">{say("usdgHere")}</Say>
               {still ? <OnTheWay came={still} straight={!relay} chain={chain} /> : converts && agentUsdg === null ? <Line art="warning">{say("unreadCash")} {say("unreadCashWhy")}</Line> : null}
               <AddressSheet value={agent} name={name} only={say(converts ? "usdgOnly" : "usdgTest", { network })} not={say("usdgOther")} />
-              {sponsored ? <Why quiet>{say("feePaid")}</Why> : needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : null}
+              {sponsored ? <Why quiet>{status.withdrawalPaid ? `${say("feePaidShort")} ${say("feePaidOut")}` : say("feePaid")}</Why> : needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : null}
               {converts && <Fold label={say("whichUsdg")}><div className="mny-fold mny-which"><p>{say("whichUsdgWhy")}</p><Address value={CASH.USDG} label={say("usdgOwn")} /></div></Fold>}
               <Private agent={agent} chainId={chainId} on={who !== "check"} />
               <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds></>

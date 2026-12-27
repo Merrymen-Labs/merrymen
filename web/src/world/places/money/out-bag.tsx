@@ -33,13 +33,21 @@ export function Stays({ bag, name, nameOf, onAsk, onAgain, ruled }: { bag: Bag; 
   if (l.state === "holds") lines.push(["launch", <>{l.coins ? say(l.coins === 1 ? "launchOne" : "launchCoins", { n: l.coins, name }) : say("launchCash", { usd: amount(l.usdg), name })}{l.coins && l.usdg >= 0.01 ? ` ${say("launchAnd", { usd: amount(l.usdg) })}` : ""}{onAsk ? <> <Gold small onPress={onAsk}>{say("launchAsk", { name })}</Gold></> : null}</>]);
   if (l.state === "unread") lines.push(["launch?", <>{say("launchUnread")}{onAgain ? <> <Gold small onPress={onAgain}>{say("retry")}</Gold></> : null}</>]);
   if (bag.later.length) lines.push(["later", <>{say("notInBag", { what: bag.later.map((t) => `${t.n ?? say("someOf")} ${t.coin}`).join(", ") })} {say("laterWhy")}</>]);
+  if (bag.dry.length) lines.push(["dry", <>{say("notInBag", { what: bag.dry.map((t) => `${t.n ?? say("someOf")} ${t.coin}`).join(", ") })} {say(bag.dryUnread ? "gasUnread" : "dryWhy")}</>]);
   if (unread) lines.push(["unread", <>{say("couldNot", { names: unread })}{onAgain ? <> <Gold small onPress={onAgain}>{say("retry")}</Gold></> : null}</>]);
   if (!lines.length) return null;
-  return ruled ? <>{lines.map(([k, w]) => <p key={k} className="mny-stay">{w}</p>)}</> : <>{lines.map(([k, w]) => <Line key={k} art={k === "later" || k === "launch" ? "box" : "warning"}>{w}</Line>)}</>;
+  return ruled ? <>{lines.map(([k, w]) => <p key={k} className="mny-stay">{w}</p>)}</> : <>{lines.map(([k, w]) => <Line key={k} art={k === "later" || k === "launch" || k === "dry" ? "box" : "warning"}>{w}</Line>)}</>;
 }
 
-export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgain, onLook, looked, onKey, byKey, on, below }: {
-  r: Recover; bag: Bag; name: string; nameOf: NameOf; /** A little ETH is in there, too little to leave. */ dust: boolean; /** Nobody named the account: say which one was looked at. */ whole: boolean; onWhere: () => void; onAsk: (() => void) | null; onAgain: () => void;
+/** Why nobody pays the fee, and what mends it. */
+const NOT_PAID = { signin: { why: "feeSignIn", go: "/you", act: "signIn" }, wallet: { why: "feeLink", go: "/money#other-wallet", act: "feeLinkAct" }, today: { why: "feeToday" }, little: { why: "feeLittle" } } as const satisfies Record<string, { why: keyof typeof MONEY; go?: string; act?: keyof typeof MONEY }>;
+export function NotPaid({ why }: { why: keyof typeof NOT_PAID }) {
+  const say = useWords("money", MONEY), n = NOT_PAID[why];
+  return <Line art="lamp">{say(n.why)}{"go" in n && <> <Gold small href={n.go}>{say(n.act)}</Gold></>}</Line>;
+}
+
+export function InIt({ r, bag, name, nameOf, paysHere, dust, whole, onWhere, onAsk, onAgain, onLook, looked, onKey, byKey, on, below }: {
+  r: Recover; bag: Bag; name: string; nameOf: NameOf; /** Merrymen pays the network fee on this service. */ paysHere?: boolean; /** A little ETH is in there, too little to leave. */ dust: boolean; /** Nobody named the account: say which one was looked at. */ whole: boolean; onWhere: () => void; onAsk: (() => void) | null; onAgain: () => void;
   /** One more coin to look for, by its address. Null where the look is not made here. */ onLook: ((address: string) => void) | null; looked: readonly string[]; onKey: () => void; byKey: boolean; /** A private withdrawal that is not finished lies on top; the way to begin one stands below. */ on: ReactNode; below: ReactNode;
 }) {
   const say = useWords("money", MONEY), noted = useNote(), row = (t: Thing) => <Row key={t.key} art={<Face coin={t.coin} />} title={<span translate="no">{t.coin}</span>} right={<Amount n={t.n} />} under={t.own && t.address ? say("ownName", { address: short(t.address) }) : undefined} note={t.note && noted(t.note)} />, mayAsk = onAsk && bag.fresh.some((t) => !/^USDG$/i.test(t.label));
@@ -58,9 +66,9 @@ export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgai
     {bag.steps > 1 && <Why quiet>{say(bag.steps === 2 ? "vaultWhy" : "vaultsWhy", { n: bag.steps })}{mayAsk ? <> <Gold small onPress={onAsk}>{say("launchAsk", { name })}</Gold></> : null}</Why>}
     {bag.notes.map((n) => <Line key={n} art="warning">{noted(n)}</Line>)}
     <Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />
-    {gasUnread ? <><Say size="m">{say("gasUnread")}</Say><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></> : r.needsGas && r.smartAccount ? <>
-      <Say size="m">{say("noGas")}</Say><AddressSheet value={r.smartAccount} name={say("address")} only={say("etherOnly", { network: say(r.activeChain === 4663 ? "netReal" : "netTest") })} /><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></>
-      : <><Why>{say("noHalf")}</Why><Boards><Plate onPress={onWhere} disabled={!r.canSubmit} why={say("noBundler")}>{say("whereTo")}</Plate></Boards>{!r.canSubmit && <Golds><Gold small href="/settings">{say("toSettings")}</Gold></Golds>}</>}
+    {gasUnread ? <><Say size="m">{say("gasUnread")}</Say><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></> : r.needsGas && paysHere && r.feeNot === "unheard" ? <><Say size="m">{say("feeUnheard")}</Say><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></> : r.needsGas && r.smartAccount ? <>
+      {r.feeNot && r.feeNot !== "unheard" && <NotPaid why={r.feeNot} />}<Say size="m">{say("noGas")}</Say><AddressSheet value={r.smartAccount} name={say("address")} only={say("etherOnly", { network: say(r.activeChain === 4663 ? "netReal" : "netTest") })} /><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></>
+      : <>{r.feePaidTo && <Line art="lamp">{say("feeHome")}</Line>}<Why>{say("noHalf")}</Why><Boards><Plate onPress={onWhere} disabled={!r.canSubmit} why={say("noBundler")}>{say("whereTo")}</Plate></Boards>{!r.canSubmit && <Golds><Gold small href="/settings">{say("toSettings")}</Gold></Golds>}</>}
     {mine}{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
     <Golds>{below}<Back /></Golds>
   </>;

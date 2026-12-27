@@ -458,6 +458,21 @@ describe("the look after the vaults' steps", () => {
   });
 });
 
+it("SOMEBODY ELSE WHO SHOULD PAY AND DOES NOT: nothing is signed, and it is said whether the account's own ETH could", async () => {
+  const sponsor = async (): Promise<never> => { throw new Error("not today"); };
+  for (const [eth, said] of [[0n, "there is not enough ETH in your account to pay it"], [1n, "there is not enough ETH in your account to pay it"], [10n ** 17n, "the ETH in your account can pay it"]] as const) {
+    chain = new Chain().put(USDG, ACCOUNT, 20_000_000n); chain.eth = eth;
+    await assert.rejects(fetchAll({ sponsor }), new RegExp(`^Error: refusing to recover: nobody paid the network fee \\(not today\\), and ${said}\\. Nothing was sent\\.$`));
+    assert.deepEqual([chain.ops.length, chain.eth], [0, eth]);
+  }
+  // A speck of ETH fetches nothing out of a vault, and holds up nothing: what is in the account is still asked for.
+  chain = new Chain().put(USDG, ACCOUNT, 20_000_000n).put(coin(1), NEW_VAULT, 7n); chain.eth = 1000n;
+  await assert.rejects(fetchAll({ sponsor }), /nobody paid the network fee \(not today\)/);
+  // The first step was paid with their own ETH, so the last one is too: the paper said so.
+  chain = new Chain().put(USDG, ACCOUNT, 20_000_000n).put(coin(1), NEW_VAULT, 7n);
+  await fetchAll({ sponsor }); assert.deepEqual([nowhere(), chain.ops.length], [[], 2]);
+});
+
 it("MORE TOKENS THAN ONE OPERATION MOVES: so many go, the rest is named, and the ETH stays to fetch them", async () => {
   chain = new Chain();
   const many = Array.from({ length: 70 }, (_, i) => coin(i));

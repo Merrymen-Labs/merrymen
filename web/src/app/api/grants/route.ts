@@ -58,6 +58,7 @@ import { getIdentityStore } from "@merrymen/identity-store";
 import { getSettingsStore } from "@merrymen/settings-store";
 import { ledgerHasAgent, mintAndNameAgent } from "@/lib/first-name";
 import { deriveKernelAccountAddress } from "@/lib/derive-account";
+import { withdrawalPolicy } from "@/lib/sponsored-withdrawal-store";
 import { archiveCurrentGrant, GrantArchiveError, removeSelfHostedGrant } from "@/lib/grant-archive";
 import { stopLocalSolanaForKill, stopSolanaForKill } from "../../../../../worker/src/solana-kill";
 import { perpsHalf, stopLocalPerpsForKill, stopLocalPerpsGrantForRenewal, stopPerpsForKill, type PerpsHalf } from "../../../../../worker/src/perps-kill";
@@ -192,9 +193,11 @@ export interface AgentStatus {
    * while the child refused every trade. Same reasoning as `mode` above.
    *
    * null/absent means the agent has not said yet, which is not the same as no.
-   * WITHDRAWAL IS NEVER SPONSORED, whatever this says.
+   * It says nothing about a withdrawal: `withdrawalPaid` does.
    */
   gasSponsored?: boolean | null;
+  /** The house pays the network fee of money that goes to a wallet its owner has proven to be theirs (lib/sponsored-withdrawal.ts), which this service decides itself. Absent: the account pays it. */
+  withdrawalPaid?: true;
   /**
    * WHAT IS STOPPING THIS AGENT TRADING FOR REAL, as the child resolved it.
    *
@@ -1255,9 +1258,9 @@ export async function GET(req: Request) {
   const hostedTenant = isHostedMode() ? tenantOf(req) : undefined;
   let left = budget();
   /** For an owner without a permission in force. Best effort: what cannot be read is not said. */
-  const lastKnown = async (asker: Asker): Promise<Pick<AgentStatus, "last">> => {
+  const lastKnown = async (asker: Asker): Promise<Pick<AgentStatus, "last" | "withdrawalPaid">> => {
     const last = wallet === "spot" ? await whileItAnswers(left(), readLastAccount(asker), () => null) : null;
-    return last ? { last } : {};
+    return last ? { last, ...(asker !== LOCAL && withdrawalPolicy() ? { withdrawalPaid: true as const } : {}) } : {};
   };
   const perpsUnread = () => NextResponse.json(
     { error: "Couldn't read your Perps wallet. Please try again.", ownerFacing: true },
@@ -1420,6 +1423,7 @@ export async function GET(req: Request) {
     workerStale,
     mode,
     gasSponsored,
+    ...(hostedTenant && wallet === "spot" && withdrawalPolicy() ? { withdrawalPaid: true as const } : {}),
     liveBlocker,
     energy,
     ...(day ?? {}),

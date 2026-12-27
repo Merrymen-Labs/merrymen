@@ -5,7 +5,7 @@ import { formatEther } from "viem";
 import { Address, Art, Fold, Gold, Plate, Receipt, Say, Why } from "../../kit";
 import type { SweepRes } from "../../logic/useRecover";
 import { useWords } from "../../words";
-import { endedWord, exact, needsEther, onceMore, saidOf, stuckWord } from "./bag";
+import { endedWord, exact, needsEther, NOBODY_PAID, onceMore, OWN_CAN_PAY, saidOf, stuckWord } from "./bag";
 import { Boards, Golds, Line } from "./bits";
 import { clock } from "./figures";
 import type { NameOf } from "./names";
@@ -56,8 +56,8 @@ export function Unsure({ chain, busy, error, onLook }: { chain: string | null; b
     <Boards>{chain ? <Plate href={chain}>{say("lookChain")}</Plate> : null}</Boards><Golds><Gold busy={busy} onPress={look}>{say("lookIn")}</Gold><Gold href="/money">{say("toMoney")}</Gold></Golds>
     {looked && !busy && error && <p className="mny-told mny-told-no" role="alert">{say("noLook")}</p>}{error && <Exactly words={[error]} />}</Page>;
 }
-export function NotSent({ error, busy, onTry, onLook, onBack }: { error: string; busy: boolean; onTry: () => void; onLook: () => void; onBack: () => void }) {
-  const say = useWords("money", MONEY), w = endedWord(error);
+export function NotSent({ error, busy, onTry, onOwn, onLook, onBack }: { error: string; busy: boolean; onTry: () => void; /** The fee was not paid for: with the account's own ETH, after another look at the paper. */ onOwn?: () => void; onLook: () => void; onBack: () => void }) {
+  const say = useWords("money", MONEY), w = endedWord(error), own = !!onOwn && OWN_CAN_PAY.test(error);
   // The coins of the separate vault may lie in the account by now: then the next step is a look, not the same press again.
-  return <Page say={say(w?.say ?? "notSent")} why={w ? say(w.why) : saidOf(error, say)}><Boards>{w ? <Plate busy={busy} onPress={onLook}>{say("lookAgain")}</Plate> : <Plate busy={busy} onPress={onTry}>{say("retry")}</Plate>}</Boards><Golds>{!w && <Gold busy={busy} onPress={onLook}>{say("lookAgain")}</Gold>}<Gold onPress={onBack}>{say("back")}</Gold></Golds>{w && <Exactly words={[error]} />}</Page>;
+  return <Page say={say(w?.say ?? "notSent")} why={w ? say(w.why) : saidOf(error, say)}><Boards>{w ? <Plate busy={busy} onPress={onLook}>{say("lookAgain")}</Plate> : own ? <Plate busy={busy} onPress={onOwn}>{say("payOwn")}</Plate> : <Plate busy={busy} onPress={onTry}>{say("retry")}</Plate>}</Boards><Golds>{own ? <Gold busy={busy} onPress={onTry}>{say("retry")}</Gold> : NOBODY_PAID.test(error) && <Gold href="/deposit#ether">{say("noFeeAct")}</Gold>}{!w && <Gold busy={busy} onPress={onLook}>{say("lookAgain")}</Gold>}<Gold onPress={onBack}>{say("back")}</Gold></Golds>{w && <Exactly words={[error]} />}</Page>;
 }

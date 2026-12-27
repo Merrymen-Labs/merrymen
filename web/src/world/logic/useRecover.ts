@@ -12,7 +12,7 @@ import type { LocalAccount } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { listSavedWallets, loadGrant } from "@/lib/session";
 import { isAddr, normalizeAddr } from "@/lib/address";
-import { planFromBrowser, sweepFromBrowser, redact, type BrowserWallet } from "@/lib/recover-client";
+import { paidCoin, planFromBrowser, sweepFromBrowser, redact, type BrowserWallet, type FeeNot } from "@/lib/recover-client";
 import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { privyEnabled } from "@/lib/privy-client";
 import { trustedSavedGrant } from "@/lib/saved-grant-binding";
@@ -25,6 +25,8 @@ import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 export interface Balance {
   symbol: string;
   amount: string;
+  /** Said by every look; a screen's own rows may leave it out. */
+  address?: string;
 }
 /**
  * A holding in the account's class vault — a SEPARATE contract, so it appears
@@ -132,6 +134,8 @@ const ownerOf = (key: string) => {
 export const MAINNET = 4663;
 export const TESTNET = 46630;
 const NONE: readonly string[] = [];
+const ONLY_HOME = "nothing was sent: the network fee is only paid to your own wallet, and this account has no ETH to pay it to another address.";
+const ETH_UNREAD = "nothing was sent: the network fee is only paid to your own wallet, and the ETH in this account could not be read.";
 
 export type RecoverOptions = Parameters<typeof useRecover>[0];
 
@@ -239,6 +243,13 @@ export function useRecover({
   const [unsure, setUnsure] = useState(false);
   /** The account has no ETH, and sending costs a little: nothing can leave until some arrives. */
   const [needsGas, setNeedsGas] = useState(false);
+  /** The house pays the fee, to these wallets of the owner's own; and the ETH the account had at that look. */
+  const [fee, setFee] = useState<{ to: readonly string[]; wei: bigint; /** Nobody could read the ETH, or what a step costs: that is not "none". */ unread: boolean; /** Enough for a step of its own. */ enough: boolean } | null>(null);
+  /** Why the house doesn't pay, where it has something to say about it. */
+  const [feeNot, setFeeNot] = useState<FeeNot | null>(null);
+  const feePaid = !!fee && fee.to.some((a) => a.toLowerCase() === normalizeAddr(to).toLowerCase()), ethUnread = !!fee?.unread, noEther = fee?.wei === 0n && !ethUnread;
+  /** What costs ETH of its own stays. A speck of it is none, unless it goes to an address nobody pays for: there the account tries it as it always did. */
+  const dry = !!fee && (ethUnread || noEther || (!fee.enough && (feePaid || !isAddr(to))));
   /** Every coin worth asking about: this account's own list, what the server names for it, and what was asked for here. */
   const coins = (account: string, chain: number, own?: readonly string[]) => {
     const same = server?.smartAccount?.toLowerCase() === account.toLowerCase() && (server.chainId ?? chain) === chain;
@@ -453,6 +464,8 @@ export function useRecover({
       setLooked(w);
       setWorkedOutFrom(signIn ? "sign-in" : own ? "key" : null);
       setNeedsGas(b.needsGas);
+      setFee(b.feePaidTo?.length ? { to: b.feePaidTo, wei: b.gasWei, unread: b.unreadable.some((u) => u === "eth" || u === "gas price"), enough: b.nativeRecoverableWei > 0n } : null);
+      setFeeNot(b.feeNot ?? null);
       setUnsure(false);
       // The one thing that stops a sweep dead, said BEFORE they press it.
       if (b.needsGas) {
@@ -466,14 +479,17 @@ export function useRecover({
     setBusy(null);
   }
 
-  async function sweepInBrowser() {
+  /** `own`: the fee was not paid for after all, and the owner says to take it from the account's ETH. That is another paper, and it is read back again. */
+  async function sweepInBrowser(own = false) {
     setError(null);
+    if (own) setFee(null);
     // Nobody sends what nobody has looked at.
     if (!known) return setError("check what's in it first.");
     if (!isAddr(to)) {
       setError("enter a valid destination address (0x + 40 hex).");
       return;
     }
+    if (fee && !own && !feePaid && (noEther || ethUnread)) return setError(ethUnread ? ETH_UNREAD : ONLY_HOME);
     // The wallet that was looked at, signed for by whoever is signed in now.
     const w = looked && (looked.ownerKey || privyOwner)
       ? { ...looked, ...(looked.ownerKey ? {} : { ownerAccount: privyOwner!.account }) }
@@ -515,7 +531,8 @@ export function useRecover({
       .join(", ");
     if (
       !(await answered(
-        `Sweep ${list} to ${normalizeAddr(to)}?\n\nThis is real and irreversible. The account keeps a little ETH to pay for gas.` +
+        `Sweep ${list} to ${normalizeAddr(to)}?\n\nThis is real and irreversible. ${housePays && !own ? "Merrymen pays the network fee." : "The account keeps a little ETH to pay for gas."}` +
+          (needEther.length ? `\n\nNOT in this sweep: ${needEther.map((h) => `${h.amount} ${h.symbol}`).join(", ")}. ${ethUnread ? "Nobody could read whether the account has ETH to pay for moving it." : "The account has not enough ETH to pay for moving it."}` : "") +
           (alsoHeld
             ? `\n\nNOT in this sweep: ${alsoHeld}, held in another of your class vaults. Run this again afterwards to move it.`
             : ""),
@@ -539,7 +556,7 @@ export function useRecover({
             }
           : undefined;
       leaveOut(smartAccount, normalizeAddr(to));
-      const r = await sweepFromBrowser(withShown(w, newCoins), normalizeAddr(to) as `0x${string}`, approvedClass, balances.map((b) => b.symbol));
+      const r = await sweepFromBrowser(withShown(w, newCoins), normalizeAddr(to) as `0x${string}`, approvedClass, balances.map((b) => b.symbol), feePaid && !own);
       forgetOut(smartAccount);
       setResult(withUnlooked(r as unknown as SweepRes, newCoinVault));
     } catch (e) {
@@ -596,13 +613,13 @@ export function useRecover({
   const clientSide = site.current === "many";
 
   // Balances/addresses come from the pasted-key plan if present, else the GET ctx.
-  const balances = plan?.balances ?? ctx?.balances ?? [];
+  const looksAt = plan?.balances ?? ctx?.balances ?? [];
   // MONEY THE ACCOUNT DOES NOT HOLD. A class position sits in a separate
   // PonsClassVault contract, so it is in no `balances` entry — and this panel
   // never mentioned the vault at all. The engine has always swept it
   // (recover.ts:591-638); the screen simply did not say so, which on a
   // withdrawal confirmation is the difference between consent and a surprise.
-  const classHoldings = plan?.classHoldings ?? ctx?.classHoldings ?? [];
+  const inClass = plan?.classHoldings ?? ctx?.classHoldings ?? [], classHoldings = dry ? [] : inClass;
   const classVault = plan?.classVault ?? ctx?.classVault ?? null;
   /**
    * Every vault, falling back to the primary one for a server that predates it.
@@ -616,17 +633,24 @@ export function useRecover({
   const classVaults =
     plan?.classVaults ??
     ctx?.classVaults ??
-    (classVault ? [{ vault: classVault, version: null, note: null, holdings: classHoldings }] : []);
+    (classVault ? [{ vault: classVault, version: null, note: null, holdings: inClass }] : []);
   const otherVaults = classVaults.filter(
     (v) => v.holdings.length > 0 && v.vault.toLowerCase() !== (classVault ?? "").toLowerCase(),
   );
   /** The vault for new coins, as this look found it. Undefined: nobody looked there, and that is not "nothing is there". */
-  const newCoinVault = plan ? plan.newCoinVault : ctx?.newCoinVault;
+  const newVault = plan ? plan.newCoinVault : ctx?.newCoinVault, newCoinVault = dry && newVault ? { ...newVault, holdings: [] } : newVault;
   /** What lies in it, and leaves with this press. */
   const newCoins = newCoinVault?.holdings ?? [];
   const smartAccount = plan?.smartAccount ?? ctx?.smartAccount;
   const explorer = plan?.explorer ?? ctx?.explorer;
   const activeChain = plan?.chainId ?? ctx?.chainId ?? chainId;
+  // WHOSE FEE NOBODY PAYS. The house pays for the coins every withdrawal knows, and only for the last step. Everything
+  // else goes with the account's own ETH, and stays where there is not enough of it (worker recover.ts, `sponsor`).
+  const stuck = (b: Balance) => dry && !paidCoin(activeChain)(b.address);
+  const balances = looksAt.filter((b) => !stuck(b));
+  const needEther: Balance[] = [...looksAt.filter(stuck), ...(dry ? [...inClass, ...(newVault?.holdings ?? [])].map((h) => ({ symbol: h.symbol, amount: h.amount, address: h.token })) : [])];
+  /** All of it goes in the one step that is paid for. */
+  const housePays = feePaid && classHoldings.length === 0 && newCoins.length === 0 && balances.length > 0 && balances.every((b) => paidCoin(activeChain)(b.address));
   // CAN THIS WITHDRAWAL BE SUBMITTED AT ALL?
   //
   // Hosted, the answer is always yes: the relay holds the house bundler key, and
@@ -654,9 +678,11 @@ export function useRecover({
   const ethLeg = (() => {
     const raw = plan?.nativeRecoverableWei;
     if (raw === undefined) return null;
+    const fmt = (v: bigint) => (Number(v) / 1e18).toFixed(9);
+    // Nothing has to stay for a fee that somebody else pays, unless it is to fetch something later.
+    if (housePays && needEther.length === 0) return fee!.wei >= 1_000_000_000n ? { recoverable: fmt(fee.wei), reserve: "0" } : null;
     const wei = BigInt(raw);
     if (wei <= 0n) return null;
-    const fmt = (v: bigint) => (Number(v) / 1e18).toFixed(9);
     return { recoverable: fmt(wei), reserve: fmt(BigInt(plan?.nativeReserveWei ?? "0")) };
   })();
 
@@ -765,6 +791,8 @@ export function useRecover({
   // useRecover.test.ts holds the two together.
   const check = () => void (clientSide ? checkInBrowser() : checkPasted());
   const recover = () => void (clientSide ? sweepInBrowser() : sweep());
+  /** The fee was not paid for: the same once more, out of the account's own ETH. Where the look found too little of that, it left things out for it, so it looks again first. */
+  const recoverOwn = () => (fee?.enough ? void sweepInBrowser(true) : check());
   const checkBlocked = busy !== null;
   const recoverBlocked = busy !== null || !canSubmit || !isAddr(to);
   const fromSignIn = workedOutFrom === "sign-in", fromKey = workedOutFrom === "key";
@@ -788,6 +816,6 @@ export function useRecover({
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     classVaults, otherVaults, newCoinVault, newCoins, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
     check, recover, checkBlocked, recoverBlocked, addressUnfinished, hand, privyOwner,
-    keySavedHere, fromSignIn, fromKey, unsure, needsGas, chainExplorer, openError, askForKey, canLook,
+    keySavedHere, fromSignIn, fromKey, unsure, needsGas, feePaidTo: fee?.to ?? null, feeNot, feePaid, housePays, noEther, ethUnread, needEther, recoverOwn, chainExplorer, openError, askForKey, canLook,
   };
 }

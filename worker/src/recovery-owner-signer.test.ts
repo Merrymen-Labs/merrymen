@@ -156,11 +156,12 @@ describe("the construction cannot drift between planning and signing", () => {
 });
 
 describe("what the refactor must not have loosened", () => {
-  it("recovery is still SELF-PAYING — no paymaster anywhere in the engine", () => {
-    // The relay refuses any op carrying paymaster fields, so a paymaster here
-    // would not be sponsored, it would simply be rejected. More importantly,
-    // house-sponsored withdrawals are a thing this system deliberately cannot do.
-    assert.doesNotMatch(RECOVER_CODE, /paymaster/i, "the recovery engine must not attach a paymaster");
+  it("recovery is SELF-PAYING unless its caller brings somebody who pays, and then for the last step only", () => {
+    // The engine never looks for a paymaster itself: it has no address of one, no client for one and no policy.
+    assert.doesNotMatch(RECOVER_CODE, /createPaymasterClient|createSponsor|sponsorshipPolicyId|getPaymaster/, "the engine must not choose a payer");
+    assert.match(RECOVER_CODE, /const op = await opts\.sponsor!\(callData\)/);
+    assert.equal(RECOVER_CODE.match(/await sponsored\(await/g)?.length, 1, "one step, and one only");
+    assert.match(RECOVER_CODE, /if \(opts\.sponsor\) \{[\s\S]*await sponsored\(await/, "and only where the caller brought one");
   });
 
   it("the two-operation shape survives: sweep the vault, re-read, then transfer", () => {

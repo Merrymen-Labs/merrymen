@@ -11,8 +11,9 @@
  *
  * The sudo validator has no session-key policies attached, so recovery is not
  * bound by the per-trade / daily caps — it can move the whole balance in one op.
- * The account pays its own gas from its native ETH (no paymaster), exactly like
- * the trading executor. Nothing here transmits the key: it signs one UserOp
+ * The account pays its own gas from its native ETH. A caller can bring somebody
+ * who pays for the last step instead (`sponsor`): that one is asked first. When the
+ * answer is no the caller is told so, and whether the account's own ETH can pay. Nothing here transmits the key: it signs one UserOp
  * locally and only the signed op reaches the bundler.
  */
 
@@ -928,6 +929,14 @@ export function nativeSweep(heldWei: bigint, gasPriceWei: bigint, tokens = 0): {
   return { sweep: heldWei - reserve, reserve };
 }
 
+/** An operation somebody else pays for, as it goes over the wire, with every number in it but the owner's signature. */
+export type SponsoredOp = Partial<Record<"factory" | "factoryData", Hex>> &
+  Record<"sender" | "nonce" | "callData" | "callGasLimit" | "verificationGasLimit" | "preVerificationGas" | "maxFeePerGas" | "maxPriorityFeePerGas" | "paymaster" | "paymasterData" | "paymasterVerificationGasLimit" | "paymasterPostOpGasLimit", Hex>;
+/** What nobody pays for, and the account cannot pay for either. Another look brings it once there is ETH. */
+const NEEDS_ETH = "there is not enough ETH in your account to pay for bringing it. Send a little ETH there first, then take money out once more for it.";
+/** The same where nobody could read how much ETH there is. */
+const ETH_UNREAD = "nobody could read whether there is ETH in your account to pay for bringing it. Take money out once more for it.";
+
 /** The chain carried a step out as a refusal: nothing moved. */
 class TurnedBack extends Error {}
 /** A step was sent and nobody has said what became of it. The next one would only take its place in the line, so none follows. */
@@ -992,6 +1001,13 @@ export async function recoverFunds(opts: {
    * A dead coin that nobody was shown holds nothing back.
    */
   shown?: readonly string[];
+  /**
+   * SOMEBODY ELSE PAYS THE FEE OF THE LAST STEP. Given the call, answers the
+   * whole operation with the fee paid for; throws when nobody will. It is held
+   * against this account and this call before it is signed. Left out: the
+   * account pays, as it always did.
+   */
+  sponsor?: (callData: Hex) => Promise<SponsoredOp>;
   /** How long a step that was sent is waited for, milliseconds. */
   waitMs?: number;
 }): Promise<RecoverResult> {
@@ -1257,7 +1273,11 @@ export async function recoverFunds(opts: {
    * which is the behaviour an owner running `merrymen recover` expects: get my
    * money out of wherever it is.
    */
-  const vaultsToSweep = approved
+  // What lies in a vault is fetched with the account's own ETH, and nobody else pays for that. Without enough for a
+  // step, or when that could not be read, it stays there and is named, and what is in the account goes all the same: only an approved sweep still has to happen or stop all.
+  const dry = opts.sponsor !== undefined && plan.nativeRecoverableWei === 0n, unreadEth = plan.unreadable.includes("eth") || plan.unreadable.includes("gas price");
+  if (dry) for (const h of [...(requireClass ? [] : plan.classHoldings), ...(newCoins?.holdings ?? [])]) skipped.push({ symbol: h.symbol, reason: unreadEth ? ETH_UNREAD : NEEDS_ETH });
+  const vaultsToSweep = dry && !requireClass ? [] : approved
     ? plan.classVaults.filter((v) => v.vault.toLowerCase() === approved.vault.toLowerCase())
     : plan.classVaults.filter((v) => v.holdings.length > 0);
   for (const target of vaultsToSweep) {
@@ -1357,7 +1377,7 @@ export async function recoverFunds(opts: {
   // ONE COIN THAT WILL NOT MOVE takes its whole operation down with it, and such
   // coins are found here more than anywhere. They are looked for before it is
   // sent; one that only shows itself on the chain is found by halves, and paid for.
-  if (newCoins) {
+  if (newCoins && !dry) {
     const vault = newCoins.vault!, data = (token: Address) => encodeFunctionData({ abi: TRENCHER_VAULT_ABI, functionName: "recover", args: [token] });
     const stays = (coins: readonly TokenBalance[], why: string) => {
       for (const h of coins) skipped.push({ symbol: h.symbol, reason: `${why} It is still in the vault ${vault}.` });
@@ -1373,7 +1393,7 @@ export async function recoverFunds(opts: {
           // What was answered, without the operation itself quoted back.
           const why = errorText(e instanceof BaseError ? e.details || e.shortMessage : e).replace(/\s+/g, " ").slice(0, 200);
           // Another press would end the same way. Smaller rounds are not tried: they would spend on launch coins what the dollars still need to leave.
-          if (/AA21|prefund/i.test(why)) return stays(coins, "there is not enough ETH in your account to pay for bringing it. Send a little ETH there first, then take money out once more for it.");
+          if (/AA21|prefund/i.test(why)) return stays(coins, NEEDS_ETH);
           return stays(coins, `the vault for new coins did not give it back (${why}). Take money out once more for it.`);
         }
         if (coins.length === 1) return stays(coins, `this coin does not let itself be moved: ${e.message}.`);
@@ -1499,17 +1519,54 @@ export async function recoverFunds(opts: {
     return { ...plan, txHash: null, to: opts.to, skipped, nativeSweptWei: 0n, nativeReservedWei };
   }
 
-  const calls = movable.map(leg);
-
   // The ETH leg goes LAST: a plain value transfer with no calldata. Ordering it
   // after the token moves means a token that reverts unexpectedly takes the ETH
   // down with it rather than the reverse — the account keeps its gas money and
   // the sweep can simply be retried.
-  if (nativeSweptWei > 0n) {
-    calls.push({ to: opts.to, value: nativeSweptWei, data: "0x" });
+  const callOf = (coins: readonly TokenBalance[], wei: bigint) => account.encodeCalls([...coins.map(leg), ...(wei > 0n ? [{ to: opts.to, value: wei, data: "0x" as Hex }] : [])]);
+
+  // ── SOMEBODY ELSE PAYS, WHERE SOMEBODY DOES ──────────────────────────────
+  //
+  // Only for the coins every withdrawal knows. One that only its owner knows
+  // goes with the account's own ETH where there is enough of it, and everything
+  // else goes with it then; otherwise it stays and is named.
+  //
+  // A NO STOPS HERE, before anything is signed: the owner agreed to a paper on which somebody else pays and all of the
+  // ETH goes. The way with their own ETH is another paper, so they are asked again (a call without `sponsor`). Only
+  // after a step they paid for themselves was it their own ETH all along, and then it pays for this one too.
+  let paid: Awaited<ReturnType<typeof sponsored>> | null = null;
+  if (opts.sponsor) {
+    const listedAt = new Set(sweepList(opts.chain.id).map((t) => t.address.toLowerCase())), known = movable.filter((b) => listedAt.has(b.address.toLowerCase())), rest = movable.filter((b) => !known.includes(b));
+    const held = now?.[0] ?? plan.gasWei, enough = now !== null && nativeSweep(...now, movable.length).sweep > 0n;
+    if (known.length > 0 && (rest.length === 0 || !enough)) {
+      // Nothing has to stay for the fee, so all of the ETH goes along, unless it is to fetch something later.
+      const wei = now && !keepGas && rest.length === 0 ? held : 0n;
+      try {
+        paid = await sponsored(await callOf(known, wei));
+        ({ sweep: nativeSweptWei, reserve: nativeReservedWei } = { sweep: wei, reserve: held - wei });
+        movable.splice(0, movable.length, ...known);
+        for (const b of rest) skipped.push({ symbol: b.symbol, reason: now ? NEEDS_ETH : ETH_UNREAD });
+      } catch (e) {
+        if (steps === 0) throw new Error(`refusing to recover: nobody paid the network fee (${errorText(e).slice(0, 200)}), and ${!now ? "the ETH in your account could not be read" : enough ? "the ETH in your account can pay it" : "there is not enough ETH in your account to pay it"}. Nothing was sent.`);
+      }
+    } else if (now && held === 0n) throw new Error("refusing to recover: nobody pays the network fee for these coins, and there is no ETH in your account to pay it. Nothing was sent.");
+  }
+  /** Taken only when it is this account's next operation, made the way this account is made, and does this and nothing else. */
+  async function sponsored(callData: Hex) {
+    const op = await opts.sponsor!(callData), [nonce, { factory, factoryData }] = await Promise.all([account.getNonce({ key: 0n }), account.getFactoryArgs()]);
+    const same = (a?: string, b?: string) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+    if (!same(op.sender, account.address) || !same(op.callData, callData) || BigInt(op.nonce) !== nonce || !same(op.factory, factory) || !same(op.factoryData, factoryData)) throw new Error("what came back is not this withdrawal");
+    if (!/^0x[0-9a-f]{40}$/i.test(op.paymaster) || BigInt(op.paymaster) === 0n) throw new Error("what came back is not paid for");
+    const n = (k: Exclude<keyof SponsoredOp, "factory" | "factoryData">) => BigInt(op[k]);
+    return {
+      sender: account.address, nonce, callData, ...(factory && factoryData ? { factory, factoryData } : {}), callGasLimit: n("callGasLimit"), verificationGasLimit: n("verificationGasLimit"), preVerificationGas: n("preVerificationGas"),
+      maxFeePerGas: n("maxFeePerGas"), maxPriorityFeePerGas: n("maxPriorityFeePerGas"), paymaster: op.paymaster, paymasterData: op.paymasterData, paymasterVerificationGasLimit: n("paymasterVerificationGasLimit"), paymasterPostOpGasLimit: n("paymasterPostOpGasLimit"),
+    };
   }
 
-  const userOpHash = await client.sendUserOperation({ callData: await account.encodeCalls(calls) });
+  // Signed out here: an owner who does not want to sign is not asked a second time for the other way.
+  const signed = paid && { ...paid, signature: await account.signUserOperation({ ...paid, signature: "0x" }) };
+  const userOpHash = await client.sendUserOperation(signed ?? { callData: await callOf(movable, nativeSweptWei) });
   const receipt = await heardOf(userOpHash);
   if (!receipt) {
     throw new Error(`the recovery was sent, operation ${userOpHash}, and no answer has come yet. Look at the destination before you try again.`);

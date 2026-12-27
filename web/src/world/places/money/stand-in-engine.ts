@@ -16,7 +16,7 @@ export const inVault = (amount = "512000", note: string | null = null): Any => {
 export const went = (to: string, more: Any = {}): Any => ({ ...found(), txHash: TX, to, skipped: [], explorer: "", nativeSweptWei: 984_000_000_000_000n, nativeReservedWei: 216_000_000_000_000n, ...more });
 
 export const engine = {
-  looks: [] as Wallet[], sends: [] as { wallet: Wallet; to: string; vault?: { vault: string; tokens: readonly string[] } }[],
+  looks: [] as Wallet[], sends: [] as { wallet: Wallet; to: string; vault?: { vault: string; tokens: readonly string[] }; /** The house was to pay the fee. */ paid?: true }[],
   look: (async () => found()) as (w: Wallet) => Promise<Any>, send: (async (_w, to) => went(to)) as (w: Wallet, to: string) => Promise<Any>,
   reset() { engine.looks.length = 0; engine.sends.length = 0; engine.look = async () => found(); engine.send = async (_w, to) => went(to); },
 };
@@ -29,5 +29,5 @@ export const chainSays = (_url: string, init?: RequestInit): Response | null => 
 const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }, load = loader._load;
 loader._load = function (this: unknown, id: string, ...rest: unknown[]) {
   const real = load.call(this, id, ...rest); if (id !== "@/lib/recover-client") return real;
-  return { ...(real as object), planFromBrowser: (w: Wallet) => { engine.looks.push(w); return engine.look(w); }, sweepFromBrowser: (wallet: Wallet, to: string, vault?: { vault: string; tokens: readonly string[] }) => { engine.sends.push({ wallet, to, vault }); return engine.send(wallet, to); } };
+  return { ...(real as object), planFromBrowser: (w: Wallet) => { engine.looks.push(w); return engine.look(w); }, sweepFromBrowser: (wallet: Wallet, to: string, vault?: { vault: string; tokens: readonly string[] }, _shown?: readonly string[], paid = false) => { engine.sends.push({ wallet, to, vault, ...(paid ? { paid } : {}) }); return engine.send(wallet, to); } };
 };

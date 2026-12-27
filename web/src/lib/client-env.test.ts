@@ -47,6 +47,9 @@ const knownServerModules = new Set([
   // How often one caller may ask, for the routes under app/api: node:net and the
   // session. What a page says about it is in lib/pace-words.ts.
   path.join(SRC, "lib", "pace.ts"),
+  // Whether the house pays for a withdrawal, and how often: a server's table, for
+  // the relay, /api/grants and the chat. The browser asks the relay's own route.
+  path.join(SRC, "lib", "sponsored-withdrawal-store.ts"),
   // Begins the coin list on a new server, for /api/health and /api/version.
   path.join(SRC, "lib", "begin-list.ts"),
   // Async server-page wrapper: next/headers cookies and the hosted gate are

@@ -125,7 +125,8 @@ interface Leg {
   data: Hex;
 }
 
-function legsOf(callData: Hex): Leg[] | { why: string } {
+/** What an operation does, call by call. Lenient about the encoding: who needs it exact encodes these again and compares. */
+export function legsOf(callData: Hex): Leg[] | { why: string } {
   // A hook-enabled account wraps the whole thing behind executeUserOp; the
   // execute() call follows immediately after that selector.
   let data = callData;

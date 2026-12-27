@@ -34,7 +34,7 @@ export function Fund({ account }: { account: AccountState }) {
   return <>
     {/* What money cannot mend is said before the address. */}
     {first && (first.kind === "recovery" ? <Paper><RecoveryNotice recovery={first.recovery} funds={first.funds} /></Paper> : <Note tone="warn">{first.say}</Note>)}
-    <p>Add dollars (USDG) to your merryman&apos;s account: send USDG, or convert ETH or SOL on the way in. You can withdraw any time; that needs a little ETH in the account for the network fee.</p>
+    <p>Add dollars (USDG) to your merryman&apos;s account: send USDG, or convert ETH or SOL on the way in. You can withdraw any time; {account.status.withdrawalPaid ? "Merrymen pays the network fee to a wallet you linked." : "that needs a little ETH in the account for the network fee."}</p>
     <Ways account={account} agent={grant.smartAccount} chainId={grant.chainId} />
     {after && <Note>{after.say}</Note>}
     {energy && <div className="o-quiet" role="status"><p>Energy{energy.view.spent ? " — spent for today, back at 00:00 UTC" : ""}: {energy.standing}. Full strength needs {energy.full} $MERRYMEN between your wallet and this account; below that your agent gets about a tenth of a standard day&apos;s AI reviews and new trades. Stop-losses, take-profits and your own orders are never limited; its own AI reviews — including of its open positions — are paced along with the rest.</p><p>{energy.route} Or change nothing — it carries on at this pace.</p></div>}

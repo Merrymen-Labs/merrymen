@@ -175,3 +175,13 @@ test("the agent's own report on its energy reaches an owner on both kinds of ser
   assert.equal(own.body.gasSponsored, false);
   assert.equal((own.body.energy as { level?: string } | null)?.level, "full");
 });
+
+test("whether money home is paid for is this service's own to say, and only with a policy of its own", async () => {
+  const set = (on: boolean) => { for (const [k, v] of [["MERRYMEN_BUNDLER_API_KEY", "k"], ["MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID", "sp_test"]] as const) if (on) process.env[k] = v; else delete process.env[k]; };
+  const had = process.env.MERRYMEN_BUNDLER_API_KEY;
+  try {
+    it.hosted(true); assert.equal("withdrawalPaid" in (await ask()).body, false);
+    set(true); assert.equal((await ask()).body.withdrawalPaid, true);
+    it.hosted(false); assert.equal("withdrawalPaid" in (await ask(null)).body, false);
+  } finally { set(false); if (had !== undefined) process.env.MERRYMEN_BUNDLER_API_KEY = had; }
+});

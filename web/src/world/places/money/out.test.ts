@@ -53,6 +53,73 @@ describe("what is in it", () => {
   it("one more coin, by its address, is looked for too", () => out({}, async (p) => { await p.tap("A coin is missing?"); await p.write("The coin's address", GRUB); await p.tap("Look for it too"); await settle(6); assert.equal(engine.looks.length, 2); assert.ok(engine.looks[1]!.grantTokens?.some((t) => t.toLowerCase() === GRUB)); has(p, "I looked for one more coin."); assert.equal(sent(), 0); }));
 });
 
+describe("when Merrymen pays the network fee", () => {
+  const paid = (more: Record<string, unknown> = {}) => found({ balances: [USDG], gasWei: 0n, needsGas: false, nativeRecoverableWei: 0n, nativeReserveWei: 0n, feePaidTo: [ME], ...more });
+  it("nobody is told to fetch ETH: it goes to their own wallet with one press for the address, and the paper says who pays", () => {
+    when(() => { engine.look = async () => paid(); });
+    return out({}, async (p) => {
+      has(p, "Merrymen pays the network fee to your own wallet.", "11.4"); hasNot(p, "ETH");
+      await p.tap("Where is it going?"); await p.tap("My own wallet"); await p.tap(/^Send it to 0x3f5c/); await p.tap("Read it back to me"); await settle(6);
+      has(p, "This goes", "Merrymen pays the network fee."); hasNot(p, "stays, to pay for it"); assert.equal(sent(), 0);
+      await p.tap("Send it all"); await settle(8); assert.deepEqual(engine.sends.map((s) => [s.to, s.paid]), [[ME, true]]);
+    });
+  });
+  it("to any other address it needs ETH of its own: that is said, and there is no way to the paper", () => { when(() => { engine.look = async () => paid(); }); return out({}, async (p) => { await toPaper(p); has(p, "Merrymen pays the network fee only to your own wallet. For any other address this account needs a little ETH first."); hasNot(p, "This goes"); assert.equal(sent(), 0); }); });
+  it("with ETH in it any address will do, and pays for itself as before", () => { when(() => { engine.look = async () => paid({ gasWei: 1_200_000_000_000_000n, nativeRecoverableWei: 984_000_000_000_000n, nativeReserveWei: 216_000_000_000_000n }); }); return out({}, async (p) => { await toPaper(p); has(p, "0.000216 ETH stays, to pay for it."); hasNot(p, "Merrymen pays"); await p.tap("Send it all"); await settle(8); assert.deepEqual(engine.sends.map((s) => [s.to, s.paid]), [[TO, undefined]]); }); });
+  it("and to their own wallet all of the ETH goes along", () => { when(() => { engine.look = async () => paid({ gasWei: 1_200_000_000_000_000n, nativeRecoverableWei: 984_000_000_000_000n, nativeReserveWei: 216_000_000_000_000n }); }); return out({}, async (p) => { await toPaper(p, ME); has(p, "0.0012", "Merrymen pays the network fee."); hasNot(p, "stays, to pay for it"); }); });
+  it("what costs ETH to fetch stays and is named, on both pages, and the bow doesn't say all", () => {
+    when(() => { engine.look = async () => paid({ ...inVault(), balances: [USDG, { symbol: "MOSS", address: MOSS, decimals: 18, amount: "5" }] }); });
+    return out({}, async (p) => {
+      const said = "Not in this bag: 5 MOSS, 512,000 GRUB. Bringing it costs a little ETH, and there isn't enough in here."; has(p, said); hasNot(p, "In a separate vault of yours");
+      await toPaper(p, ME); has(p, said); assert.ok(p.find("Send these")); assert.ok(!p.find("Send it all"));
+      await p.tap("Send these"); await settle(8); assert.deepEqual([sent(), engine.sends[0]!.vault], [1, undefined]);
+    });
+  });
+  it("the page about ETH no longer asks for it to take money out, only while that is paid for", async () => {
+    await out({ status: { gasSponsored: true, withdrawalPaid: true } }, (p) => { has(p, "Merrymen pays it, and the one for sending dollars to a wallet you linked too. Renewing still needs a little ETH."); }, { at: "/deposit#ether" });
+    await out({ status: { gasSponsored: true } }, (p) => { has(p, "Renewing and taking money out still need a little ETH."); }, { at: "/deposit#ether" });
+  });
+  it("it was not paid after all: nothing was sent, in plain words, with the old way beside it", () => {
+    when(() => { engine.look = async () => paid(); engine.send = async () => { throw new Error("refusing to recover: nobody paid the network fee (the sponsor would not pay this time), and there is not enough ETH in your account to pay it. Nothing was sent."); }; });
+    return out({}, async (p) => { await toPaper(p, ME); await p.tap("Send it all"); await settle(8); has(p, "The network fee wasn't paid this time, and there isn't enough ETH in here to pay it. Nothing was sent.", "Try again"); hasNot(p, "sponsor", "refusing"); assert.ok(p.find("Add a little")); });
+  });
+  const ETH = { gasWei: 1_200_000_000_000_000n, nativeRecoverableWei: 984_000_000_000_000n, nativeReserveWei: 216_000_000_000_000n };
+  const no = (end: string) => async () => { throw new Error(`refusing to recover: nobody paid the network fee (the sponsor would not pay this time), and ${end}. Nothing was sent.`); };
+  it("it was not paid, and the ETH in there can pay it: one press away, over a new paper that says what stays, and never by itself", () => {
+    when(() => { engine.look = async () => paid(ETH); engine.send = no("the ETH in your account can pay it"); });
+    return out({}, async (p) => {
+      await toPaper(p, ME); await p.tap("Send it all"); await settle(8); has(p, "Merrymen couldn't pay the network fee this time. Nothing was sent. The ETH in here can pay it.", "Try again"); assert.ok(!p.find("Add a little")); assert.equal(sent(), 1);
+      engine.send = async (_w, to) => went(to); await p.tap("Pay it with the ETH in here"); await settle(8);
+      has(p, "This goes", "0.000216 ETH stays, to pay for it."); hasNot(p, "Merrymen pays the network fee"); assert.equal(sent(), 1, "a paper is no yes");
+      await p.tap("Send it all"); await settle(8); assert.deepEqual(engine.sends.map((s) => [s.to, s.paid]), [[ME, true], [ME, undefined]]);
+    });
+  });
+  it("it was not paid, and how much ETH there is could not be read: that is said, not that there is none", () => { when(() => { engine.look = async () => paid(); engine.send = no("the ETH in your account could not be read"); }); return out({}, async (p) => { await toPaper(p, ME); await p.tap("Send it all"); await settle(8); has(p, "I couldn't read the ETH in here. Nothing was sent."); hasNot(p, "isn't enough"); }); });
+  it("ETH that could not be read is not none: the dollars go home, the rest is named, and to another address it looks again", () => {
+    when(() => { engine.look = async () => paid({ ...inVault(), unreadable: ["eth"] }); });
+    return out({}, async (p) => {
+      has(p, "Not in this bag: 512,000 GRUB.", "I couldn't read the ETH"); hasNot(p, "there isn't enough in here");
+      await toPaper(p, ME); await p.tap("Send these"); await settle(8); assert.deepEqual(engine.sends.map((s) => [s.to, s.paid, s.vault]), [[ME, true, undefined]]);
+    });
+  });
+  it("a speck of ETH is none: the dollars still go home, and what needs ETH to fetch is named", () => {
+    when(() => { engine.look = async () => paid({ ...inVault(), gasWei: 1000n }); });
+    return out({}, async (p) => { has(p, "Not in this bag: 512,000 GRUB."); await toPaper(p, ME); await p.tap("Send these"); await settle(8); assert.deepEqual(engine.sends.map((s) => [s.to, s.paid, s.vault]), [[ME, true, undefined]]); });
+  });
+  it("nobody pays, and why, with what mends it", async () => {
+    const none = (feeNot?: string) => when(() => { engine.look = async () => paid({ needsGas: true, feePaidTo: undefined, ...(feeNot ? { feeNot } : {}) }); }), on: Standing = { status: { withdrawalPaid: true } };
+    for (const [why, words, press] of [["wallet", "Merrymen pays the network fee to a wallet of yours, once you have linked it here.", "Link a wallet"], ["signin", "Merrymen pays the network fee once you are signed in.", null], ["today", "After midnight UTC it pays again.", null], ["little", "Merrymen pays the network fee from about one dollar up.", null]] as const) {
+      none(why); await out(on, (p) => { has(p, words); if (press) assert.match(p.find(press)!.getAttribute("href") ?? "", /\/money#other-wallet$/); });
+    }
+    none("unheard"); await out(on, async (p) => {
+      has(p, "I couldn't ask who pays the network fee."); hasNot(p, "Merrymen pays");
+      engine.look = async () => paid(); await p.tap("Look again"); await settle(8); has(p, "Merrymen pays the network fee to your own wallet."); assert.equal(sent(), 0);
+    });
+    none("unheard"); await out({}, (p) => hasNot(p, "I couldn't ask who pays"));
+    none(); await out({}, (p) => hasNot(p, "Merrymen pays", "I couldn't ask"));
+  });
+});
+
 describe("what lies in the launch vault", () => {
   const LAUNCH = "0x7e57000000000000000000000000000000007e57", FROG = "0x9d440000000000000000000000000000000033ef", LABEL = "0x9d44…33ef", inLaunch = (more: Record<string, unknown> = {}) => found({ newCoinVault: { vault: LAUNCH, note: null, holdings: [{ symbol: LABEL, address: FROG, raw: 5n, decimals: 9, amount: "1063408.120000" }, { ...USDG, amount: "2.500000", raw: 1n }], ...more } });
   const named: Standing = { status: { grant: { ...GRANT, grantFeatures: ["tradeable-v2", GRANT_TRENCHER], trencherVaultAddress: LAUNCH, trencherFactoryAddress: "0x7e57000000000000000000000000000000007e58" } } };

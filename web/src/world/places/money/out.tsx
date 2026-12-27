@@ -92,13 +92,13 @@ function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready 
   const key = (r.hand?.hand === "key" ? r.ownerKey.trim() || (o.account ? ownerKeyHere(o.account) : "") : "") as `0x${string}` | "";
   switch (view) {
     case "door": return <Door r={r} ready={ready} byKey={byKey} handed={handed} visitor={visitor} onKey={onKey} entering={entering} onEntering={setEntering} />;
-    case "bag": return <Privately account={r.smartAccount} chainId={r.activeChain} ownerKey={key || undefined} privyOwner={r.privyOwner} open={at === "private"}>{(on, below) => <InIt r={r} bag={bag} name={name} nameOf={nameOf} dust={dust} whole={byKey || r.fromSignIn || r.fromKey} onWhere={() => { setChosen(true); setTried(false); f.go(WHERE); }} onAsk={sellFirst} onAgain={again} onLook={r.clientSide && r.canLook ? (a) => setLooked((l) => [...l, a]) : null} looked={looked} onKey={() => onKey(true)} byKey={byKey} on={on} below={below} />}</Privately>;
+    case "bag": return <Privately account={r.smartAccount} chainId={r.activeChain} ownerKey={key || undefined} privyOwner={r.privyOwner} open={at === "private"}>{(on, below) => <InIt r={r} bag={bag} name={name} nameOf={nameOf} paysHere={o.account?.status.withdrawalPaid === true} dust={dust} whole={byKey || r.fromSignIn || r.fromKey} onWhere={() => { setChosen(true); setTried(false); f.go(WHERE); }} onAsk={sellFirst} onAgain={again} onLook={r.clientSide && r.canLook ? (a) => setLooked((l) => [...l, a]) : null} looked={looked} onKey={() => onKey(true)} byKey={byKey} on={on} below={below} />}</Privately>;
     case "where": return <Whither r={r} whose={whose} onWhose={setWhose} onBack={f.back} />;
     case "say": return <SayBack r={r} bag={bag} name={name} nameOf={nameOf} onYes={() => reply(true)} onNo={() => { reply(false); f.back(); }} />;
     case "signing": return <Signing />;
     case "gone": return <Gone res={res!} nameOf={nameOf} atMs={endedAt.current || Date.now()} explorer={r.chainExplorer} trades={trades} more={r.otherVaults.length > 0} onMore={() => { onAnew(); f.go(BAG, { replace: true }); }} onStop={() => f.go("/home#stop")} />;
     case "still": return <Still res={res!} nameOf={nameOf} onAgain={onAnew} />;
     case "unsure": return <Unsure chain={chain} busy={r.checkBlocked} error={r.error} onLook={again} />;
-    case "failed": return <NotSent error={r.error!} busy={r.checkBlocked} onTry={r.recover} onLook={again} onBack={() => { setTried(false); onHold(false); f.go(BAG, { replace: true }); }} />;
+    case "failed": return <NotSent error={r.error!} busy={r.checkBlocked} onTry={r.recover} onOwn={r.recoverOwn} onLook={again} onBack={() => { setTried(false); onHold(false); f.go(BAG, { replace: true }); }} />;
   }
 }

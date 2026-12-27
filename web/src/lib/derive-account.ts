@@ -33,6 +33,22 @@ export async function deriveKernelAccountAddress(owner: Address, chainId: number
   // the SDK to build enable-data out of it. Refuse here rather than downstream.
   const o = derivationOf(owner);
   if (!o.ok) return { ok: false, failure: "malformed", why: `the owner address is not usable: ${o.why}` };
+  const account = await viewAccountOf(owner, chainId, wallet);
+
+  // NOT `return account.address`. The SDK resolves this with a live
+  // getSenderAddress eth_call and, when the factory does not answer, carries on
+  // with the zero address and throws nothing. Returning it here would make the
+  // caller's equality test pass whenever BOTH sides failed the same way — see
+  // packages/core/src/derivation.ts for why that is worse than an error.
+  return derivationOf(account.address);
+}
+
+/**
+ * The same account as something to ask: its next nonce, how it is made, what a
+ * signature of its owner looks like. It can sign nothing. Its address can be
+ * the zero address (above), so whoever uses it compares that first.
+ */
+export async function viewAccountOf(owner: Address, chainId: number, wallet: GrantPurpose) {
   const chain = chainForId(chainId);
   // http() with no URL uses the chain's built-in default RPC — the same transport
   // the grants route already uses for balance reads.
@@ -57,17 +73,10 @@ export async function deriveKernelAccountAddress(owner: Address, chainId: number
     kernelVersion: KERNEL_V3_3,
   });
 
-  const account = await createKernelAccount(publicClient, {
+  return createKernelAccount(publicClient, {
     index: accountIndexForPurpose(wallet),
     entryPoint: getEntryPoint("0.7"),
     kernelVersion: KERNEL_V3_3,
     plugins: { sudo: ecdsaValidator },
   });
-
-  // NOT `return account.address`. The SDK resolves this with a live
-  // getSenderAddress eth_call and, when the factory does not answer, carries on
-  // with the zero address and throws nothing. Returning it here would make the
-  // caller's equality test pass whenever BOTH sides failed the same way — see
-  // packages/core/src/derivation.ts for why that is worse than an error.
-  return derivationOf(account.address);
 }

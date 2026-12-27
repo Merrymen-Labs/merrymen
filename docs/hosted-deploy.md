@@ -33,7 +33,8 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 - **LLM** (optional, for the strategist) — `GROQ_API_KEY` (free tier) or `ANTHROPIC_API_KEY`.
 - **Gas** — by default the smart account self-pays, so each armed tenant's smart account needs testnet ETH on 46630 from the Robinhood Chain faucet (see <https://docs.robinhood.com/chain/>). Set `MERRYMEN_SPONSOR_GAS=1` on the **orchestrator** and the house pays instead, out of the same Pimlico account as the bundler — tenants then fund USDG only. Two things to know before flipping it:
   - **Nothing in this repo caps cumulative spend.** The clamps bound a single operation (`PAYMASTER_GAS_MAX`, `GAS_BOUNDS.absoluteMax`), not a month. The **Pimlico sponsorship policy is the only real limit**, so create one scoped to the chain with per-sender and monthly caps and put its id in `MERRYMEN_SPONSORSHIP_POLICY_ID`. Without a policy id `paymasterContext` is undefined and sponsorship is unpoliced.
-  - **Withdrawal is never sponsored.** The recovery path pays its own fee out of the balance it is sweeping, so an account still needs a little ETH to get money back OUT. Every screen that mentions sponsorship says so; do not remove that caveat.
+  - **This does not pay for withdrawals.** Without the switch below the recovery path pays its own fee, so an account needs a little ETH to get money back OUT, and every screen that mentions sponsorship says so.
+- **Gas for money that goes home** — `MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID` on the **web** service, beside its `MERRYMEN_BUNDLER_API_KEY`. Off without it. The web service then puts a withdrawal together itself and has it sponsored under that policy, when a signed-in owner sends known coins (and the ETH beside them) from their own agent account to their own wallet, and nothing else is in it. Their own wallet is one they linked by signing with it, or the one they sign in with; the wallet that stands behind an X or email sign-in does not count, because nothing in the app sends coins on from there. At least one coin in it must be worth about a dollar. Everything else goes the old way, with the account's own ETH, and when the sponsor says no nothing is signed and the owner is asked again. Limits (`web/src/lib/sponsored-withdrawal.ts`): 3 operations and 0.0006 ETH for one account and day, the same for one sign-in with all its accounts, 200 operations and 0.01 ETH for everybody and day, 0.0003 ETH for one operation, all counted at the most an operation can cost and before the sponsor signs. Give it a policy of its own, scoped to the chain, with a daily cap a little above ours: that cap still holds if ours is ever wrong. To see what it does, look for `[withdraw-fee]` in the web log: one line for each operation that was signed and sent, a warning when half of everybody's day is gone and an error when all of it is. `withdraw_fee_days` in the shared database keeps the count of each day for 90 days (`*` is everybody). Both show the most it can cost; what it did cost is on the sponsor's own bill.
 
 ## 4. Environment, per service
 
@@ -51,6 +52,8 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_PUBLIC_ORIGIN` | the web service's public URL, e.g. `https://merrymen.up.railway.app` — auth binds signatures to it |
 | `PORT` | set by Railway automatically; `start:web` honours it |
 | `GROQ_API_KEY` *(or `ANTHROPIC_API_KEY`)* | **the dashboard chat's brain.** Not optional if you want the chat to think — see below |
+| `MERRYMEN_BUNDLER_API_KEY` | the Pimlico key, for the withdrawal relay |
+| `MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID` *(optional)* | Pimlico policy id (`sp_…`) that pays the network fee of money going home. Off without it; see step 3 |
 | `MERRYMEN_SOLANA` | **leave unset.** Solana stays off in production until its release gates are signed off; see [Solana (off in production)](#solana-off-in-production) |
 
 > **The chat needs a key on the WEB service, not just the orchestrator.**
@@ -71,7 +74,7 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_SPONSORSHIP_POLICY_ID` *(with the above)* | Pimlico policy id (`sp_…`) — where the real spend limits live |
 | `GROQ_API_KEY` *(optional)* | strategist brain |
 
-> The orchestrator must NOT get `MERRYMEN_SESSION_SECRET`. The web service needs no BUNDLER or RPC key — it signs nothing — but it does need its own LLM key for the dashboard chat, as above. The DEK is the one secret both hold. Children get the house keys but never the DEK / session secret / `DATABASE_URL` (the supervisor strips them at fork).
+> The orchestrator must NOT get `MERRYMEN_SESSION_SECRET`. The web service signs nothing; its bundler key is for the withdrawal relay, which hosted owners need to take money out. It also needs its own LLM key for the dashboard chat, as above. The DEK is the one secret both hold. Children get the house keys but never the DEK / session secret / `DATABASE_URL` (the supervisor strips them at fork).
 >
 > `MERRYMEN_SPONSOR_GAS` goes on the **orchestrator only**, and deliberately so. The dashboard does not read it: the worker reports whether it is sponsoring on its heartbeat, and the web service believes that report. Setting it on web would do nothing, and an earlier design where web resolved it for itself could have shown "fees are covered" while the child refused every trade — the two services have separate environments.
 
