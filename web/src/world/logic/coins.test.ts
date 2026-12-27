@@ -44,10 +44,17 @@ test("a change is in per cent, a time in milliseconds, and two coins of one name
 
 test("a window is drawn only when all of it is known, from its first day on where the coin is younger", () => {
   const bar = (at: number, close: number) => ({ at, open: close, high: close, low: close, close }), m1 = [bar(NOW - 14_000, 1), bar(NOW - 3_000, 2), bar(NOW - 60, 3)], h1 = [bar(NOW - 100 * 3_600, 4), bar(NOW - 7_200, 5)];
-  const see = (since: number | null, long: number, madeAt: number | null = null) => barsOfSeen({ at: NOW, since, coin: { madeAt }, m1, h1 }, long)?.map((b) => b.close) ?? null, H = 3_600, D = 86_400;
+  const see = (since: number | null, long: number, madeAt: number | null = null) => barsOfSeen({ at: NOW, since, allTo: null, coin: { madeAt }, m1, h1 }, long)?.map((b) => b.close) ?? null, H = 3_600, D = 86_400;
   assert.deepEqual([see(null, H), see(NOW - 1_800, H), see(NOW - H, H), see(NOW - H, 4 * H), see(NOW - 5 * D, 4 * H)], [null, null, [2, 3], null, [1, 2, 3]]);
   assert.deepEqual([see(NOW - 5 * D, D), see(NOW - 5 * D, 5 * D), see(NOW - D, 5 * D)], [[5], [4, 5], null], "a day and more, an hour each");
-  const ways = (madeAt: number | null, since = NOW - 9 * D) => [...waysOfSeen({ at: NOW, since, coin: { madeAt }, m1, h1 }, { h: H, h4: 4 * H, d: D, d5: 5 * D }).keys()];
+  const ways = (madeAt: number | null, since = NOW - 9 * D) => [...waysOfSeen({ at: NOW, since, allTo: null, coin: { madeAt }, m1, h1 }, { h: H, h4: 4 * H, d: D, d5: 5 * D }).keys()];
   assert.deepEqual([ways(NOW - 900), ways(NOW - 3 * H), ways(NOW - 20 * H), ways(null), ways(null, NOW - 5 * H)], [["h"], ["h", "h4"], ["h", "h4", "d"], ["h", "h4", "d", "d5"], ["h", "h4"]], "none that says the same as a shorter one");
   assert.deepEqual([see(NOW - 5 * D, Infinity), see(NOW - 5 * D, Infinity, NOW - 4 * D - 5 * H), see(NOW - 2 * H, Infinity, NOW - H)], [null, [4, 5], [2, 3]], "all of it only for one that is young enough");
+});
+
+test("where every trade is read a minute without one is a minute in which the price stood, up to what was read; where prices are asked for it stays a hole", () => {
+  const T = 1_800_000_000, bar = (at: number, close: number) => ({ at, open: close, high: close + 1, low: close, close }), one = { at: T + 30, since: T - 90_000, coin: { madeAt: null }, h1: [], m1: [bar(T - 3_900, 4), bar(T - 600, 7), bar(T - 180, 9)] };
+  const read = barsOfSeen({ ...one, allTo: T - 50 }, 3_600)!; assert.equal(read.length, 60); assert.deepEqual([read[0], read.at(-1)!.time], [{ time: T - 3_600, open: 4, high: 4, low: 4, close: 4 }, T - 60], "it stood where the last trade before had left it, and nothing is said about what was not read yet");
+  assert.deepEqual([read.find((b) => b.time === T - 600)!.high, read.find((b) => b.time === T - 540)!.high, read.at(-1)!.close], [8, 7, 9]);
+  assert.equal(barsOfSeen({ ...one, allTo: null }, 3_600)!.length, 2); assert.deepEqual(barsOfSeen({ ...one, m1: [], allTo: T }, 3_600), [], "never traded since we look: nothing is made up");
 });

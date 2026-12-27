@@ -96,7 +96,7 @@ describe("the list", () => {
 });
 
 describe("a coin on Robinhood Chain", () => {
-  const TRAP = coin({ address: at0x(77), symbol: "TRAP", facts: { sell: "no", mint: "unknown", stop: "yes", lock: "unknown" }, agree: "no" }), one: SeenOne = { at: AT, since: AT - 3_600, readTo: { robinhood: AT }, coin: TRAP, facts: [{ fact: "sell", answer: "no", value: null, checkedAt: AT - 60 }, { fact: "stop", answer: "yes", value: null, checkedAt: AT - 60 }], m1: [], h1: [] };
+  const TRAP = coin({ address: at0x(77), symbol: "TRAP", facts: { sell: "no", mint: "unknown", stop: "yes", lock: "unknown" }, agree: "no" }), one: SeenOne = { at: AT, since: AT - 3_600, allTo: AT, readTo: { robinhood: AT }, coin: TRAP, facts: [{ fact: "sell", answer: "no", value: null, checkedAt: AT - 60 }, { fact: "stop", answer: "yes", value: null, checkedAt: AT - 60 }], m1: [], h1: [] };
   const index = { token: at0x(77), name: "TRAP / WETH 1%", venue: "uniswap-v3-robinhood", priceUsd: 0.0123, reserveUsd: 84_000, fdvUsd: 1_200_000, volume24hUsd: 310_000, change24hPct: 42, buyers24h: 2_100, ageDays: 0.125, graduated: false, onCurve: false, verdict: null, buckets: null, poolId: `0x${"9".repeat(64)}`, dex: "uniswap-v3-robinhood" };
   const listed = (o: unknown): Server => ({ answer: (url, init) => (/\/api\/discoveries$/.test(url) ? json({ fetchedAt: AT, scanned: 9, indexUnreachable: false, rows: [index], graduated: 0, fresh: [], chain: { launchpad: true, meta: true, facts: true, clock: true }, verdictsWhy: null, truncated: false, degraded: false }) : server(null, o).answer!(url, init)) });
   it("says on its page what the finder knows of it, before anybody is asked to buy, in our lists or in none", async () => {
@@ -125,7 +125,7 @@ describe("looking for one", () => {
 });
 
 describe("a coin on Solana", () => {
-  const candle = (at: number, v: number) => ({ at, open: v, high: v, low: v, close: v }), one = (o: Partial<SeenOne> = {}): SeenOne => ({ at: AT, since: AT - 7_200, readTo: { solana: AT }, coin: bonk(), facts: [{ fact: "sell", answer: "yes", value: null, checkedAt: AT - 600 }, { fact: "mint", answer: "yes", value: null, checkedAt: AT - 60 }], m1: [candle(AT - 7_200, 0.00002), candle(AT - 3_660, 0.00003), candle(AT - 60, 0.0000214)], h1: [], ...o });
+  const candle = (at: number, v: number) => ({ at, open: v, high: v, low: v, close: v }), one = (o: Partial<SeenOne> = {}): SeenOne => ({ at: AT, since: AT - 7_200, allTo: null, readTo: { solana: AT }, coin: bonk(), facts: [{ fact: "sell", answer: "yes", value: null, checkedAt: AT - 600 }, { fact: "mint", answer: "yes", value: null, checkedAt: AT - 60 }], m1: [candle(AT - 7_200, 0.00002), candle(AT - 3_660, 0.00003), candle(AT - 60, 0.0000214)], h1: [], ...o });
   it("says its price and its age, what was checked, and what nobody knows; and asks nobody to buy it", () => visit(`/t/${BONK}`, server(null, one()), (p) => {
     assert.match(p.text(), /\$0\.0000214/); assert.ok(p.text().includes(say("priceAt", { when: "just now" })), p.text());
     for (const k of ["sellYes", "mintYes", "stopNot", "lockNot", "holdersNot", "topTenNot", "lookOnly"] as const) assert.ok(p.hill().includes(say(k)), k); assert.ok(p.hill().includes(say("checkedAgo", { ago: "10 minutes ago" })));

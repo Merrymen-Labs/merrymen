@@ -92,13 +92,17 @@ export function inTurn<R extends FoundRow>(rows: readonly R[], order: Order, spa
 
 const FOUR_HOURS = 4 * 3_600, FIVE_DAYS = 5 * DAY_S;
 /** A piece of a coin's way, as the finder keeps it: four hours a minute each, five days an hour each. */
-export interface SeenWay { at: number; /** From when on the finder knows this coin's price. */ since: number | null; coin: Pick<SeenCoin, "madeAt"> | null; m1: readonly SeenBar[]; h1: readonly SeenBar[] }
+export interface SeenWay { at: number; /** From when on the finder knows this coin's price. */ since: number | null; /** Up to here every trade was read: a minute that is missing is one in which the price stood. Null: prices are asked for, and what is missing is not known. */ allTo: number | null; coin: Pick<SeenCoin, "madeAt"> | null; m1: readonly SeenBar[]; h1: readonly SeenBar[] }
 export interface SeenBar { at: number; open: number; high: number; low: number; close: number }
 /** The prices of one window, `long` seconds back or from the coin's first day on. Null: the finder does not know all of it, and a piece of a day is not to be shown as a day. */
 export function barsOfSeen(one: SeenWay, long: number): Bar[] | null {
   const begun = Math.max(one.at - long, one.coin?.madeAt ?? -Infinity), span = one.at - begun;
   if (one.since === null || span > FIVE_DAYS || one.since > begun + span / 10) return null;
-  return (span > FOUR_HOURS ? one.h1 : one.m1).filter((c) => c.at >= begun - 60).map(({ at, open, high, low, close }) => ({ time: at, open, high, low, close }));
+  const [list, step] = span > FOUR_HOURS ? [one.h1, 3_600] : [one.m1, 60], inside = list.filter((c) => c.at >= begun - 60), bars = inside.map(({ at, open, high, low, close }) => ({ time: at, open, high, low, close }));
+  if (one.allTo === null) return bars;
+  const out: Bar[] = [], by = new Map(bars.map((b) => [b.time, b])); let last = list[list.length - inside.length - 1]?.close ?? null;
+  for (let time = Math.ceil((begun - 60) / step) * step; time <= Math.max(one.allTo, bars.at(-1)?.time ?? 0); time += step) { const b = by.get(time); if (b) { out.push(b); last = b.close; } else if (last !== null) out.push({ time, open: last, high: last, low: last, close: last }); }
+  return out;
 }
 /** Of these windows, shortest first: those it is known for the whole of, up to the first that holds all its life. Three more that show the same say nothing. */
 export function waysOfSeen<W extends string>(one: SeenWay, windows: Readonly<Record<W, number>>): Map<W, Bar[]> {
