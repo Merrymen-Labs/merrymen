@@ -1694,8 +1694,11 @@ The concrete internal-pilot policy and unresolved deployment evidence live in
 - Unknown-activity detection is after the fact: what a stolen API key does
   between its first transaction and the next reconcile is not bounded, and a
   compromised worker will not report itself.
-- There is no testnet venue; the first live deposit, key registration and
-  withdrawal happen on mainnet with a small amount.
+- The venue has a testnet (`https://api.rh-testnet.lighter.xyz`), but nothing
+  here talks to it yet, and on 2026-12-28 it settled on a chain of its own (id
+  123456), not on Robinhood Chain or its testnet. It could rehearse orders, not
+  our deposits: the first live deposit, key registration and withdrawal happen
+  on mainnet with a small amount.
 - Hosted, a Telegram /kill reaches the Perps wallet only through a process
   answering the owner's bot, and until the bot seat lands (slice 6a) that is
   the Spot agent's: a Perps worker runs no bot. A Perps-only owner's kill paths
