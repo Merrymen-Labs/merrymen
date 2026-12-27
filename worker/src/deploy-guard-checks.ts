@@ -91,7 +91,7 @@ export const EX_CONFIG = 78;
 export const DEPLOY_GUARD_IMAGE = "dockerfile-v1";
 
 /** scripts/container-start.sh's allowlist, which is package.json's start:* scripts. */
-export const START_ROLES = ["start:web", "start:orchestrator", "start:recovery-replies", "start:solana"] as const;
+export const START_ROLES = ["start:web", "start:orchestrator", "start:recovery-replies", "start:solana", "start:finder"] as const;
 export type StartRole = (typeof START_ROLES)[number];
 export type FleetRole = Extract<StartRole, "start:orchestrator" | "start:recovery-replies">;
 const FLEET_ROLES: ReadonlySet<string> = new Set<FleetRole>(["start:orchestrator", "start:recovery-replies"]);
@@ -226,6 +226,16 @@ export function hostedSolanaRefusals(env: NodeJS.ProcessEnv): string[] {
   return reasons;
 }
 
+/** The coin finder has its own service beside the fleet's, writes to the shared database, and is off unless asked for. A lock in the database keeps it to one copy, so it needs no service of its own by name. */
+export function hostedFinderRefusals(env: NodeJS.ProcessEnv): string[] {
+  if (!onRailway(env)) return [];
+  const reasons: string[] = [], service = env.RAILWAY_SERVICE_ID ?? "";
+  if (service && service === env.MERRYMEN_FLEET_SERVICE_ID) reasons.push("the coin finder cannot replace the RH fleet service — select a separate service");
+  if (!env.DATABASE_URL?.trim()) reasons.push("DATABASE_URL is not set — the coin finder writes to the shared database");
+  if (env.MERRYMEN_IMAGE !== DEPLOY_GUARD_IMAGE) reasons.push(`MERRYMEN_IMAGE is not ${DEPLOY_GUARD_IMAGE} — this is not the image whose start path delivers SIGTERM to node`);
+  return reasons;
+}
+
 export interface GuardResult {
   code: number;
   /** For stdout. */
@@ -316,6 +326,8 @@ async function predeploy(env: NodeJS.ProcessEnv, deps: GuardDeps): Promise<Guard
     reasons.push(...fleet.reasons);
   } else if (role === "start:solana") {
     reasons.push(...hostedSolanaRefusals(env));
+  } else if (role === "start:finder") {
+    reasons.push(...hostedFinderRefusals(env));
   }
   if (reasons.length) return refused(out, reasons);
   const repo = env.MERRYMEN_DEPLOY_ANCESTRY_REPO;
@@ -329,8 +341,8 @@ async function predeploy(env: NodeJS.ProcessEnv, deps: GuardDeps): Promise<Guard
 
 function start(env: NodeJS.ProcessEnv, role: StartRole): GuardResult {
   if (!onRailway(env)) return skipped("not running on Railway");
-  if (role === "start:solana") {
-    const reasons = hostedSolanaRefusals(env);
+  if (role === "start:solana" || role === "start:finder") {
+    const reasons = role === "start:solana" ? hostedSolanaRefusals(env) : hostedFinderRefusals(env);
     return reasons.length ? refused([], reasons) : { code: 0, out: [line(`ok role=${role}`)], err: [] };
   }
   if (!isFleetRole(role)) return { code: 0, out: [line(`ok role=${role}`)], err: [] };

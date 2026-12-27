@@ -85,3 +85,5 @@ export * from "./tail-request";
 // of. docs/perps.md is the contract.
 export * from "./perps";
 export * from "./perps-styles";
+// ONE COIN ON EITHER CHAIN, as the coin finder writes it and everybody reads it.
+export * from "./coins";

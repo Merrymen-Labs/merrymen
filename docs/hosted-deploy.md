@@ -835,7 +835,7 @@ runs `scripts/container-start.sh`, which `exec`s the role's package.json start
 script itself: no npm and no `sh -c` on the start path.
 
 - **The roles:** `start:web` (or the variable unset), `start:orchestrator`,
-  `start:recovery-replies`, and the separate `start:solana`. Anything else — **including the variable set but
+  `start:recovery-replies`, and the separate `start:solana` and `start:finder`. Anything else — **including the variable set but
   empty** — is refused with exit 64 and nothing starts. To get the web role,
   delete the variable; do not clear it.
 - **Leave each service's Start Command empty.** One set in Railway would replace
@@ -928,6 +928,31 @@ script itself: no npm and no `sh -c` on the start path.
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.
+
+The optional coin finder is a third service of the same kind,
+`MERRYMEN_START=start:finder`, with no public domain. It reads Robinhood Chain
+once for everybody and writes coins, trades and prices into tables of its own
+(`coin`, `pool`, `swap`, `candle_1m`, `candle_1h`, `coin_safety`, `coin_now`,
+`finder_mark`). It holds no key and trades nothing. One copy works at a time, by
+a lock in the database; a second one waits. Every minute it says in the log how
+far behind the chain it is and when it last measured the pools, and `finder_mark` holds its last beat and its last fault.
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_FINDER` | finder | `1` turns it on; anything else and it refuses to start |
+  | `DATABASE_URL` | finder | the shared Postgres |
+  | `MERRYMEN_FINDER_RPC` | finder | the chain's addresses to ask, with commas, the first one first. Unset: the chain's public one and a free second one. An address may hold a key: it is never printed |
+  | `MERRYMEN_FINDER_BACK_HOURS` | finder | how far back the very first start reads, `24` when unset |
+  | `MERRYMEN_FINDER_SOLANA` | finder | `1` adds Solana's coins, from Jupiter's lists and DexScreener. No key is needed |
+  | `MERRYMEN_FINDER_SECOND` | finder | `1` asks DexScreener once a minute what Robinhood Chain's busy coins cost. More than 3 % apart is "being checked". Solana's second price comes with `MERRYMEN_FINDER_SOLANA` |
+  | `MERRYMEN_FINDER_SAFETY` | finder | `1` answers the four questions (`coin_safety`), counts holders and what else a coin's maker made (`coin_maker`). A sale is tried out with `eth_simulateV1`: nothing is signed or sent |
+  | `MERRYMEN_JUPITER_KEY` | finder | optional: a free key from Jupiter's portal, sent to `api.jup.ag` only. With it the busiest prices are asked every 5 seconds, without it every 10 |
+  | `MERRYMEN_SOLANA_RPC_MAINNET` | finder | optional: whom `MERRYMEN_FINDER_SAFETY` asks about Solana's coins, about one bundle a minute. Unset: the chain's public one |
+
+What it finds is shown and used only where the same switch is set: `MERRYMEN_FINDER=1`
+on `web` puts its coins into the Market, and on the orchestrator it lays them into
+`coins.json` in the fleet's home, which the agents' search for coins reads while it is
+under a minute old. Without the switch, or without a fresh reading, both work as before.
 
 The optional Solana worker uses an explicit, separate `start:solana` role;
 none of the RH roles starts it. Its hosted guard requires

@@ -1,4 +1,4 @@
-# Hosted merrymen — ONE image, FOUR explicit roles.
+# Hosted merrymen — ONE image, FIVE explicit roles.
 #
 # The same image runs the Next.js dashboard (the web service), or — on the
 # orchestrator service — the process-per-tenant supervisor or the recovery reply
@@ -109,11 +109,12 @@ ENV NODE_ENV=production
 # by asking, rather than by guessing from the process tree.
 ENV MERRYMEN_IMAGE=dockerfile-v1
 
-# ONE image, FOUR roles, selected by MERRYMEN_START (a Railway per-service var):
+# ONE image, FIVE roles, selected by MERRYMEN_START (a Railway per-service var):
 #   web service          → MERRYMEN_START unset → start:web (the Next dashboard)
 #   orchestrator service → MERRYMEN_START=start:orchestrator (the per-tenant supervisor)
 #                          or start:recovery-replies (the recovery reply listener)
 #   Solana service       → MERRYMEN_START=start:solana (bounded Solana strategies)
+#   finder service       → MERRYMEN_START=start:finder (reads the chains once for everybody)
 # Still an npm script NAME, never a command: scripts/container-start.sh runs only
 # an allowlist of them, and refuses an empty or unknown value with exit 64 —
 # never an arbitrary shell command, and never the wrong role running green.
