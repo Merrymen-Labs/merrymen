@@ -64,6 +64,10 @@ test("both chains come out as they were written, and the agents' file says the s
 test("one coin comes by its address on either chain, a quiet one too; a minute without a trade is a hole; capitals count on Solana and not on Robinhood Chain", { skip }, async () => {
   const of = async (id: string) => read<SeenOne>(await one(id)), frog = await of(FROG.toUpperCase().replace("0X", "0x")); assert.equal(frog.status, 200); assert.deepEqual(frog.body.m1.map((c) => [c.high, c.close]), [[3, 2]]); assert.deepEqual(frog.body.h1, []);
   const bonk = await of(BONK); assert.deepEqual([bonk.body.coin!.symbol, bonk.body.coin!.holders, bonk.body.facts[0]!.fact, bonk.body.facts[0]!.checkedAt], ["BARK", 77, "sell", NOW - 30]); assert.equal((await of(QUIET)).body.coin!.symbol, "HUSH");
+  // From when on its price is known: on Robinhood Chain as long as every trade was read, on Solana from the first one that was asked for.
+  assert.equal(frog.body.since, NOW - 9e5); assert.equal(bonk.body.since, null); const hour = NOW - (NOW % 3_600), minute = NOW - (NOW % 60), id = ((await db.prepare("SELECT id FROM coin WHERE address = ?").get(BONK)) as { id: number }).id;
+  await db.prepare("INSERT INTO candle_1m (coin_id, minute, open, high, low, close, usd, buys, sells, buyers) VALUES (?, ?, 1, 1, 1, 1, 0, 0, 0, 0)").run(id, minute); await later(); assert.equal((await of(BONK)).body.since, minute);
+  await db.prepare("INSERT INTO candle_1h (coin_id, hour, open, high, low, close, usd, buys, sells, buyers) VALUES (?, ?, 1, 1, 1, 1, 0, 0, 0, 0)").run(id, hour - 6 * 3_600); await later(); assert.equal((await of(BONK)).body.since, hour - 6 * 3_600);
   assert.deepEqual([(await of(`0x${"9".repeat(40)}`)).body.code], ["coin-unseen"]); assert.notEqual((await of(BONK.replace("D", "d"))).status, 200);
 });
 

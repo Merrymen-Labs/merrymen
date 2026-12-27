@@ -10,7 +10,7 @@ import { InSky, OnHill } from "../../frame/hill";
 import { Address, Big, Gold, Note, Say, Why, Words as EdgeWords } from "../../kit";
 import { clock, isToday, shortDay, when } from "../../logic/at";
 import type { CoinFactName } from "@merrymen/core";
-import type { FoundRow } from "../../logic/coins";
+import { barsOfSeen, type FoundRow } from "../../logic/coins";
 import { agoInFull, agoWords } from "../../logic/when";
 import { useWords } from "../../words";
 import { ChainMark, type BothWords } from "./both";
@@ -25,10 +25,13 @@ import { COIN } from "./words-coin";
 
 const SPANS = { "1H": ["w1H", "s1H", 3_600], "4H": ["w4H", "s4H", 4 * 3_600], "1D": ["w1D", "s1D", 86_400], "5D": ["w5D", "s5D", 5 * 86_400] } as const satisfies Record<string, readonly [keyof typeof COIN, keyof typeof COIN, number]>;
 type SpanId = keyof typeof SPANS;
+const NONE: Bar[] = [];
 
 export function Far({ id }: { id: string }) {
-  const own = useWords("coins", BOTH), say = useWords("coin", COIN), { wide, h, back } = useFrame(), o = useOwner(), { state, one, row, nowMs, old } = useSeenCoin(id), [span, setSpan] = useState<SpanId>("4H");
-  const [, over, long] = SPANS[span], bars = useMemo((): Bar[] => { if (!one) return []; const from = one.at - long; return (long > 4 * 3_600 ? one.h1 : one.m1).filter((c) => c.at >= from).map(({ at, ...c }) => ({ time: at, ...c })); }, [one, long]), land = useMemo(() => landOf(bars), [bars]), walk = useWalk(land);
+  const own = useWords("coins", BOTH), say = useWords("coin", COIN), { wide, h, back } = useFrame(), o = useOwner(), { state, one, row, nowMs, old } = useSeenCoin(id), [picked, setSpan] = useState<SpanId | null>(null);
+  // Only the windows it is known for the whole of can be picked.
+  const ways = useMemo(() => new Map((Object.keys(SPANS) as SpanId[]).flatMap((x): [SpanId, Bar[]][] => { const b = one && barsOfSeen(one, SPANS[x][2]); return b ? [[x, b]] : []; })), [one]), known = [...ways.keys()], span: SpanId = picked && ways.has(picked) ? picked : ways.has("4H") ? "4H" : known.at(-1) ?? "1H";
+  const [, over] = SPANS[span], bars = ways.get(span) ?? NONE, land = useMemo(() => landOf(bars), [bars]), walk = useWalk(land);
   if (state === "none" || (state === "unread" && !row)) return <OnHill label={say("lost")} top="half" className="mk mk-empty"><Say>{own(state === "none" ? "unseen" : "unread")}</Say>{state === "none" ? <Why>{own("unseenWhy")}</Why> : null}<nav className="mk-on"><Gold href="/search">{say("find")}</Gold><Gold href="/markets">{say("list")}</Gold></nav></OnHill>;
   if (!row || !one) return <OnHill label={say("lost")} top="half" className="mk mk-empty"><Say>{own("reading")}</Say></OnHill>;
 
@@ -48,7 +51,7 @@ export function Far({ id }: { id: string }) {
     {wide ? country : null}
     <OnHill label={say("label", { name: it })} title={called} top={h < 480 ? 560 : Math.max(430, (338 * 844) / h)} className="mk mk-coin">
       {wide ? null : country}
-      <div className="mk-edge mk-windows"><EdgeWords items={(Object.keys(SPANS) as SpanId[]).map((x) => ({ id: x, label: say(SPANS[x][0]) }))} value={span} onPick={(x) => { walk.to(null); setSpan(x as SpanId); }} label={say("windows")} controls="mk-coin" /></div>
+      <div className="mk-edge mk-windows"><EdgeWords items={known.map((x) => ({ id: x, label: say(SPANS[x][0]) }))} value={span} onPick={(x) => { walk.to(null); setSpan(x as SpanId); }} label={say("windows")} controls="mk-coin" /></div>
       <div id="mk-coin" role="tabpanel" aria-labelledby={`mk-coin-${span}`} className="mk-coin-in">
         <p className="mw-sr">{land ? say("landSaid", { span: s, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) }) : why}</p>
         {old.filter((x) => x.chain === row.chain).map((x) => <p key={x.chain} className="mk-plainly">{own("old", { chain: own(x.chain), ago: agoInFull(x.atMs, nowMs) })}</p>)}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CHAINS, type CoinNow } from "@merrymen/core";
-import { coinAddress, inTurn, isNew, isTrending, rowsOfSeen, seenOf, shownOf, solanaAddress } from "./coins";
+import { barsOfSeen, coinAddress, inTurn, isNew, isTrending, rowsOfSeen, seenOf, shownOf, solanaAddress } from "./coins";
 
 const NOW = 1_800_000_000, SOL = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 let n = 0;
@@ -40,4 +40,12 @@ test("a change is in per cent, a time in milliseconds, and two coins of one name
   const [a, b, c] = rowsOfSeen({ at: NOW, readTo: {}, coins: [coin({ symbol: "WOOF" }), solana({ symbol: "$woof", address: SOL }), coin({ symbol: "TSLA" })].map((x) => seenOf(x)!) }, [{ token: `0x${"9".repeat(40)}`, names: ["MINE"] }]);
   assert.deepEqual([a!.spans.h1.change, a!.priceAtMs, a!.bornAtMs, a!.spans.h1.buyers, a!.spans.h6.change], [5, (NOW - 5) * 1000, (NOW - 3_600) * 1000, 7, null]);
   assert.deepEqual([a!.sharedName, b!.sharedName, c!.sharedName], ["coin", "coin", "stock"]); assert.equal(b!.id, SOL);
+});
+
+test("a window is drawn only when all of it is known, from its first day on where the coin is younger", () => {
+  const bar = (at: number, close: number) => ({ at, open: close, high: close, low: close, close }), m1 = [bar(NOW - 14_000, 1), bar(NOW - 3_000, 2), bar(NOW - 60, 3)], h1 = [bar(NOW - 100 * 3_600, 4), bar(NOW - 7_200, 5)];
+  const see = (since: number | null, long: number, madeAt: number | null = null) => barsOfSeen({ at: NOW, since, coin: { madeAt }, m1, h1 }, long)?.map((b) => b.close) ?? null, H = 3_600, D = 86_400;
+  assert.deepEqual([see(null, H), see(NOW - 1_800, H), see(NOW - H, H), see(NOW - H, 4 * H), see(NOW - 5 * D, 4 * H)], [null, null, [2, 3], null, [1, 2, 3]]);
+  assert.deepEqual([see(NOW - 5 * D, D), see(NOW - 5 * D, 5 * D), see(NOW - D, 5 * D)], [[5], [4, 5], null], "a day and more, an hour each");
+  assert.deepEqual([see(NOW - 5 * D, Infinity), see(NOW - 5 * D, Infinity, NOW - 4 * D - 5 * H), see(NOW - 2 * H, Infinity, NOW - H)], [null, [4, 5], [2, 3]], "all of it only for one that is young enough");
 });

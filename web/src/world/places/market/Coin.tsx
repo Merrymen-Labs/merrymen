@@ -5,7 +5,7 @@
  * It is found by its address and by nothing else.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Bar, WindowId } from "@/terminal/bars";
+import { WINDOW_SECONDS, type Bar, type WindowId } from "@/terminal/bars";
 import type { Thesis } from "@/terminal/live";
 import { Fence } from "../../frame/fence";
 import { useFrame, useOwner, useWorld } from "../../frame/frame";
@@ -14,6 +14,7 @@ import { Neighbours } from "./neighbours";
 import { Big, Gold, Say, Trouble, Why, Words as EdgeWords } from "../../kit";
 import { cx, Touch } from "../../kit/touch";
 import { clock, isToday, shortDay, when } from "../../logic/at";
+import { barsOfSeen } from "../../logic/coins";
 import { isUnpriced } from "../../logic/market-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import { WINDOWS, useCoin } from "../../logic/useCoin";
@@ -64,8 +65,8 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   // The words need the same room on every phone and the land some of its own, so a small phone gives them more of its height. One that lies on its side has none to give.
   const edge = h < 480 ? 560 : Math.max(430, (338 * 844) / h);
 
-  // ── the land. While another window is on its way the last one stays where it was. ──
-  const under = !wide && h < 500 ? 122 / w : 0, read = useMemo(() => { const l = landOf(coin.bars); return l && under ? endsEarlier(l, under) : l; }, [coin.bars, under]), [kept, keep] = useState(read), land = read ?? (coin.loading ? kept : null); useEffect(() => { if (read) keep(read); }, [read]);
+  // ── the land. While another window is on its way the last one stays where it was. Where the price index has nothing to say, the finder's own prices stand. ──
+  const under = !wide && h < 500 ? 122 / w : 0, ours = useMemo(() => (coin.loading || coin.bars.length || !finder.one ? null : barsOfSeen(finder.one, WINDOW_SECONDS[coin.span])), [coin.loading, coin.bars, coin.span, finder.one]), bars = ours?.length ? ours : coin.bars, read = useMemo(() => { const l = landOf(bars); return l && under ? endsEarlier(l, under) : l; }, [bars, under]), [kept, keep] = useState(read), land = read ?? (coin.loading ? kept : null); useEffect(() => { if (read) keep(read); }, [read]);
   const flags = useMemo((): Flag[] => flagsOf(land, coin.seats).map((f) => ({ ...f, slug: f.id.slice(FLAG.length), name: coin.seats.find((s) => s.slug === f.id.slice(FLAG.length))?.name ?? "" })), [land, coin.seats]);
   const walk = useWalk(land), [who, setWho] = useState<string | null>(null), [candles, setCandles] = useState(false); useEffect(() => { try { setCandles(localStorage.getItem(KEPT) === "1"); } catch { /* it starts as land */ } }, []);
   useEffect(() => { if (walk.at !== null) setWho(null); }, [walk.at]);
@@ -95,7 +96,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         mark={stood ? <><b>{timeOf(stood)}</b>{newest ? <i>{say("moving")}</i> : null}</> : null}
         empty={<><span>{why}</span>{coin.loading || noPool || coin.chart.state !== "refused" ? null : <> <Gold small onPress={again}>{say("again")}</Gold></>}</>} onFlag={(x) => { walk.to(null); setWho(x === who ? null : x); }} who={seat?.slug ?? null}
     told={seat ? <Touch href={agentHref(seat.slug)} className="mk-tag-in" label={`${say("gotIn", { name: seat.name, price: price(seat.price) })}, ${when(seat.time * 1000, nowMs)}${caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}. ${say("visit", { name: seat.name })}`}><b>{seat.name}</b><i>{say("gotInAt", { price: price(seat.price) })}</i><i>{when(seat.time * 1000, nowMs)}{caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}</i></Touch> : null}
-        sheet={candles && land ? <Fence name="candles" broken={() => <Fell onFell={() => setCandles(false)} />}><Suspense fallback={null}><Candles coin={coin} onBar={onBar} /></Suspense></Fence> : null} />;
+        sheet={candles && land ? <Fence name="candles" broken={() => <Fell onFell={() => setCandles(false)} />}><Suspense fallback={null}><Candles coin={bars === coin.bars ? coin : { ...coin, bars }} onBar={onBar} /></Suspense></Fence> : null} />;
   return <>
     <InSky className="mk-sky">
       <div className="mk-title" data-takes="">{row?.kind === "launch" && row.picture ? <Own picture={row.picture} seed={id} light={2} /> : <Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} />}<h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
@@ -115,7 +116,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         {candles && land ? <p className="mk-by">{say.with("candlesBy", { maker: <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a> })}</p> : null}
         {seen && !stock ? <Agree row={seen} say={both} /> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
-        <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
+        <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id) || !!seen} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
         {row?.kind === "launch" ? <Maker own={row.own} say={say} /> : null}
         {held ? <Mine h={held} say={say} /> : <Receipts id={id} side="sell" />}
         {finder.state === "off" || stock ? null : <Checked seen={finder} say={both} />}

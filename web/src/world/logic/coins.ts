@@ -6,6 +6,7 @@
  * said to be missing where it is shown; `unknown` is never a yes.
  */
 import { base58Decode, CHAINS, type ChainRef, type CoinAnswer, type CoinFactName, type CoinNow } from "@merrymen/core";
+import type { Bar } from "@/terminal/bars";
 import type { CoinRow, Figures, Order, Span } from "./market-rows";
 import { sortRows } from "./market-rows";
 import { addressOf, nameKey, plainName, sharedWith, TAKEN, type KnownName } from "./shared-name";
@@ -87,6 +88,17 @@ export function inTurn<R extends FoundRow>(rows: readonly R[], order: Order, spa
     run = next.chain === last ? run + 1 : 1; out.push(next);
   }
   return out;
+}
+
+const FOUR_HOURS = 4 * 3_600, FIVE_DAYS = 5 * DAY_S;
+/** A piece of a coin's way, as the finder keeps it: four hours a minute each, five days an hour each. */
+export interface SeenWay { at: number; /** From when on the finder knows this coin's price. */ since: number | null; coin: Pick<SeenCoin, "madeAt"> | null; m1: readonly SeenBar[]; h1: readonly SeenBar[] }
+export interface SeenBar { at: number; open: number; high: number; low: number; close: number }
+/** The prices of one window, `long` seconds back or from the coin's first day on. Null: the finder does not know all of it, and a piece of a day is not to be shown as a day. */
+export function barsOfSeen(one: SeenWay, long: number): Bar[] | null {
+  const begun = Math.max(one.at - long, one.coin?.madeAt ?? -Infinity), span = one.at - begun;
+  if (one.since === null || span > FIVE_DAYS || one.since > begun + span / 10) return null;
+  return (span > FOUR_HOURS ? one.h1 : one.m1).filter((c) => c.at >= begun - 60).map(({ at, open, high, low, close }) => ({ time: at, open, high, low, close }));
 }
 
 /** A chain that nobody has read for this long is not "now" any more. */
