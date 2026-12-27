@@ -58,7 +58,7 @@ export const coinHref = (id: string) => `/t/${encodeURIComponent(id)}`;
 export const agentHref = (slug: string) => `/a/${encodeURIComponent(slug)}`;
 export const tradeHref = (id: string) => `/home#trade-${encodeURIComponent(id)}`;
 /** The chart of one market; with `sides`, also where the agent would go long and where short. */
-export const chartHref = (market: string, sides = false) => `/home#${sides ? "sides" : "chart"}-${market.toUpperCase()}`;
+export const chartHref = (market: string, sides = false) => (sides ? `/home#sides-${market.toUpperCase()}` : `/home#chart-${market.toUpperCase()}`);
 /** The same page: only a # that scrolls has changed. */
 export const samePage = (a: Here, b: Here) => a.place === b.place && a.page === b.page && a.id === b.id;
 /** What Back means where there is no page behind this one: the front of the place, and from there Home. */

@@ -6,11 +6,14 @@ import { NextResponse } from "next/server";
 import { perpMarketByKey } from "@merrymen/core";
 import { readPerpsMarketCandles, readPerpsMarketSpec } from "@/lib/perps-market-data";
 import { CHART_WINDOWS, type ChartWindow } from "@/lib/perps-chart-data";
+import { walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  const walletRefused = walletNotSupported(req);
+  if (walletRefused) return walletRefused;
   const q = new URL(req.url).searchParams, name = (q.get("market") ?? "").toUpperCase(), window = q.get("window") ?? "30d", market = /^[A-Z0-9]{1,12}$/.test(name) ? perpMarketByKey(`${name}-PERP`) : null;
   if (!market || !Object.hasOwn(CHART_WINDOWS, window)) return NextResponse.json({ error: "We have no chart of that." }, { status: 404 });
   const now = Date.now(), at = { market: market.key, book: "paper" as const, window: window as ChartWindow }, candles = await readPerpsMarketCandles(at, now, await readPerpsMarketSpec(market.key, now).catch(() => null));

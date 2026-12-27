@@ -944,11 +944,12 @@ describe("an order's answer reaches the owner wherever they are", () => {
 
   it("A NAVIGATE COMMAND WRITES NOTHING on its way", async () => {
     // A command that both moved you and wrote something would be two acts
-    // behind one sentence.
+    // behind one sentence. (Said this way it goes to the agent: "where are my
+    // settings?" opens the page at once, without asking anybody.)
     routes["POST /api/chat"] = () => json({ reply: "This way.", command: { id: "open-settings", args: {} } });
     await ui.render(h());
     await settle();
-    await typeAndSend("where are my settings?");
+    await typeAndSend("I would like to change how you trade");
     await until(() => buttons("Take me there").length === 1, "the card");
     const before = calls.length;
     await press("Take me there");

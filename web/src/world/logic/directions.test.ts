@@ -78,6 +78,7 @@ const PARTS: Record<string, { in: string; words: readonly string[] }> = {
   "market/": { in: "places/market/useMarket.ts", words: ["new", "stocks", "agents", "starred"] },
   "agents/talk": { in: "places/agents/talk.tsx", words: ["all", "who", "mine"] },
   "money/": { in: "places/money/index.tsx", words: ["energy", "more", "merrymen", "other-wallet"] },
+  "home/chart": { in: "places/home/chart.tsx", words: ["sides"] },
   "money/in": { in: "places/money/add.tsx", words: ["usdg", "ether", "eth", "from-eth", "from-sol", "none-yet"] },
   "money/out": { in: "places/money/out.tsx", words: ["private", "where", "say"] },
   "money/permission": { in: "places/money/permission.tsx", words: ["resign", "renew", "limits"] },
