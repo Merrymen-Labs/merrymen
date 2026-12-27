@@ -101,14 +101,15 @@ function authorize(home: string, extra: Record<string, unknown> = {}) {
 test("authority binds enabled controls, owner allowlist, token generation and last link without storing a token", t => {
   const home = homeFor(t), expected = authorize(home);
   assert.deepEqual(readPerpsBotAuthority(home), expected);
-  authorize(home, { telegramControlEnabled: undefined }); assert.deepEqual(readPerpsBotAuthority(home), expected, "omitted control setting follows the true default");
+  const omitted = authorize(home, { telegramControlEnabled: undefined }); assert.deepEqual(readPerpsBotAuthority(home), omitted, "omitted control setting follows the true default");
   assert.doesNotMatch(JSON.stringify(readPerpsBotAuthority(home)), /local-test-secret/);
   for (const changes of [{ telegramEnabled: false }, { telegramControlEnabled: false }, { telegramControlEnabled: "true" }, { telegramAllowlist: [] }, { telegramBotToken: "123:rotated-secret" }]) {
     authorize(home, changes); assert.equal(readPerpsBotAuthority(home), null);
   }
-  authorize(home); const state = JSON.parse(readFileSync(path.join(home, "telegram.json"), "utf8"));
+  // Linked again, and perhaps a second later than the first time: what is expected is this link's own second, not the first one's.
+  const again = authorize(home), state = JSON.parse(readFileSync(path.join(home, "telegram.json"), "utf8"));
   state.linkedChatAt["42"]++; writeFileSync(path.join(home, "telegram.json"), JSON.stringify(state));
-  assert.equal(readPerpsBotAuthority(home)?.linkedAtSec, expected.linkedAtSec + 1);
+  assert.equal(readPerpsBotAuthority(home)?.linkedAtSec, again.linkedAtSec + 1);
   delete state.linkedChatAt; writeFileSync(path.join(home, "telegram.json"), JSON.stringify(state)); assert.equal(readPerpsBotAuthority(home), null);
   assert.equal(parsePerpsBotRequest({ ...request(), authority: { ...expected, token: "must-not-cross" } }), null);
   assert.equal(parsePerpsBotRequest({ ...request(), authority: { ...expected, botId: "999" } }), null);
