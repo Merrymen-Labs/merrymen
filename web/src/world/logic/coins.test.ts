@@ -56,5 +56,6 @@ test("where every trade is read a minute without one is a minute in which the pr
   const T = 1_800_000_000, bar = (at: number, close: number) => ({ at, open: close, high: close + 1, low: close, close }), one = { at: T + 30, since: T - 90_000, coin: { madeAt: null }, h1: [], m1: [bar(T - 3_900, 4), bar(T - 600, 7), bar(T - 180, 9)] };
   const read = barsOfSeen({ ...one, allTo: T - 50 }, 3_600)!; assert.equal(read.length, 60); assert.deepEqual([read[0], read.at(-1)!.time], [{ time: T - 3_600, open: 4, high: 4, low: 4, close: 4 }, T - 60], "it stood where the last trade before had left it, and nothing is said about what was not read yet");
   assert.deepEqual([read.find((b) => b.time === T - 600)!.high, read.find((b) => b.time === T - 540)!.high, read.at(-1)!.close], [8, 7, 9]);
+  const odd = barsOfSeen({ ...one, m1: one.m1.map((c) => ({ ...c, at: c.at + 7 })), allTo: T - 50 }, 3_600)!; assert.deepEqual([odd.length, odd.find((b) => b.high === 8)?.time, odd.at(-1)!.close], [61, T - 593, 9], "also when its minutes begin elsewhere");
   assert.equal(barsOfSeen({ ...one, allTo: null }, 3_600)!.length, 2); assert.deepEqual(barsOfSeen({ ...one, m1: [], allTo: T }, 3_600), [], "never traded since we look: nothing is made up");
 });

@@ -100,9 +100,10 @@ export function barsOfSeen(one: SeenWay, long: number): Bar[] | null {
   if (one.since === null || span > FIVE_DAYS || one.since > begun + span / 10) return null;
   const [list, step] = span > FOUR_HOURS ? [one.h1, 3_600] : [one.m1, 60], inside = list.filter((c) => c.at >= begun - 60), bars = inside.map(({ at, open, high, low, close }) => ({ time: at, open, high, low, close }));
   if (one.allTo === null) return bars;
-  const out: Bar[] = [], by = new Map(bars.map((b) => [b.time, b])); let last = list[list.length - inside.length - 1]?.close ?? null;
-  for (let time = Math.ceil((begun - 60) / step) * step; time <= Math.max(one.allTo, bars.at(-1)?.time ?? 0); time += step) { const b = by.get(time); if (b) { out.push(b); last = b.close; } else if (last !== null) out.push({ time, open: last, high: last, low: last, close: last }); }
-  return out;
+  const out: Bar[] = []; let last = list[list.length - inside.length - 1]?.close ?? null, next = Math.ceil((begun - 60) / step) * step;
+  const stood = (to: number) => { if (last !== null) for (; next < to; next += step) out.push({ time: next, open: last, high: last, low: last, close: last }); };
+  for (const b of bars) { stood(b.time); out.push(b); last = b.close; next = b.time + step; }
+  stood(one.allTo + 1); return out;
 }
 /** Of these windows, shortest first: those it is known for the whole of, up to the first that holds all its life. Three more that show the same say nothing. */
 export function waysOfSeen<W extends string>(one: SeenWay, windows: Readonly<Record<W, number>>): Map<W, Bar[]> {
