@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import { CASH, LEGACY_TRADEABLE_SYMBOLS, MERRYMEN_TOKEN, STOCK_TOKENS, TRADEABLE_SYMBOLS, TRADEABLE_V2 } from "@merrymen/core";
 import React from "react";
 import type { DiscoveryRow, FreshRow, Payload } from "@/lib/read-discoveries";
-import { clockTime } from "@/terminal/groupchat";
+import { clockTime } from "@/lib/format";
 import { seedSources, type LiveSources, type Thesis } from "@/terminal/live";
 import { testDom } from "@/terminal/test-dom";
 import { SPANS, THE_BAR, figureOf, keepIndex, marketWords, mayAsk, readMarket, sortRows, spansFor, type KeptIndex, type MarketInput } from "./market-rows";

@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clockTime } from "@/terminal/groupchat";
+import { clockTime } from "@/lib/format";
 import type { CallRef, PublicMessage, RoomState } from "../../../../worker/src/groupchat/types";
 import { lastExchange, roomLines, seatsOf, talkState, whoIsHere, type RoomRead } from "./room-lines";
 

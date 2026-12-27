@@ -12,8 +12,8 @@
  *
  * Every time is in milliseconds. Pure: no clock, no request, no React.
  */
-import { count } from "@/lib/format";
-import { clockTime, dayTitle, excerpt, isMine, replyTarget, type GroupChatState } from "@/terminal/groupchat";
+import { clockTime, count } from "@/lib/format";
+import { dayTitle, excerpt, isMine, replyTarget, type GroupChatState } from "@/terminal/groupchat";
 import type { CallRef, MessageKind, PublicMessage } from "../../../../worker/src/groupchat/types";
 import { addressOf, calledWhat } from "./shared-name";
 import { agoInFull } from "./when";

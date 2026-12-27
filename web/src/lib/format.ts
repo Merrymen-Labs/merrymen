@@ -292,6 +292,11 @@ export function timeOnly(ms: number | null): string {
   return dtf("time", { timeStyle: "medium" }).format(new Date(ms));
 }
 
+/** 14:05 or 2:05 PM: a clock time without the seconds, which are right for a trade tape and noise under a line of talk. */
+export function clockTime(ms: number): string {
+  return dtf("clock", { hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+}
+
 /** A full moment, for a tooltip or a row timestamp. */
 export function fullDateTime(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return DASH;

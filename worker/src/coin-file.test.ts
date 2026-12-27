@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { CHAINS } from "@merrymen/core";
+import { CHAINS } from "../../packages/core/src/ids";
 import { COIN_FILE, finderPools, startCoinFile, type CoinFile, type FiledCoin } from "./coin-file";
 import type { Db } from "./db";
 import { discoverTrending, PONS_CURVE_DEX, PONS_GRADUATED_DEX } from "./discovery";

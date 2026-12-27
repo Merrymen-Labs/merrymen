@@ -80,8 +80,8 @@ export async function open(at: string, server: Server = {}, o: { wide?: boolean;
   const WorldApp = (o.app ?? (await import("./WorldApp")).WorldApp) as unknown as ComponentType<{ solana: boolean; perps: boolean; finder: boolean; seen: "phone" | "wide" }>;
   function Routed() { const href = useSyncExternalStore((f) => { ears.add(f); return () => { ears.delete(f); }; }, () => win.location.pathname + win.location.search), u = new URL(href, win.location.href); return h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: new URLSearchParams(u.search) as never }, h(WorldApp, { solana: !!o.solana, perps: !!o.perps, finder: !!o.finder, seen: o.wide ? "wide" : "phone" }))); }
   const { container } = page;
-  /** A page of its own comes a moment after the rest, on a slow machine a long one: a hill with nothing on it has not stopped changing. */
-  const bare = () => container.querySelector(".fhill")?.textContent?.trim() === "";
+  /** A page of its own comes a moment after the rest, on a slow machine a long one: until its hill has been there once, and while nothing stands on it, this has not stopped changing. */
+  let came = !!o.app || /^\/?(?:[?#]|$)/.test(at); const bare = () => { const hill = container.querySelector(".fhill"); came ||= !!hill; return hill ? hill.textContent?.trim() === "" : !came; };
   /** Until every answer is in and the page has stopped changing. */
   const settle = async () => { const began = performance.now(); for (let i = 0, still = 0, last = ""; i < 600 && still < 5; i++) { await act(async () => { await new Promise((r) => setTimeout(r, i < 30 ? 0 : 5)); }); const is = container.innerHTML; still = is === last && !out && !sumsAtWork() && !(bare() && performance.now() - began < 5_000) ? still + 1 : 0; last = is; } };
   await page.render(h(Routed)); await settle();

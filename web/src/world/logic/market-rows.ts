@@ -17,7 +17,7 @@
  */
 import { CASH, STOCK_TOKENS, TRADEABLE_SYMBOLS, builtinGrantTargets, isEnergyReserveToken, sellableAssets, type StoredGrant } from "@merrymen/core";
 import { DERIVED_ID } from "@merrymen/thesis";
-import { clockTime } from "@/terminal/groupchat";
+import { clockTime } from "@/lib/format";
 import type { LiveSources } from "@/terminal/live";
 import { ownWords, type OwnWords } from "./own-words";
 import { wasPractice } from "./practice";

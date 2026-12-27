@@ -10,7 +10,8 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { CHAINS, COIN_BUY_AGE_S, type CoinNow, type CoinSnapshot } from "@merrymen/core";
+import { COIN_BUY_AGE_S, type CoinNow, type CoinSnapshot } from "../../packages/core/src/coins";
+import { CHAINS } from "../../packages/core/src/ids";
 import { writeFileAtomicSync } from "./atomic-write";
 import { coinsOfEach } from "./coins-of-each";
 import type { Db } from "./db";

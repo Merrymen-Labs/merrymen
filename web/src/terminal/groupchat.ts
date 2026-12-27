@@ -28,7 +28,7 @@
  * `*.test.ts` and a component file drags in the whole tree.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { count, dayLabel, displayLocale } from "@/lib/format";
+import { count, dayLabel } from "@/lib/format";
 import type {
   AuthorKind,
   CallRef,
@@ -1008,22 +1008,6 @@ export function dayTitle(ms: number, nowMs: number): string {
   y.setDate(y.getDate() - 1);
   if (localDayKey(ms) === localDayKey(y.getTime())) return "Yesterday";
   return dayLabel(ms);
-}
-
-const clockCache = new Map<string, Intl.DateTimeFormat>();
-/**
- * 14:05 / 2:05 PM. Not `timeOnly`, whose seconds are right for a trade tape and
- * noise under a chat bubble; the same locale seam, so it agrees with every other
- * time on screen.
- */
-export function clockTime(ms: number): string {
-  const locale = displayLocale();
-  let f = clockCache.get(locale);
-  if (!f) {
-    f = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", numberingSystem: "latn" });
-    clockCache.set(locale, f);
-  }
-  return f.format(new Date(ms));
 }
 
 /**

@@ -3,7 +3,8 @@
  * newest. Counted for each chain by itself, inside the question: Solana has a hundred times the traffic, and one limit for
  * both would leave of Robinhood Chain nothing at all.
  */
-import type { ChainRef, CoinSnapshot } from "@merrymen/core";
+import type { CoinSnapshot } from "../../packages/core/src/coins";
+import type { ChainRef } from "../../packages/core/src/ids";
 import { tablePresent, type Db } from "./db";
 import { coinSnapshot } from "./finder/store";
 
