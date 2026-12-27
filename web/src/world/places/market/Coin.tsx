@@ -14,7 +14,7 @@ import { Neighbours } from "./neighbours";
 import { Big, Gold, Say, Trouble, Why, Words as EdgeWords } from "../../kit";
 import { cx, Touch } from "../../kit/touch";
 import { clock, isToday, shortDay, when } from "../../logic/at";
-import { barsOfSeen } from "../../logic/coins";
+import { barsOfSeen, waysOfSeen } from "../../logic/coins";
 import { isUnpriced } from "../../logic/market-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import { WINDOWS, useCoin } from "../../logic/useCoin";
@@ -41,7 +41,7 @@ import { COIN } from "./words-coin";
 
 const Candles = lazy(() => import("./Candles"));
 const NONE: Thesis[] = [], SPAN: Record<WindowId, keyof typeof COIN> = { "1H": "s1H", "4H": "s4H", "1D": "s1D", "5D": "s5D", "1M": "s1M", ALL: "sALL" }, WORD: Record<WindowId, keyof typeof COIN> = { "1H": "w1H", "4H": "w4H", "1D": "w1D", "5D": "w5D", "1M": "w1M", ALL: "wALL" };
-const KEPT = "merrymen.candles", OLD_STOCK_MS = 3_600_000;
+const KEPT = "merrymen.candles", OLD_STOCK_MS = 3_600_000, OURS = { "1H": 3_600, "4H": 14_400, "1D": 86_400 } as const;
 
 export function Coin({ id }: { id: string }) {
   const { sources, live } = useOwner(), at = useMemo(() => coinAt(id, live.tokens), [id, live.tokens]), [turn, setTurn] = useState(0);
@@ -67,6 +67,8 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
 
   // ── the land. While another window is on its way the last one stays where it was. Where the price index has nothing to say, the finder's own prices stand. ──
   const under = !wide && h < 500 ? 122 / w : 0, ours = useMemo(() => (coin.loading || coin.bars.length || !finder.one ? null : barsOfSeen(finder.one, WINDOW_SECONDS[coin.span])), [coin.loading, coin.bars, coin.span, finder.one]), bars = ours?.length ? ours : coin.bars, read = useMemo(() => { const l = landOf(bars); return l && under ? endsEarlier(l, under) : l; }, [bars, under]), [kept, keep] = useState(read), land = read ?? (coin.loading ? kept : null); useEffect(() => { if (read) keep(read); }, [read]);
+  // Nobody picked this window: where nothing is known of it, the longest the finder knows opens instead.
+  const chose = useRef(false), longest = coin.loading || bars.length || !finder.one ? null : [...waysOfSeen(finder.one, OURS)].filter(([, b]) => b.length).at(-1)?.[0] ?? null; useEffect(() => { if (longest && !chose.current) coin.setSpan(longest); }, [longest]); // eslint-disable-line react-hooks/exhaustive-deps
   const flags = useMemo((): Flag[] => flagsOf(land, coin.seats).map((f) => ({ ...f, slug: f.id.slice(FLAG.length), name: coin.seats.find((s) => s.slug === f.id.slice(FLAG.length))?.name ?? "" })), [land, coin.seats]);
   const walk = useWalk(land), [who, setWho] = useState<string | null>(null), [candles, setCandles] = useState(false); useEffect(() => { try { setCandles(localStorage.getItem(KEPT) === "1"); } catch { /* it starts as land */ } }, []);
   useEffect(() => { if (walk.at !== null) setWho(null); }, [walk.at]);
@@ -107,7 +109,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
     {wide ? country : null}
     <OnHill label={say("label", { name: it })} title={called} top={edge} className="mk mk-coin">
       {wide ? <Neighbours id={id} others={others} rowOf={rowOf} say={say} /> : country}
-      <div className="mk-edge mk-windows"><EdgeWords items={WINDOWS.map((w) => ({ id: w, label: say(WORD[w]) }))} value={coin.span} onPick={(w) => { walk.to(null); coin.setSpan(w as WindowId); }} label={say("windows")} controls="mk-coin" />
+      <div className="mk-edge mk-windows"><EdgeWords items={WINDOWS.map((w) => ({ id: w, label: say(WORD[w]) }))} value={coin.span} onPick={(w) => { chose.current = true; walk.to(null); coin.setSpan(w as WindowId); }} label={say("windows")} controls="mk-coin" />
         <Touch onPress={flip} pressed={candles} label={say("candles")} title={say("candles")} className="mk-candle-sign"><CandleSign on={candles} /></Touch></div>
       <div id="mk-coin" role="tabpanel" aria-labelledby={`mk-coin-${coin.span}`} className="mk-coin-in">
         <p className="mw-sr">{land && !coin.loading ? `${say("landSaid", { span, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) })} ${land.holes ? (land.holes === 1 ? say("gap") : say("gaps", { n: land.holes })) : ""}` : why}</p>

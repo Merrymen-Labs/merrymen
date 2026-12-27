@@ -100,6 +100,12 @@ export function barsOfSeen(one: SeenWay, long: number): Bar[] | null {
   if (one.since === null || span > FIVE_DAYS || one.since > begun + span / 10) return null;
   return (span > FOUR_HOURS ? one.h1 : one.m1).filter((c) => c.at >= begun - 60).map(({ at, open, high, low, close }) => ({ time: at, open, high, low, close }));
 }
+/** Of these windows, shortest first: those it is known for the whole of, up to the first that holds all its life. Three more that show the same say nothing. */
+export function waysOfSeen<W extends string>(one: SeenWay, windows: Readonly<Record<W, number>>): Map<W, Bar[]> {
+  const out = new Map<W, Bar[]>(), born = one.coin?.madeAt ?? -Infinity;
+  for (const w of Object.keys(windows) as W[]) { const bars = barsOfSeen(one, windows[w]); if (bars) out.set(w, bars); if (one.at - windows[w] <= born) break; }
+  return out;
+}
 
 /** A chain that nobody has read for this long is not "now" any more. */
 export const CHAIN_OLD_S = 60;

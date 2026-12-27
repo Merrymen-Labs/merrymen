@@ -106,6 +106,8 @@ describe("a coin on Robinhood Chain", () => {
     const hours = Array.from({ length: 30 }, (_, i) => ({ at: AT - (30 - i) * 3_600, open: 1 + i, high: 2 + i, low: 1 + i, close: 2 + i })), sr = (p: Page) => p.container.querySelector("#mk-coin .mw-sr")!.textContent!, old = { ...one, coin: { ...TRAP, madeAt: AT - 9 * 86_400 }, h1: hours }, nowhere = (p: Page) => [COIN.unlisted, COIN.listsUnread].some((x) => p.hill().includes(x));
     await visit(`/t/${at0x(77)}`, server(null, { ...old, since: AT - 2 * 86_400 }), (p) => { assert.ok(!nowhere(p)); assert.match(sr(p), /1 day/); assert.match(sr(p), /\$31/); }); forgetSeen();
     await visit(`/t/${at0x(77)}`, server(null, { ...old, since: AT - 7_200 }), (p) => assert.doesNotMatch(sr(p), /\$31/)); forgetSeen();
+    const m1 = [AT - 3_000, AT - 60].map((at) => ({ at, open: 5, high: 7, low: 5, close: 7 }));
+    await visit(`/t/${at0x(77)}`, server(null, { ...old, m1, since: AT - 7_200 }), async (p) => { await p.settle(); assert.match(sr(p), /1 hour/, "the longest that is known opens by itself"); assert.match(sr(p), /\$7/); await p.tap(COIN.w1D); assert.doesNotMatch(sr(p), /\$7/, "and what somebody picked stays"); }); forgetSeen();
     await visit(`/t/${at0x(77)}`, server(null), (p) => assert.ok(nowhere(p)));
   });
   it("one the finder has not seen, and one that could not be read, are not called checked; without the finder nothing is asked", async () => {
@@ -133,7 +135,7 @@ describe("a coin on Solana", () => {
     const picks = (p: Page) => [...p.container.querySelectorAll(".mk-windows [role=tab]")].map((e) => e.textContent), old = bonk({ madeAt: AT - 9 * 86_400 });
     await visit(`/t/${BONK}`, server(null, one({ coin: old })), (p) => assert.deepEqual(picks(p), [COIN.w1H])); forgetSeen();
     await visit(`/t/${BONK}`, server(null, one({ coin: old, since: AT - 14_400 })), (p) => assert.deepEqual(picks(p), [COIN.w1H, COIN.w4H])); forgetSeen();
-    await visit(`/t/${BONK}`, server(null, one({ since: AT - 7_200, coin: bonk({ madeAt: AT - 7_300 }) })), (p) => assert.deepEqual(picks(p), [COIN.w1H, COIN.w4H, COIN.w1D, COIN.w5D], "it is no older than that")); forgetSeen();
+    await visit(`/t/${BONK}`, server(null, one({ since: AT - 7_200, coin: bonk({ madeAt: AT - 7_300 }) })), (p) => assert.deepEqual(picks(p), [COIN.w1H, COIN.w4H], "it is no older than that, and a longer one would show the same")); forgetSeen();
   });
   it("without earlier prices it says so, and an unseen one and an unread one are two things", async () => {
     await visit(`/t/${BONK}`, server(null, one({ since: null, m1: [], facts: [], coin: bonk({ holders: 1_200, topTen: 0.183 }) })), (p) => { assert.ok(p.text().includes(say("noPrices"))); assert.ok(p.hill().includes(say("notChecked"))); assert.ok(p.hill().includes("1,200 addresses hold it.")); assert.ok(p.hill().includes("hold 18% of it.")); }); forgetSeen();

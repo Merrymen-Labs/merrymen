@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CHAINS, type CoinNow } from "@merrymen/core";
-import { barsOfSeen, coinAddress, inTurn, isNew, isTrending, rowsOfSeen, seenOf, shownOf, solanaAddress } from "./coins";
+import { barsOfSeen, coinAddress, inTurn, waysOfSeen, isNew, isTrending, rowsOfSeen, seenOf, shownOf, solanaAddress } from "./coins";
 
 const NOW = 1_800_000_000, SOL = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 let n = 0;
@@ -47,5 +47,7 @@ test("a window is drawn only when all of it is known, from its first day on wher
   const see = (since: number | null, long: number, madeAt: number | null = null) => barsOfSeen({ at: NOW, since, coin: { madeAt }, m1, h1 }, long)?.map((b) => b.close) ?? null, H = 3_600, D = 86_400;
   assert.deepEqual([see(null, H), see(NOW - 1_800, H), see(NOW - H, H), see(NOW - H, 4 * H), see(NOW - 5 * D, 4 * H)], [null, null, [2, 3], null, [1, 2, 3]]);
   assert.deepEqual([see(NOW - 5 * D, D), see(NOW - 5 * D, 5 * D), see(NOW - D, 5 * D)], [[5], [4, 5], null], "a day and more, an hour each");
+  const ways = (madeAt: number | null, since = NOW - 9 * D) => [...waysOfSeen({ at: NOW, since, coin: { madeAt }, m1, h1 }, { h: H, h4: 4 * H, d: D, d5: 5 * D }).keys()];
+  assert.deepEqual([ways(NOW - 900), ways(NOW - 3 * H), ways(NOW - 20 * H), ways(null), ways(null, NOW - 5 * H)], [["h"], ["h", "h4"], ["h", "h4", "d"], ["h", "h4", "d", "d5"], ["h", "h4"]], "none that says the same as a shorter one");
   assert.deepEqual([see(NOW - 5 * D, Infinity), see(NOW - 5 * D, Infinity, NOW - 4 * D - 5 * H), see(NOW - 2 * H, Infinity, NOW - H)], [null, [4, 5], [2, 3]], "all of it only for one that is young enough");
 });
