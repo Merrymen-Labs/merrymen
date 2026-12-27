@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { decodeFunctionData, encodeFunctionResult, parseAbi, toFunctionSelector, type Hex } from "viem";
 import { UNISWAP } from "../../../packages/core/src/protocols";
-import { CASH } from "../../../packages/core/src/tokens";
+import { CASH, STOCK_BEACON } from "../../../packages/core/src/tokens";
 import { makePgDb, type Db } from "../db";
 import { LAUNCHER, TOPIC, type Log } from "./events";
 import { runFinder } from "./main";
@@ -31,13 +31,16 @@ const USDG = CASH.USDG.toLowerCase(), WETH = CASH.WETH.toLowerCase(), V3 = UNISW
 // The coin stands before the dollar, so its address is the smaller one.
 const COIN = addr(0xc1), NEW = addr(0xc2), YARD = addr(0xa1), POOL = addr(0xa2), LIAR = addr(0xa3), CURVE = addr(0xa4), ANN = addr(0xe1), BEN = addr(0xe2);
 const BURNER = addr(0xb1), BADCOIN = addr(0xb2), BADCURVE = addr(0xb3), POOL2 = addr(0xd1), COIN2 = addr(0xc3), POOL3 = addr(0xd3), COIN3 = addr(0xc4);
+const STOCK = addr(0xc5), STOCKPOOL = addr(0xd4), CLAIMS = addr(0xc6), CLAIMPOOL = addr(0xd5), ASH = addr(0xc7), ASHPOOL = addr(0xd6);
 const X96 = 2 ** 96, AGG = parseAbi(["struct Ask { address target; bool allowFailure; bytes callData; }", "struct Answer { bool success; bytes returnData; }", "function aggregate3(Ask[] asks) payable returns (Answer[] answers)"]);
 
 class Chain {
   head = 1000; logs: Log[] = []; from = new Map<string, string>(); fork = 0; shut = false;
   /** Contracts that burn all the gas, contracts an address does not know yet, and how many events it gives at once. */
   burn = new Set<string>(); unmade = new Set<string>(); most = 10_000;
-  private coinOf = new Map([[POOL, COIN], [LIAR, COIN], [POOL2, COIN2], [POOL3, COIN3]]);
+  /** What a coin calls itself, and how much of it nobody can move again. */
+  called = new Map([[STOCK, "GameStop • Robinhood Token"], [CLAIMS, "Anthropic Class A • Robinhood Token"]]); burned = new Map([[ASH, 10n ** 27n / 4n]]);
+  private coinOf = new Map([[POOL, COIN], [LIAR, COIN], [POOL2, COIN2], [POOL3, COIN3], [STOCKPOOL, STOCK], [CLAIMPOOL, CLAIMS], [ASHPOOL, ASH]]);
   time = (n: number) => NOW + Math.floor((n - 1000) / 7.5);
   private block = (n: number) => (n > this.head ? null : { number: `0x${n.toString(16)}`, hash: hash(`${n}/${n > 900 ? this.fork : 0}`), timestamp: `0x${this.time(n).toString(16)}` });
   add(block: number, i: number, address: string, topics: string[], d: string, who = ANN): Log {
@@ -52,7 +55,7 @@ class Chain {
   }
   private say(to: string, d: string): string | null {
     const f = d.slice(0, 10), is = (sig: string) => f === toFunctionSelector(`function ${sig}`);
-    if (to === V3 && is("getPool(address,address,uint24)")) return data(d.includes(WETH.slice(2)) ? (d.endsWith(word(500)) ? YARD : 0) : [POOL, POOL2, POOL3].find((p) => d.includes(this.coinOf.get(p)!.slice(2))) ?? 0);
+    if (to === V3 && is("getPool(address,address,uint24)")) return data(d.includes(WETH.slice(2)) ? (d.endsWith(word(500)) ? YARD : 0) : [...this.coinOf].find(([, c]) => d.includes(c.slice(2)))?.[0] ?? 0);
     if (this.unmade.has(to)) return null;
     if (to === YARD && is("slot0()")) return data(BigInt(Math.round((WETH < USDG ? Math.sqrt(2000 * 1e-12) : 1 / Math.sqrt(2000 * 1e-12)) * X96)), 0);
     const coin = this.coinOf.get(to);
@@ -64,12 +67,15 @@ class Chain {
     if (to === POOL && is("slot0()")) return data(BigInt(Math.round(Math.sqrt(2 * 1e-12) * X96)), 0);
     if (to === POOL && is("liquidity()")) return data(10n ** 18n);
     if (to === USDG && is("balanceOf(address)")) return data(d.includes(POOL.slice(2)) ? 50_000_000_000 : 9_000_000_000);
-    if ([COIN, NEW, COIN2, COIN3].includes(to)) return is("decimals()") ? data(18) : is("totalSupply()") ? data(10n ** 27n) : is("symbol()") ? data(32, 3) + Buffer.from("ABC").toString("hex").padEnd(64, "0") : null;
+    if (is("balanceOf(address)") && d.endsWith("dead")) return data(this.burned.get(to) ?? 0);
+    if (is("name()") && this.called.has(to)) { const b = Buffer.from(this.called.get(to)!); return data(32, b.length) + b.toString("hex").padEnd(Math.ceil(b.length / 32) * 64, "0"); }
+    if ([COIN, NEW, COIN2, COIN3, STOCK, CLAIMS, ASH].includes(to)) return is("decimals()") ? data(18) : is("totalSupply()") ? data(10n ** 27n) : is("symbol()") ? data(32, 3) + Buffer.from("ABC").toString("hex").padEnd(64, "0") : null;
     return null;
   }
   answer = ([method, p]: Call): unknown => {
     if (method === "eth_getBlockByNumber") return this.block(p[0] === "latest" ? this.head : Number(p[0]));
     if (method === "eth_getTransactionByHash") return this.from.has(p[0] as string) ? { from: this.from.get(p[0] as string) } : null;
+    if (method === "eth_getStorageAt") return data(p[0] === STOCK ? STOCK_BEACON : 0);
     if (method === "eth_getLogs") {
       const q = p[0] as { fromBlock: string; toBlock: string; address?: string; topics: (string | string[] | null)[] }, to = q.toBlock === "latest" ? this.head : Number(q.toBlock);
       const got = this.logs.filter((l) => Number(l.blockNumber) >= Number(q.fromBlock) && Number(l.blockNumber) <= Math.min(to, this.head) && (!q.address || l.address === q.address) && q.topics.every((t, i) => t === null || [t].flat().includes(l.topics[i]!)));
@@ -297,6 +303,17 @@ test("Postgres: the coin finder", { skip: !url, timeout: 120_000 }, async (t) =>
       chain.trade(2450, 1, true, 1, 2, ANN, POOL2); chain.trade(2451, 1, true, 1, 2, ANN, POOL3);
       await upTo(2460);
       assert.deepEqual((await at()).slice(-2), ["2450.1", "2451.1"]);
+    });
+
+    await t.test("Robinhood's own token is no memecoin, however new; what only calls itself one is left out; burned coins are worth nothing", async () => {
+      chain.trade(2470, 1, true, 1, 2, ANN, STOCKPOOL); chain.trade(2471, 1, true, 1, 2, ANN, CLAIMPOOL); chain.trade(2472, 1, true, 1, 2, ANN, ASHPOOL);
+      await upTo(2480);
+      const row = async (a: string) => (await db.prepare(`SELECT class, supply FROM coin WHERE address = ?`).get(a)) as { class: string; supply: number } | undefined;
+      assert.equal((await row(STOCK))!.class, "stock");
+      assert.equal(await row(CLAIMS), undefined);
+      await upTo(2600);
+      await settle(reader);
+      assert.deepEqual([(await row(ASH))!.class, Math.round((await row(ASH))!.supply), Math.round((await row(COIN))!.supply)], ["meme", 750_000_000, 1_000_000_000]);
     });
 
     await t.test("the only pool of a coin begins to keep most of a trade: the last good price does not stay", async () => {

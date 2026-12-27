@@ -102,3 +102,10 @@ export async function pairsOf(chain: "solana" | "robinhood", coins: readonly str
   }
   return out;
 }
+/** When the first of a coin's pools was made, as far as DexScreener knows them (it lists thirty). Null: it knows none. */
+export async function firstPoolAt(chain: "solana" | "robinhood", coin: string, ask: Service = dexscreener): Promise<number | null> {
+  const got = await ask.get(`https://api.dexscreener.com/token-pairs/v1/${chain}/${coin}`);
+  if (got.status !== 200 || !Array.isArray(got.body)) throw new Refused(`DexScreener answered ${got.status}`);
+  const made = (got.body as Record<string, any>[]).flatMap((p) => secs(p?.pairCreatedAt) ?? []);
+  return made.length ? Math.min(...made) : null;
+}

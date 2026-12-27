@@ -15,7 +15,7 @@ import { INFRA } from "../../../packages/core/src/chain";
 import { coinText, type CoinClass } from "../../../packages/core/src/coins";
 import { CHAINS } from "../../../packages/core/src/ids";
 import { UNISWAP } from "../../../packages/core/src/protocols";
-import { CASH, STOCK_TOKENS, USDG_DECIMALS } from "../../../packages/core/src/tokens";
+import { CASH, STOCK_BEACON, STOCK_TOKENS, USDG_DECIMALS } from "../../../packages/core/src/tokens";
 import type { Db } from "../db";
 import { poolId } from "../venues/uniswap-v4";
 import { DYNAMIC_FEE_FLAG } from "../venues/v4-keys";
@@ -32,6 +32,19 @@ const BLOCKS_A_SECOND = 7.5;
 const TOO_LONG_S = 3 * S.DAY;
 const NATIVE = `0x${"0".repeat(40)}`, USDG = CASH.USDG.toLowerCase(), WETH = CASH.WETH.toLowerCase();
 const ETHER = new Set([NATIVE, WETH]), STOCKS = new Set(STOCK_TOKENS.filter((t) => t.kind !== "memecoin").map((t) => t.address.toLowerCase()));
+/** Where a proxy keeps the beacon that tells it its code (ERC-1967), and where coins go that nobody can move again. */
+const BEACON_SLOT = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50", BURNED = "0x000000000000000000000000000000000000dead";
+/**
+ * What kind of thing this is. Robinhood's own tokens all hang on one beacon, and new ones come every month: our list alone
+ * took GameStop for a memecoin. Anybody can hang a token there, so it says "no memecoin" and never "official". Null: it
+ * calls itself one of them and does not even hang there.
+ */
+export function classOf(address: string, symbol: string | null, name: string | null, beacon: string | null): CoinClass | null {
+  if (STOCKS.has(address) || beacon === STOCK_BEACON) return "stock";
+  if (/robinhood\s+token/i.test(name ?? "")) return null;
+  if (/\(ondo tokenized\)/i.test(name ?? "")) return "stock";
+  return /^(?:w|cb|t|x|lz)?(?:BTC|ETH)$/i.test(symbol ?? "") ? "wrapped" : /^s?USD[a-z0-9₮]{0,3}$/i.test(symbol ?? "") ? "dollar" : "meme";
+}
 /** The launchpad's own hook on its grown-up pools. */
 const LAUNCH_HOOK = "0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544";
 /** The farthest a question for the events of one address and one value may reach back: about 15 days. */
@@ -368,16 +381,18 @@ export class RobinhoodReader implements FinderPart {
     const list = found.flatMap((f) => { const s = sides(f.a, f.b); return s ? [{ ...f, ...s }] : []; });
     if (!list.length) return;
     const coins = [...new Set(list.map((f) => f.coin))], r = await this.many(ctx, coins.flatMap((c) => ["symbol", "name", "decimals", "totalSupply"].map((f) => ask(c, f))));
+    const slots = await ctx.line.now(coins.map((c): Call => ["eth_getStorageAt", [c, BEACON_SLOT, "latest"]]));
+    if (slots.some((x) => typeof x !== "string")) throw new Refused("no address says what these coins hang on");
     const about = new Map(coins.map((address, i) => {
-      const [symbol, name, dec, all] = r.slice(i * 4, i * 4 + 4), decimals = dec ? E.word(dec, 0) : null, from = list.filter((f) => f.coin === address);
-      return [address, { chain: CHAIN, address, symbol: text(symbol!, 32), name: text(name!, 64), decimals: decimals !== null && decimals <= 36 ? decimals : null, supply: all && decimals !== null ? E.word(all, 0) / 10 ** decimals : null,
-        creator: from.find((f) => f.creator)?.creator ?? null, launchpad: from.find((f) => f.launchpad)?.launchpad ?? null, class: (STOCKS.has(address) ? "stock" : "meme") as CoinClass, firstSeen: Math.floor(this.clock()) }];
+      const [sym, called, dec, all] = r.slice(i * 4, i * 4 + 4), decimals = dec ? E.word(dec, 0) : null, from = list.filter((f) => f.coin === address), symbol = text(sym!, 32), name = text(called!, 64);
+      return [address, { chain: CHAIN, address, symbol, name, decimals: decimals !== null && decimals <= 36 ? decimals : null, supply: all && decimals !== null ? E.word(all, 0) / 10 ** decimals : null,
+        creator: from.find((f) => f.creator)?.creator ?? null, launchpad: from.find((f) => f.launchpad)?.launchpad ?? null, class: classOf(address, symbol, name, `0x${String(slots[i]).slice(-40).toLowerCase()}`), firstSeen: Math.floor(this.clock()) }];
     }));
-    const ours = list.filter((f) => about.get(f.coin)!.decimals !== null);
-    const mute = new Set(coins.filter((_, i) => !r[i * 4 + 2]));
+    const ours = list.filter((f) => about.get(f.coin)!.decimals !== null && about.get(f.coin)!.class !== null);
+    const mute = new Set(coins.filter((c, i) => !r[i * 4 + 2] || about.get(c)!.class === null));
     for (const f of list) if (mute.has(f.coin)) this.wait(f.address);
     await ctx.write(async (db) => {
-      const ids = await S.saveCoins(db, [...new Set(ours.map((f) => f.coin))].map((c) => about.get(c)!));
+      const ids = await S.saveCoins(db, [...new Set(ours.map((f) => f.coin))].map((c) => ({ ...about.get(c)!, class: about.get(c)!.class! })));
       await S.savePools(db, ours.map((f) => ({ chain: CHAIN, address: f.address, coinId: ids.get(f.coin)!, venue: f.venue, fee: f.fee, hook: f.hook, quote: f.quote, coinFirst: f.coinFirst, spacing: f.spacing, goal: f.goal, madeAt: f.madeAt })));
     });
     for (const p of await S.poolsAt(ctx.db, CHAIN, ours.map((f) => f.address))) this.pools.set(p.address, p);
@@ -402,7 +417,7 @@ export class RobinhoodReader implements FinderPart {
     const read = (asks: Ask[]) => this.many(ctx, asks, (calls) => ctx.line.ride(calls));
     const plan = list.map((p): Ask[] => [ask(p.coin, "totalSupply"), ...(p.goal !== null ? [ask(p.address, "getReserves"), p.quote === NATIVE ? ask(INFRA.multicall3, "getEthBalance", [p.address]) : ask(p.quote, "balanceOf", [p.address])]
       : p.venue === "uniswap-v4" ? [ask(UNISWAP.v4StateView, "getSlot0", [p.address]), ask(UNISWAP.v4StateView, "getLiquidity", [p.address])]
-        : p.spacing === null ? [ask(p.address, "getReserves")] : [ask(p.address, "slot0"), ask(p.address, "liquidity"), ask(p.quote, "balanceOf", [p.address])])]);
+        : p.spacing === null ? [ask(p.address, "getReserves")] : [ask(p.address, "slot0"), ask(p.address, "liquidity"), ask(p.quote, "balanceOf", [p.address])]), ask(p.coin, "balanceOf", [BURNED])]);
     const flat = await read(plan.flat()), at = this.mark!.at!;
     let i = 0;
     const seen = list.map((p, k) => ({ p, r: flat.slice(i, i += plan[k]!.length) }));
@@ -426,7 +441,7 @@ export class RobinhoodReader implements FinderPart {
       // Only dollars and ether are counted as money, twice.
       return { id: p.id, price: now, priceAt: at, sizeUsd: money !== null && usd !== null && (p.quote === USDG || ETHER.has(p.quote)) ? (2 * money / 10 ** shape.quoteDecimals) * usd : null, sizeAt: p.venue === "uniswap-v4" && r[1] && r[2] && !ticks.has(p.id) ? null : at };
     });
-    const supply = seen.flatMap(({ p, r }) => (r[0] ? [{ id: p.coinId, supply: E.word(r[0], 0) / 10 ** p.decimals }] : []));
+    const supply = seen.flatMap(({ p, r }) => (r[0] ? [{ id: p.coinId, supply: Math.max(0, E.word(r[0], 0) - (r.at(-1) ? E.word(r.at(-1)!, 0) : 0)) / 10 ** p.decimals }] : []));
     await ctx.write(async (db) => {
       await S.savePoolStates(db, states);
       await db.prepare(`UPDATE coin c SET supply = x.supply FROM jsonb_to_recordset(?::jsonb) AS x (id bigint, supply float8) WHERE c.id = x.id AND c.supply IS DISTINCT FROM x.supply`).run(JSON.stringify(supply));

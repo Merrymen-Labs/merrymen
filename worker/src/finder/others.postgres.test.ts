@@ -49,7 +49,9 @@ test("Postgres: Solana, the second opinion and the four answers", { skip: !url, 
     if (u.includes("/quote")) return reply({ outAmount: u.includes(`inputMint=${USDC}`) ? "5000000" : String(sale) });
     return reply(u.includes("/recent") ? [] : [coin(GOOD), coin(YOUNG, { graduatedPool: null, liquidity: 900 }), coin(DOLLAR, { symbol: "USDC", usdPrice: 1 }), coin(HOLLOW, { liquidity: 1 }), coin(ODD, { liquidity: 1, icon: "https://x/\0", dev: "a\0", decimals: 6.5, holderCount: 0.5 })]);
   });
-  const dex = (chain = "solana") => service((u) => reply(u.split("/").at(-1)!.split(",").map((a, i) => ({ baseToken: { address: a }, quoteToken: { address: USDC, symbol: "USDC" }, pairAddress: chain === "solana" ? key(100 + i) : a, dexId: "raydium", priceUsd: String(other), priceNative: String(other), liquidity: { quote: a === HOLLOW ? 3 : 20_000 }, volume: { m5: 500, h1: 500, h24: 500 }, txns: { m5: { buys: 10, sells: 5 }, h1: { buys: 10, sells: 5 }, h24: { buys: 10, sells: 5 } }, priceChange: {} }))));
+  /** The pools of one coin, as DexScreener lists them: one an hour old, one five days old, one that does not say. */
+  const poolsOf = () => reply([now - 3600, now - 5 * 86_400, null].map((at) => ({ pairCreatedAt: at === null ? undefined : at * 1000 })));
+  const dex = (chain = "solana") => service((u) => u.includes("token-pairs") ? poolsOf() : reply(u.split("/").at(-1)!.split(",").map((a, i) => ({ baseToken: { address: a }, quoteToken: { address: USDC, symbol: "USDC" }, pairAddress: chain === "solana" ? key(100 + i) : a, dexId: "raydium", priceUsd: String(other), priceNative: String(other), liquidity: { quote: a === HOLLOW ? 3 : 20_000 }, volume: { m5: 500, h1: 500, h24: 500 }, txns: { m5: { buys: 10, sells: 5 }, h1: { buys: 10, sells: 5 }, h24: { buys: 10, sells: 5 } }, priceChange: {} }))));
   const passes = async (r: { pass(c: FinderCtx): Promise<unknown> }, n: number, s = 1, c = ctx()) => { for (let i = 0; i < n; i++) { await r.pass(c); now += s; } };
   const good = async (address = GOOD) => (await S.coinSnapshot(db, { now }))?.coins.find((c) => c.address === address);
   try {
@@ -117,6 +119,17 @@ test("Postgres: Solana, the second opinion and the four answers", { skip: !url, 
       const second = new SecondSource(dex(RH), clock);
       await second.pass(ctx());
       assert.deepEqual([(await good(A))!.agree, (await good(B))!.agree], ["yes", "no"]);
+    });
+
+    await t.test("a coin that is older than our reading gets its age from its oldest pool, and an age we know stays", async () => {
+      await db.prepare(`UPDATE coin_now SET made_at = ? WHERE coin_id = ?`).run(now - 60, ids.get(B)!);
+      await db.prepare(`UPDATE coin_now SET made_at = NULL WHERE coin_id = ?`).run(ids.get(A)!);
+      const second = new SecondSource(dex(RH), clock);
+      for (let i = 0; i < 3; i++) await second.pass(ctx());
+      assert.deepEqual([(await good(A))!.madeAt, (await good(B))!.madeAt], [now - 5 * 86_400, now - 60]);
+      await db.tx((tx) => S.refreshNow(tx, [ids.get(A)!], now, now - 9));
+      assert.equal((await db.prepare(`SELECT made_at AS at FROM coin_now WHERE coin_id = ?`).get(ids.get(A)!) as { at: number }).at, now - 5 * 86_400, "counting the coin anew does not lose it");
+      await db.tx((tx) => S.saveNow(tx, [A, B].map((a) => ({ coinId: ids.get(a)!, chain: RH, shown: true, price: a === A ? 12 : 13, priceAt: now, usd1h: 10, sizeUsd: 5000 }))));
     });
 
     await t.test("each question about each coin gets its answer; a silent one stays not known", async () => {
