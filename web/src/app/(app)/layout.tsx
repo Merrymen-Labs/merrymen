@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
+import { finderOn } from "@/lib/finder-on";
 import { perpsOffered } from "@/lib/perps-enabled";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { solanaEnabled } from "@/lib/solana-enabled";
@@ -55,7 +56,7 @@ export default async function AppLayout() {
     <>
       <Named nonce={from.get("x-nonce") ?? undefined} stranger={stranger} light={from.get("save-data") === "on"} />
       <Providers locale={locale} solana={solanaEnabled()}>
-        <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
+        <WorldApp solana={solanaEnabled()} perps={perpsOffered()} finder={finderOn()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
       </Providers>
     </>
   );

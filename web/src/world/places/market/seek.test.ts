@@ -10,6 +10,8 @@ test("a pasted text gives up its address, whatever stands around it", () => {
   assert.deepEqual(addressesIn(`https://robinhoodchain.blockscout.com/token/${A.toUpperCase().replace("0X", "0x")}?tab=holders`), [A]);
   assert.deepEqual(addressesIn(`look at ${A}, not ${B}. ${A}`), [A, B]);
   assert.deepEqual(addressesIn("0x12ab"), []);
+  const S = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"; assert.deepEqual(addressesIn(`https://solscan.io/token/${S}?x=1 ${A}`, true), [A, S]); assert.deepEqual(addressesIn(S), [], "where nobody reads Solana it is no address");
+  assert.deepEqual(addressesIn(`${S}${S}`, true), [], "the number of a trade is longer"); assert.deepEqual([fitAddress(S, S), fitAddress(S, S.toLowerCase()), fitAddress(S, "DezXAZ8z"), fitAddress(S, "DezX…B263"), fitAddress(S, "dez")], [0, null, 1, 0, null]);
 });
 test("the number of a trade is never taken for an address", () => {
   const tx = `0x${"ab".repeat(32)}`;

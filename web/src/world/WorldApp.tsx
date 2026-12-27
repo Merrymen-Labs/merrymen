@@ -42,9 +42,9 @@ import "./places/home/talk/talk.css";
 import "./places/home/hills/hills.css";
 import "./places/money/huts/huts.css";
 
-export function WorldApp({ solana = false, perps = false, tongue = null, seen, stranger = false }: { solana?: boolean; perps?: boolean; tongue?: Tongue; /** What kind of machine asked: the first picture is laid out for it. */ seen?: Seen; /** The server saw no login at all, so nobody has to wait to be told that they are not signed in. */ stranger?: boolean }) {
+export function WorldApp({ solana = false, perps = false, finder = false, tongue = null, seen, stranger = false }: { solana?: boolean; perps?: boolean; /** The coin finder is at work: the Market shows the coins of both chains. */ finder?: boolean; tongue?: Tongue; /** What kind of machine asked: the first picture is laid out for it. */ seen?: Seen; /** The server saw no login at all, so nobody has to wait to be told that they are not signed in. */ stranger?: boolean }) {
   useState(() => early(stranger)); const own = useMemo(() => wholly(tongue, "kit", SAID), [tongue]);
-  return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps} seen={seen}><House solana={solana} perps={perps} stranger={stranger} /></Framed></FaceWith></Said></Speak>;
+  return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps} finder={finder} seen={seen}><House solana={solana} perps={perps} stranger={stranger} /></Framed></FaceWith></Said></Speak>;
 }
 
 function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {

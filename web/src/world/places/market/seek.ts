@@ -3,15 +3,16 @@
  * first, then what begins with it, then what has it somewhere inside; among equals the busier one. An address, whole or
  * only its ends, points at the one thing it belongs to. Pure.
  */
+import { solanaAddress } from "../../logic/coins";
 import { nameKey, plainName } from "../../logic/shared-name";
 
 type Names = readonly (string | null | undefined)[];
-export interface Thing<T> { it: T; /** An address in small letters. */ id: string | null; names: Names; /** Something that only a machine gave it, which counts once most of it is written. */ whole?: string | null; /** Of two that fit as well, the heavier one comes first. */ weight: number }
+export interface Thing<T> { it: T; /** Its address: in small letters, or on Solana with its capitals. */ id: string | null; names: Names; /** Something that only a machine gave it, which counts once most of it is written. */ whole?: string | null; /** Of two that fit as well, the heavier one comes first. */ weight: number }
 export interface Hit<T> { it: T; fit: number }
 
-/** Every whole address in a text, each once. The number of a trade is longer, and is none. */
-export function addressesIn(text: string): string[] {
-  return [...new Set([...text.matchAll(/(?:^|[^0-9a-z])(0x[0-9a-f]{40})(?![0-9a-z])/gi)].map((m) => m[1]!.toLowerCase()))];
+/** Every whole address in a text, each once. The number of a trade is longer, and is none. `solana`: one of that chain counts too. */
+export function addressesIn(text: string, solana = false): string[] {
+  return [...new Set([...[...text.matchAll(/(?:^|[^0-9a-z])(0x[0-9a-f]{40})(?![0-9a-z])/gi)].map((m) => m[1]!.toLowerCase()), ...(solana ? text.match(/[0-9a-z]+/gi) ?? [] : []).flatMap((w) => solanaAddress(w) ?? [])])];
 }
 /** Somebody pasted the number of a trade, which is no address. */
 export const tradeIn = (text: string) => /(?:^|[^0-9a-z])0x[0-9a-f]{64}(?![0-9a-z])/i.test(text);
@@ -32,6 +33,8 @@ const wordsOf = (n: string | null | undefined) => (plainName(n) ?? "").toUpperCa
 
 /** "0x12ab", "0x12ab…ef00" as it stands on a row, or only its last four. */
 export function fitAddress(id: string, q: string): number | null {
+  // On Solana a small letter and a capital are two, and no word is taken for the beginning of an address.
+  if (!id.startsWith("0x")) { const [a, b] = q.trim().split(/\s*(?:…|\.{2,3})\s*/); return !a ? null : b === undefined ? (id === a ? 0 : a.length > 7 && id.startsWith(a) ? 1 : null) : b && id.startsWith(a) && id.endsWith(b) ? 0 : null; }
   const t = q.trim().toLowerCase(), ends = /^(0x[0-9a-f]*)\s*(?:…|\.{2,3})\s*([0-9a-f]+)$/.exec(t);
   if (ends) return id.startsWith(ends[1]!) && id.endsWith(ends[2]!) ? 0 : null;
   if (/^0x[0-9a-f]+$/.test(t)) return id === t ? 0 : id.startsWith(t) ? 1 : null;

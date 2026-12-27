@@ -74,6 +74,19 @@
 
 .mk-foot { margin-top: 22px; font-size: 15px; line-height: 1.45; color: var(--quiet); } .mk-foot p { margin: 0 0 8px; max-width: 34em; }
 
+/* ── the coins of both chains ───────────────────────────────────────────── */
+.mk-chained { position: relative; display: grid; place-items: center; } .mk-chain { vertical-align: -3px; } .mk-chained > .mk-chain { position: absolute; right: -4px; bottom: 3px; }
+.mk-two { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; } .mk-two i { font-style: normal; } .mk-figs, .mk-heads-b { display: grid; grid-template-columns: minmax(0, 1fr) 48px 58px; column-gap: 5px; } .mk-figs > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mk-figs > :nth-child(n + 2), .mk-heads-b > :nth-child(n + 2) { text-align: end; }
+:is(.mk-figs, .mk-heads-b):not(:lang(en)) { grid-template-columns: minmax(0, 1fr) 44px 70px; column-gap: 4px; } .mk-figs:not(:lang(en)) { font-size: 14px; } .mk-figs:not(:lang(en)) :is(i, :nth-child(n + 2)) { font-size: 12.5px; } :is(.mk-figs, .mk-heads-b):lang(ru) { grid-template-columns: minmax(0, 1fr) 40px 80px; column-gap: 3px; } .mk-heads-b > * { white-space: nowrap; }
+.mk-figs b { color: var(--on); font-weight: 700; } .mk-figs i { color: var(--quiet); font-size: 13.5px; } .mk-heads-b > [data-why] { color: var(--soft); font-weight: 700; }
+.mk-sure-l { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--quiet); } /* two lines, always: what is doubted is never cut, and a row never grows when an answer comes */ .mk-sure-l > i { min-width: 0; min-height: 2.5em; line-height: 1.25; text-wrap: pretty; } .mk-sure-l > i[data-warn] { color: var(--aside); font-weight: 650; } .mk-sure-l > span { flex: none; } .mk-unsure { margin: -5px 0 8px; padding-inline-start: 51px; font-size: 13.5px; line-height: 1.25; color: var(--aside); font-weight: 650; }
+/* where new ones pop up: as high as it will ever be, from the start */
+.mk-in { margin: 14px 0 4px; } .mk-in-t { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 34px; margin: 0; font-size: 15px; line-height: 1.25; color: var(--quiet); } .mk-in-t b { font: 800 calc(20px / var(--big-k)) / 1.1 var(--big); color: var(--on); } .mk-in-t i { font: 600 14px/1 var(--say); color: var(--soft); }
+.mk-hooks { display: grid; gap: 0 6px; height: 84px; border-top: 2.5px solid color-mix(in srgb, var(--soft) 45%, transparent); border-radius: 40% 60% 0 0 / 6px 4px 0 0; } .mk-hook { display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding-top: 3px; } .mk-hook > b { max-width: 100%; font: 700 13.5px/1.2 var(--say); color: var(--on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mk-hook[data-empty] { opacity: .22; padding-top: 6px; }
+@keyframes mk-pop { 0% { transform: translateY(-16px) scale(.3); opacity: 0; } 55% { transform: translateY(2px) scale(1.14) rotate(-5deg); opacity: 1; } 78% { transform: scale(.96) rotate(3deg); } 100% { transform: none; } } @keyframes mk-shown { from { opacity: 0; } }
+a.mk-hook { transform-origin: 50% 0; animation: mk-shown .3s ease-out both; } html:not([data-calm]) a.mk-hook { animation: mk-pop .62s cubic-bezier(.2, .8, .3, 1) both; }
+.mk-checked { list-style: none; margin: 8px 0 0; padding: 0; font-size: 16.5px; line-height: 1.4; color: var(--on); } .mk-checked li { padding: 3px 0; } .mk-checked li[data-is="bad"] { color: var(--aside); font-weight: 650; } .mk-checked li[data-is="not"] { color: var(--quiet); }
+
 /* ── over the lanterns ──────────────────────────────────────────────────── */
 .mk-tag { display: block; font: 700 14.5px/1.15 var(--say); color: var(--num); white-space: nowrap; max-width: 118px; text-align: center; }
 .mk-line { position: absolute; right: 8px; z-index: 5; font: 650 14px/1.12 var(--say); color: var(--cream); white-space: nowrap; pointer-events: none; }

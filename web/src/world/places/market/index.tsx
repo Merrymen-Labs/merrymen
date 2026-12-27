@@ -5,16 +5,18 @@ import { useFrame, useOwner } from "../../frame/frame";
 import { useGuest } from "../../frame/him";
 import { draftLook } from "../../logic/looks";
 import { lookOf, type Look } from "../../look";
+import { solanaAddress } from "../../logic/coins";
 import { Coin } from "./Coin";
 import { useEnlarged } from "./enlarged";
+import { Far } from "./Far";
 import { Find } from "./Find";
 import { Front } from "./Front";
 import { Scouted } from "./Scouted";
 import { listOf } from "./useMarket";
 
 export default function Market() {
-  const { here } = useFrame(); useSomebody(); useEnlarged();
-  return here.page === "coin" ? <Coin id={here.id ?? ""} /> : here.page === "find" ? <Find /> : here.page === "scout" ? <Scouted /> : <Front list={listOf(here.open ?? "")} />;
+  const { here, offered } = useFrame(); useSomebody(); useEnlarged();
+  return here.page === "coin" ? offered.finder && solanaAddress(here.id) ? <Far key={here.id} id={here.id!} /> : <Coin id={here.id ?? ""} /> : here.page === "find" ? <Find /> : here.page === "scout" ? <Scouted /> : <Front list={listOf(here.open ?? "")} />;
 }
 
 /** Whoever has no agent yet sees the one they were dressing leaning on the rail; before that, somebody. */

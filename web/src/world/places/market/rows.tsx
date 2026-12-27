@@ -20,7 +20,7 @@ export type Words = Say<typeof MARKET>;
 export const SPAN_WORD = { m5: "inM5", h1: "inH1", h6: "inH6", h24: "inH24" } as const satisfies Record<Span, keyof typeof MARKET>;
 /** A maker may call a coin whatever they like. Where something else has the name too, that stands beside it and not how old it is. */
 const TWIN = { stock: "sharedStock", official: "sharedOfficial", mine: "sharedMine", coin: "sharedCoin" } as const;
-const twinOf = (row: CoinRow | LaunchRow, say: Words) => (row.sharedName ? say(TWIN[row.sharedName]) : null);
+export const twinOf = (row: CoinRow | LaunchRow, say: Words) => (row.sharedName ? say(TWIN[row.sharedName]) : null);
 const ears = (say: Words) => ({ up: say("up"), down: say("down"), same: say("same"), unread: say("unread") });
 
 /** The bones of every line. The whole of it is one link, and one sentence for the ear. In a list it can be pulled as well. */
@@ -44,9 +44,9 @@ const Fig = ({ children, why, last, quiet, is }: { children: ReactNode; why?: bo
 /** What the columns are, said once over the rows instead of on every one. The ear hears it with each row. */
 export function Heads({ cols, last, why }: { cols: string[]; last: string; why?: number }) { return <p className="mk-heads" aria-hidden="true">{cols.map((c, i) => <Fig key={c} why={i === why}>{c}</Fig>)}<Fig last>{last}</Fig></p>; }
 
-export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs, say, current, q, more }: { row: CoinRow; order: Order; span: Span; light: Light; nowMs: number; say: Words; current?: boolean; q?: string; more?: ReactNode }) {
+export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs, say, current, q, more, art }: { row: CoinRow; order: Order; art?: ReactNode; span: Span; light: Light; nowMs: number; say: Words; current?: boolean; q?: string; more?: ReactNode }) {
   const f = row.spans[span], twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), byBuyers = order === "buyers";
-  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} size={34} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={change(f.change)} way={tone(f.change)}
+  return <Line id={row.id} href={coinHref(row.id)} current={current} art={art ?? <Lantern seed={row.id} size={34} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={change(f.change)} way={tone(f.change)}
     said={say("rowCoin", { name: row.name ?? say("noName"), age: age ?? say("ageUnknown"), change: changeSaid(f.change, ears(say)), span: say(SPAN_WORD[span]), value: short(row.fdvUsd), pool: row.onCurve ? say("rowCurve") : say("rowPool", { pool: short(row.poolUsd) }), traded: short(f.traded), buyers: many(f.buyers), address: endsSaid(row.id) })}
     under={<><Fig is={say("colValue")}>{short(row.fdvUsd)}</Fig><Fig quiet={row.onCurve} is={row.onCurve ? undefined : say("colPool")}>{row.onCurve ? say("curve") : short(row.poolUsd)}</Fig><Fig why={byBuyers || order === "traded"} is={say(byBuyers ? "colBuyers" : "colTraded")}>{byBuyers ? many(f.buyers) : short(f.traded)}</Fig><Fig last>{ends(row.id)}</Fig></>}>{more}</Line>;
 });

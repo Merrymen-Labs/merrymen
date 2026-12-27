@@ -6,10 +6,12 @@ import { OnHill } from "../../frame/hill";
 import { Art, Face, Gold, Mist, Quill, Say } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { draftLook } from "../../logic/looks";
+import type { FoundRow } from "../../logic/coins";
 import type { AnyRow } from "../../logic/market-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import { lookOf } from "../../look";
 import { useWords } from "../../words";
+import { Art as Drawn, doubts } from "./both";
 import { ends, endsSaid, heaps } from "./figures";
 import { idOf, nameOf, slugOf, type Agent, type Coin, type First, type Group } from "./found";
 import { AgentLine, Elsewhere } from "./found-lines";
@@ -24,6 +26,7 @@ import { thingsOf } from "./things";
 import { useFound } from "./useFound";
 import { LISTS } from "./useMarket";
 import { MARKET } from "./words";
+import { BOTH } from "./words-both";
 import { FIND } from "./words-find";
 
 const FIRST = 12, MOST = 200, NONE: never[] = [], SCAN = "https://robinhoodchain.blockscout.com/tx/";
@@ -31,7 +34,7 @@ const FIRST = 12, MOST = 200, NONE: never[] = [], SCAN = "https://robinhoodchain
 let kept = "", open = false;
 
 export function Find() {
-  const say = useWords("find", FIND), names = useWords("market", MARKET), { world, wide, go, back, memory, tell } = useFrame(), { mineSlug, clockShell } = useOwner();
+  const say = useWords("find", FIND), names = useWords("market", MARKET), both = useWords("coins", BOTH), { world, wide, go, back, memory, tell, offered } = useFrame(), { mineSlug, clockShell } = useOwner();
   const [q, setQ] = useState(() => (memory.back || open ? kept : "")), [long, setLong] = useState<Group[]>([]), page = useRef<HTMLDivElement>(null), query = q.trim(), idle = query === "", field = () => page.current?.querySelector("input");
   const { here, nowMs, holds, found, close, first, stars, starred, busy, priced, knows, coinsWait, coinsOut, agentsWait, agentsOut } = useFound(query);
   useEffect(() => { kept = q; setLong([]); }, [q]);
@@ -40,7 +43,7 @@ export function Find() {
 
   /** Pasted text brings a whole address or a link of ours along, and that opens at once. What is typed letter by letter waits for Enter. */
   const write = (next: string) => {
-    const pasted = next.length - q.length > 20; setQ(next); if (!pasted) return; kept = next; const all = addressesIn(next), slug = agentIn(next);
+    const pasted = next.length - q.length > 20; setQ(next); if (!pasted) return; kept = next; const all = addressesIn(next, offered.finder), slug = agentIn(next);
     if (all.length === 1 && !tradeIn(next)) go(coinHref(all[0]!)); else if (!all.length && slug && knows(slug)) go(agentHref(slug));
   };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -48,7 +51,7 @@ export function Find() {
     const at = e.target as HTMLElement, line = field(), rows = [...(page.current?.querySelectorAll<HTMLElement>("a.mk-row-in") ?? [])], i = rows.indexOf(at), to = (el?: HTMLElement | null) => { if (!el) return; e.preventDefault(); el.focus({ preventScroll: true }); bring(el); };
     if (e.key === "ArrowDown" && (at === line || i >= 0)) to(rows[i + 1]); else if (e.key === "ArrowUp" && i >= 0) to(rows[i - 1] ?? line);
     // On a phone Enter only puts the keyboard away, so that what was found can be seen; a whole address opens.
-    else if (e.key === "Enter" && at === line) { e.preventDefault(); if (first && (matchMedia("(pointer: fine)").matches || addressesIn(query).length)) { kept = q; go(first.href); } else line?.blur(); }
+    else if (e.key === "Enter" && at === line) { e.preventDefault(); if (first && (matchMedia("(pointer: fine)").matches || addressesIn(query, offered.finder).length)) { kept = q; go(first.href); } else line?.blur(); }
     // Escape leaves a page from everywhere but a line somebody writes on. This page is that line: what is written goes first, then the page.
     else if (e.key === "Escape" && at === line) { e.preventDefault(); if (q) setQ(""); else back(); }
     else if (i >= 0 && line && e.key.length === 1 && e.key !== " ") line.focus({ preventScroll: true });
@@ -63,9 +66,11 @@ export function Find() {
   const counted = say("counted", { coins: found.coins.length === 1 ? say("oneCoin") : say("nCoins", { n: found.coins.length }), stocks: found.stocks.length === 1 ? say("oneStock") : say("nStocks", { n: found.stocks.length }), agents: found.agents.length === 1 ? say("oneAgent") : say("nAgents", { n: found.agents.length }) });
   useEffect(() => { if (idle) return; const t = setTimeout(() => tell(found.many ? counted : say("none")), 700); return () => clearTimeout(t); }, [idle, counted, found.many, tell, say, query]);
 
+  /** A coin the finder sees: on which chain, and what is not certain about it. */
+  const ofFinder = (r: FoundRow, light: Light) => { const no = doubts(r, both); return { art: <Drawn r={r} light={light} />, more: no.length ? <p className="mk-unsure">{no.join(", ")}</p> : undefined }; };
   const row = (r: AnyRow, by?: string): ReactNode => {
     const now = !!by && r.id === first?.id, light = lights.get(r.id) ?? 1;
-    return r.kind === "stock" ? <StockLine key={r.id} row={r} nowMs={nowMs} say={names} q={by} current={now} /> : r.kind === "coin" ? <CoinLine key={r.id} row={r} order="traded" span="h24" light={light} nowMs={nowMs} say={names} q={by} current={now} /> : <LaunchLine key={r.id} row={r} light={light} nowMs={nowMs} say={names} q={by} current={now} />;
+    return r.kind === "stock" ? <StockLine key={r.id} row={r} nowMs={nowMs} say={names} q={by} current={now} /> : r.kind === "coin" ? <CoinLine key={r.id} row={r} order="traded" span="h24" light={light} nowMs={nowMs} say={names} q={by} current={now} {...("chain" in r ? ofFinder(r as FoundRow, light) : {})} /> : <LaunchLine key={r.id} row={r} light={light} nowMs={nowMs} say={names} q={by} current={now} />;
   };
   const heads = <Heads cols={[names("colValue"), names("colPool"), names("colTraded")]} last={names("colAddress")} />, cut = <T,>(id: Group, all: readonly T[]) => all.slice(0, long.includes(id) ? MOST : FIRST);
   const part = (id: Group, many: number, lines: ReactNode[], before: ReactNode = null) => (many ? <section key={id} aria-label={say(id)} className="mk-found"><h2 className="mk-part">{say(id)}</h2>{before}<ul className="mk-rows">{lines}</ul>

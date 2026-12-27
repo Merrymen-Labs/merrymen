@@ -60,7 +60,7 @@ export function Trending({ at, rows, order, span, spans, pick }: { at: At; rows:
 const Elsewhere = ({ say }: { say: Words }) => <p className="mk-or">{say.with("lookAt", { fresh: <Gold small href={LISTS.fresh}>{say("fresh")}</Gold>, stocks: <Gold small href={LISTS.stocks}>{say("stocks")}</Gold> })}</p>;
 
 /** "Most buyers in the last hour." The gold words are how it is sorted; touching one lays out what else it could be. */
-function Sort({ say, order, span, spans, pick }: { say: Words; order: Order; span: Span; spans: Span[]; pick: (next: { order?: Order; span?: Span }) => void }) {
+export function Sort({ say, order, span, spans, pick }: { say: Words; order: Order; span: Span; spans: Span[]; pick: (next: { order?: Order; span?: Span }) => void }) {
   const { tell, w } = useFrame(), [open, setOpen] = useState<"order" | "span" | null>(null), done = (next: { order?: Order; span?: Span }) => { pick(next); setOpen(null); const o = next.order ?? order, s = next.span ?? span; tell(say(SAY[o], { order: say(NAME[o]), span: say(SPAN_WORD[s]) })); };
   return <div className="mk-sort">
     <Say as="h2" size={w < 360 ? "s" : "m"}>{say.with(SAY[order], { order: <Gold expanded={open === "order"} controls="mk-how" onPress={() => setOpen(open === "order" ? null : "order")}>{say(NAME[order])}</Gold>, span: <Gold expanded={open === "span"} controls="mk-how" onPress={() => setOpen(open === "span" ? null : "span")}>{say(SPAN_WORD[span])}</Gold> })}</Say>

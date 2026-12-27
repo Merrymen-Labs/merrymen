@@ -17,11 +17,11 @@ export const nameOf = (c: Coin) => (c.row ? c.row.label : c.name);
 export const slugOf = (a: Agent) => a.live?.a.slug ?? a.gone!.slug!;
 export const calledOf = (a: Agent) => a.live?.a.name ?? a.gone!.name;
 
-export function sift(all: { coins: readonly Thing<Coin>[]; stocks: readonly Thing<AnyRow>[]; agents: readonly Thing<Agent>[] }, q: string): Found {
+export function sift(all: { coins: readonly Thing<Coin>[]; stocks: readonly Thing<AnyRow>[]; agents: readonly Thing<Agent>[] }, q: string, solana = false): Found {
   const coins = seek(all.coins, q), stocks = seek(all.stocks, q), agents = seek(all.agents, q), known = new Set([...coins.map((h) => idOf(h.it)), ...stocks.map((h) => h.it.id)]);
   // The real stock stands before a coin that only took its name; anything else goes by how well it fits.
   const best = (hits: readonly Hit<unknown>[]) => hits[0]?.fit ?? 9, by: [Group, number][] = [["stocks", best(stocks) - (best(stocks) === 0 ? 0.5 : 0)], ["coins", best(coins)], ["agents", best(agents) + 0.1]];
-  return { coins, stocks, agents, order: by.filter(([, f]) => f < 9).sort((x, y) => x[1] - y[1]).map(([id]) => id), whole: addressesIn(q).filter((a) => !known.has(a)), many: coins.length + stocks.length + agents.length };
+  return { coins, stocks, agents, order: by.filter(([, f]) => f < 9).sort((x, y) => x[1] - y[1]).map(([id]) => id), whole: addressesIn(q, solana).filter((a) => !known.has(a)), many: coins.length + stocks.length + agents.length };
 }
 /** Spelled almost like it, when nothing fits. */
 export const almost = (all: Parameters<typeof sift>[0], q: string) => ({ coins: near(all.coins, q), stocks: near(all.stocks, q), agents: near(all.agents, q) });

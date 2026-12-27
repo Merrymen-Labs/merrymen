@@ -418,6 +418,7 @@ import {
   resolveBitquery,
 } from "./discovery";
 import { gatewayTokenForDiscovery } from "./venues/bitquery";
+import { finderPools } from "./coin-file";
 import { DISCOVERY_SCREEN, fetchGeckoPools, readTokenPools, type ScreenLimits, type GeckoPool } from "./venues/geckoterminal";
 import { createMemecoinScout, nullScout } from "./strategist/memecoin-scout";
 import { readCurvePrices } from "./venues/curve-prices";
@@ -7936,11 +7937,14 @@ async function main() {
       // recorded. Only the paid narrowing step waits until the owner has said
       // they want to trade these at all.
       const creds = cfg.scoutEnabled ? forTrading(resolveLlm(cfg)) : null;
+      const found = finderPools(nowSec);
       const res = await discoverTrending({
         client: mainnetClient(),
         seen: await seenPools(),
         known: watchTokens,
-        fetchPools: (feed) => fetchGeckoPools(feed),
+        // The coin finder's own list where there is a fresh one (coin-file.ts),
+        // all of it under one feed; else the index, as ever. The screen is the same.
+        fetchPools: (feed) => (found ? Promise.resolve(feed === "trending_pools" ? found : []) : fetchGeckoPools(feed)),
         scout: creds ? createMemecoinScout(creds) : nullScout,
         limits: trendingScreen(cfg),
         nowSec,

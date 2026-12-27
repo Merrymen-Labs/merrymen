@@ -1,0 +1,43 @@
+/** THE COINS OF BOTH CHAINS: what goes to a browser, what stands in which list, and that neither chain hides the other. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CHAINS, type CoinNow } from "@merrymen/core";
+import { coinAddress, inTurn, isNew, isTrending, rowsOfSeen, seenOf, shownOf, solanaAddress } from "./coins";
+
+const NOW = 1_800_000_000, SOL = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+let n = 0;
+const coin = (o: Partial<CoinNow> = {}): CoinNow => ({ coinId: ++n, chain: CHAINS.robinhood, address: `0x${n.toString(16).padStart(40, "0")}`, symbol: `C${n}`, name: null, picture: null, class: "meme", launchpad: null, creator: null, price: 0.001234567891, priceAt: NOW - 5, change5m: null, change1h: 0.05, change24h: null, usd5m: null, usd1h: 1_000, usd24h: null, buys1h: 9, sells1h: 3, buyers1h: 7, sellers1h: 2, buyers24h: null, sizeUsd: 50_000, valueUsd: null, madeAt: NOW - 3_600, holders: null, topTen: null, facts: { sell: "yes", mint: "no", stop: "no", lock: "unknown" }, factsAt: null, secondPrice: null, secondAt: null, agree: "unknown", ...o });
+const solana = (o: Partial<CoinNow> = {}) => { const c = coin(o); return { ...c, chain: CHAINS.solana, address: o.address ?? `${"A".repeat(40)}${n}` }; };
+
+test("an address on Solana keeps its capitals, and what is no address is none", () => {
+  assert.equal(solanaAddress(SOL), SOL); assert.equal(coinAddress(SOL), SOL); assert.equal(solanaAddress("0".repeat(40)), null); assert.equal(solanaAddress("markets"), null); assert.equal(solanaAddress("z".repeat(44)), null, "44 letters that are more than 32 bytes");
+  assert.equal(coinAddress(`0x${"AB".repeat(20)}`), `0x${"ab".repeat(20)}`); assert.equal(coinAddress("<b>"), null);
+});
+
+test("what is sent holds no key of ours and no more digits than a price needs, and a chain without a list sends nothing", () => {
+  const c = seenOf(coin({ creator: "0xsomebody" }))!; assert.equal(c.price, 0.00123457); assert.equal(c.chain, "robinhood"); assert.ok(!("coinId" in c) && !("creator" in c)); assert.equal(c.usd24h, null, "not known stays not known");
+  assert.equal(seenOf(coin({ chain: CHAINS.elysium })), null);
+});
+
+test("Trending needs money behind it and a trade within the hour, and never a coin that is known not to be sellable; New needs an age", () => {
+  assert.ok(isTrending(coin())); assert.ok(isTrending(coin({ facts: { sell: "unknown", mint: "unknown", stop: "unknown", lock: "unknown" } })), "not known is said beside it, not hidden");
+  for (const o of [{ sizeUsd: 24_999 }, { sizeUsd: null }, { usd1h: 0 }, { usd1h: null }, { facts: { sell: "no", mint: "no", stop: "no", lock: "yes" } as const }]) assert.ok(!isTrending(coin(o)), JSON.stringify(o));
+  assert.ok(isNew(coin(), NOW)); assert.ok(!isNew(coin({ madeAt: NOW - 90_000 }), NOW)); assert.ok(!isNew(coin({ madeAt: null }), NOW), "nobody knows how old it is");
+});
+
+test("a loud chain does not push the other one out of what is sent, and stocks, dollars and coins without a price are not coins of this list", () => {
+  const all = [...Array.from({ length: 300 }, () => solana({ usd1h: 900_000, buyers1h: 4_000 })), coin(), coin({ class: "stock" }), coin({ class: "dollar" }), coin({ class: "wrapped" }), coin({ price: null })], shown = shownOf(all, NOW);
+  assert.equal(shown.filter((c) => c.chain === "robinhood").length, 1); assert.ok(shown.length <= 101, String(shown.length)); assert.equal(new Set(shown.map((c) => c.address)).size, shown.length);
+});
+
+test("the chains take turns: never more than two in a row while the other has one, and by age alone where age is asked", () => {
+  const rows = rowsOfSeen({ at: NOW, readTo: {}, coins: shownOf([...Array.from({ length: 6 }, (_, i) => solana({ buyers1h: 1_000 + i, madeAt: NOW - 100 - i })), coin({ buyers1h: 5 }), coin({ buyers1h: 9 }), coin({ buyers1h: null })], NOW) });
+  assert.deepEqual(inTurn(rows, "buyers", "h1").map((r) => `${r.chain[0]}${r.spans.h1.buyers ?? "?"}`), ["s1005", "s1004", "r9", "s1003", "s1002", "r5", "s1001", "s1000", "r?"]);
+  assert.deepEqual(inTurn(rows, "newest", "h1").map((r) => r.chain[0]).join(""), "ssssssrrr");
+});
+
+test("a change is in per cent, a time in milliseconds, and two coins of one name know of each other on both chains", () => {
+  const [a, b, c] = rowsOfSeen({ at: NOW, readTo: {}, coins: [coin({ symbol: "WOOF" }), solana({ symbol: "$woof", address: SOL }), coin({ symbol: "TSLA" })].map((x) => seenOf(x)!) }, [{ token: `0x${"9".repeat(40)}`, names: ["MINE"] }]);
+  assert.deepEqual([a!.spans.h1.change, a!.priceAtMs, a!.bornAtMs, a!.spans.h1.buyers, a!.spans.h6.change], [5, (NOW - 5) * 1000, (NOW - 3_600) * 1000, 7, null]);
+  assert.deepEqual([a!.sharedName, b!.sharedName, c!.sharedName], ["coin", "coin", "stock"]); assert.equal(b!.id, SOL);
+});

@@ -58,12 +58,12 @@ describe("the server tree is handed nothing to format", () => {
     // One prop carrying a balance or a price would be rendered server-side, in
     // whatever locale the server guessed, and then re-rendered on the client in
     // the reader's own. This is the edit that would break everything below it.
-    // Allowed are the two capability booleans, the book of words in the reader's language,
+    // Allowed are the three capability booleans, the book of words in the reader's language,
     // which kind of machine asks, and whether it came without a login. None of them is a
     // figure or anybody's data. The whole element is matched, so an added prop, a spread
     // or another value still fails.
     const tags = read("app/(app)/layout.tsx").match(/<WorldApp\b[^]*?\/>/g) ?? [];
-    assert.deepEqual(tags, ["<WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />"], "one app, and nothing else is handed to it");
+    assert.deepEqual(tags, ["<WorldApp solana={solanaEnabled()} perps={perpsOffered()} finder={finderOn()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />"], "one app, and nothing else is handed to it");
   });
 
   it("and no route outside that tree formats a figure of its own", () => {

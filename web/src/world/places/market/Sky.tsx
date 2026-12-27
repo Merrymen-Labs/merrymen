@@ -5,7 +5,7 @@ import { useFrame, useTouched } from "../../frame/frame";
 import { FULL, InSky } from "../../frame/hill";
 import type { Facts, Point } from "../../engine/api";
 import { coinHref } from "../../logic/place";
-import { addressOf } from "../../logic/shared-name";
+import { coinAddress } from "../../logic/coins";
 import { useDrawn } from "./drawn";
 import { hang } from "./hang";
 import { Lantern } from "./lantern";
@@ -34,7 +34,7 @@ export function Sky({ things, lit, above, top = 290 }: { things: Thing[] | null;
 }
 const NOBODY: Thing[] = [];
 /** A lantern that only stands for "one more" (how many the scout read) can be caught, and has no page. */
-const pageOf = (id: string) => (addressOf(id) ? coinHref(id) : null);
+const pageOf = (id: string) => (coinAddress(id) ? coinHref(id) : null);
 
 /**
  * THE WORDS IN THE EVENING. Every name goes with its lantern and never hides behind the grass. What the rope means stands

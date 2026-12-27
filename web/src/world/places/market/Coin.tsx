@@ -23,6 +23,7 @@ import { Ask, Receipts } from "./ask";
 import { askFor, coinAt, listsRead, ownCoins, readAt, rowOfOne, tickerOf } from "./coin-read";
 import { caveat, Holders } from "./holders";
 import { Facts, Whose, type CoinWords } from "./facts";
+import { Agree, Checked } from "./Far";
 import { change, changeSaid, price, tone } from "./figures";
 import { endsEarlier, FLAG, flagsOf, landOf } from "./land";
 import { LandLayer, useWalk, type Flag } from "./slope";
@@ -33,6 +34,8 @@ import { Own } from "./rows";
 import { Scout, Trades } from "./trades";
 import { around } from "./trail";
 import { useMarket } from "./useMarket";
+import { useSeenCoin } from "./useSeen";
+import { BOTH } from "./words-both";
 import { COIN } from "./words-coin";
 
 const Candles = lazy(() => import("./Candles"));
@@ -51,7 +54,7 @@ function Fell({ onFell }: { onFell: () => void }) { const fell = useRef(onFell);
 
 function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again: () => void }) {
   const say = useWords("coin", COIN), o = useOwner(), { wide, w, h, tell } = useFrame(), { market, nowMs, rowOf } = useMarket(), { sources } = o, id = at.id;
-  const coin = useCoin({ token: at.token, theses: sources.theses.body?.theses ?? NONE }), found = useMemo(() => rowOfOne(coin.activity.coin, Date.now()), [coin.activity.coin]), row = rowOf(id) ?? found, [openedMs] = useState(() => Date.now());
+  const coin = useCoin({ token: at.token, theses: sources.theses.body?.theses ?? NONE }), found = useMemo(() => rowOfOne(coin.activity.coin, Date.now()), [coin.activity.coin]), listed = rowOf(id), finder = useSeenCoin(listed?.kind === "stock" ? null : id), seen = finder.row, both = useWords("coins", BOTH), row = listed ?? found ?? seen, [openedMs] = useState(() => Date.now());
   const held = useMine(id), own = useMemo(() => ownCoins(o.chat.settings), [o.chat.settings]), ticker = tickerOf({ id, row, held, own });
   const stock = row?.kind === "stock" ? row : null, name = row ? (row.kind === "stock" ? row.symbol : row.label) : held?.name ?? null, long = row?.name ?? null, called = name ?? say("noName"), it = name ?? say("thisCoin"), names = [row?.label, row?.name, held?.symbol, held?.name];
   const may = useMemo(() => askFor({ market, row: rowOf(id) ?? null, id, ticker, names }), [market, rowOf, id, ticker, names.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,7 +75,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
 
   // ── the price and how old it is ──
   const ears = { up: say("up"), down: say("down"), same: say("same"), unread: say("unread") }, close = land?.bars[land.last] ?? null;
-  const live = row?.priceUsd ?? null, known = rowOf(id), since = known ? readAt(market, known, sources.discoveries.body) : { atMs: live === null ? null : openedMs, old: false }, atMs = since.atMs, shown = stood ? stood.close : live ?? close?.close ?? null;
+  const live = row?.priceUsd ?? null, known = rowOf(id), since = known ? readAt(market, known, sources.discoveries.body) : { atMs: live === null ? null : row === seen ? seen!.priceAtMs : openedMs, old: false }, atMs = since.atMs, shown = stood ? stood.close : live ?? close?.close ?? null;
   const old = since.old || (!!stock && (atMs === null || nowMs - atMs > OLD_STOCK_MS));
   // How far it went is what the land shows. Only when there is no land does the index say it, and nobody says it while the land is on its way.
   const moved = coin.loading ? null : land ? land.change : stock ? stock.today : row?.kind === "coin" ? row.spans.h24.change : null, over = coin.loading || (moved === null && !land) ? null : land ? say("changeIn", { change: changeSaid(moved, ears), span }) : stock ? say("changeToday", { change: changeSaid(moved, ears) }) : say("changeIn", { change: changeSaid(moved, ears), span: say("s24") });
@@ -110,10 +113,12 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
         {/* The library that draws them asks for its name and a link, where whoever sees them can reach both. */}
         {candles && land ? <p className="mk-by">{say.with("candlesBy", { maker: <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a> })}</p> : null}
+        {seen && !stock ? <Agree row={seen} say={both} /> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
         <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
         {row?.kind === "launch" ? <Maker own={row.own} say={say} /> : null}
         {held ? <Mine h={held} say={say} /> : <Receipts id={id} side="sell" />}
+        {finder.state === "off" || stock ? null : <Checked seen={finder} say={both} />}
         <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} curve={onCurve} slug={slug} say={say} />
       </div>
       <div className="mk-pair">
