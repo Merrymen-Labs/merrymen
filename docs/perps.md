@@ -1313,6 +1313,10 @@ All perp money is TEXT integer micro-USDG (aggregated in application BigInt or
   size, price, fee, realized PnL, `trade_type`, attribution.
 - `perp_funding` — PK `(agent, mode, market, funding id)` plus UNIQUE on the
   funding hour.
+- `perp_funding_owed` — paper only: the hours an exit left unpaid because the
+  feed did not name them yet, with the size held; paid once under the same
+  funding id, moved in cash, and dropped by a reset. An hour older than the
+  feed's history (24 h) is told to the owner once and ended unpaid.
 - `perp_transfers` — deposits and withdrawals with their chain or venue
   identity, state (`submitted → landed → credited`, `submitted → executed →
   paid`, `failed`, `refunded`), initiator (`agent|owner|standdown`).

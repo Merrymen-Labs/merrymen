@@ -349,6 +349,8 @@ import {
   listSubmittedPerpOrders,
   patchPerpAccount,
   perpLaneLedgerFacts,
+  listPerpFundingOwed,
+  dropPerpFundingOwed,
   setAgentPerps,
 } from "./store";
 import { createPerpFeedHost, createPerpLane, isHostedChildProcess, resetHaltSentence, type PerpLaneStore } from "./perps/lane";
@@ -3928,6 +3930,8 @@ async function main() {
     perpLaneLedgerFacts,
     getAgentEpoch,
     setAgentPerps,
+    listPerpFundingOwed,
+    dropPerpFundingOwed,
   };
   /**
    * ONE LIGHTER FEED PER SELF-HOSTED PROCESS, started the first time the lane
@@ -3936,7 +3940,8 @@ async function main() {
    */
   const perpFeed = createPerpFeedHost({
     hostedChild: () => isHostedChildProcess(),
-    wanted: () => cfg.perpsEnabled || (perpLane.last()?.held ?? false),
+    // Held markets include those an exit still owes funding in.
+    wanted: () => cfg.perpsEnabled || (perpLane.last()?.held ?? false) || perpLane.heldMarketIds().length > 0,
     start: () =>
       startLighterFeed({
         marketIds: () => perpLane.feedMarketIds(),

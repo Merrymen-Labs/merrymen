@@ -700,6 +700,21 @@ export const PERP_LEDGER_DDL: readonly string[] = [
    )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS perp_funding_hour ON perp_funding (agent_id, mode, market_id, funding_hour)",
   "CREATE INDEX IF NOT EXISTS perp_funding_created ON perp_funding (created_at)",
+  // HOURS AN EXIT LEFT UNPAID, paper only: the payment was not in the feed
+  // yet, and an exit never waits for it. One row per exit, the size it was
+  // held at and the hours still owed (both ends included); each payment moves
+  // `from_hour` on, the last one deletes the row. A reset deletes them all.
+  `CREATE TABLE IF NOT EXISTS perp_funding_owed (
+     agent_id TEXT NOT NULL,
+     mode TEXT NOT NULL,
+     market_id INTEGER NOT NULL,
+     from_hour INTEGER NOT NULL,
+     to_hour INTEGER NOT NULL,
+     side TEXT NOT NULL,
+     base TEXT NOT NULL,
+     margin_micro TEXT NOT NULL,
+     PRIMARY KEY (agent_id, mode, market_id, from_hour)
+   )`,
   // MARGIN MOVING BETWEEN THE ACCOUNT AND LIGHTER — never capital (rule 12).
   // Written before it is sent, like every other venue move, including the
   // ones a stand-down or the owner's recover makes. `state` only moves forward
@@ -5698,6 +5713,8 @@ export async function resetPaperLedger(agentId: string, startUsdg: number, opts:
     await db.prepare("DELETE FROM position_floors WHERE LOWER(agent_id) = LOWER(?) AND mode = 'paper'").run(account.smart_account);
     const perpAccount = account.smart_account.toLowerCase();
     await db.prepare("DELETE FROM perp_positions WHERE agent_id = ? AND mode = 'paper'").run(perpAccount);
+    // What the old account still owed is the old account's.
+    await db.prepare("DELETE FROM perp_funding_owed WHERE agent_id = ? AND mode = 'paper'").run(perpAccount);
     await db
       .prepare(
         `UPDATE perp_accounts SET paper_collateral_micro = '0', updated_at = unixepoch()${opts.clearEntriesHalt === true ? ", entries_halted = 0" : ""}
@@ -8562,6 +8579,46 @@ export interface PaperPerpFillBooking {
   venueTsMs: number;
 }
 
+/** The hours one paper exit left unpaid (perps/paper.ts PaperOwed): seconds on the hour, both included. */
+export interface PerpFundingOwed {
+  marketId: number;
+  side: PerpSide;
+  base: bigint;
+  marginMicro: bigint;
+  fromHour: number;
+  toHour: number;
+}
+
+/** What this agent's paper exits still owe, oldest first. Throws on a read failure or an unreadable row. */
+export async function listPerpFundingOwed(agentId: string): Promise<PerpFundingOwed[]> {
+  const rows = (await getDb()
+    .prepare(`SELECT * FROM perp_funding_owed WHERE agent_id = ? AND mode = 'paper' ORDER BY market_id ASC, from_hour ASC`)
+    .all(perpAgent(agentId))) as Record<string, unknown>[];
+  return rows.map((r) => {
+    const base = textInt(r.base);
+    const marginMicro = textInt(r.margin_micro);
+    if (base === null || marginMicro === null) throw new Error(`perp_funding_owed ${String(r.market_id)}: an amount is unreadable`);
+    return { marketId: Number(r.market_id), side: r.side as PerpSide, base, marginMicro, fromHour: Number(r.from_hour), toHour: Number(r.to_hour) };
+  });
+}
+
+/** Move a kept row, exactly as it was read, past `through`; past its last hour it is gone. */
+async function passPerpFundingOwed(db: Db, agent: string, w: PerpFundingOwed, through: number, marginMicro: bigint): Promise<void> {
+  const at = [agent, w.marketId, w.fromHour, w.toHour, String(w.marginMicro), String(w.base), w.side];
+  const where = "agent_id = ? AND mode = 'paper' AND market_id = ? AND from_hour = ? AND to_hour = ? AND margin_micro = ? AND base = ? AND side = ?";
+  const res = through >= w.toHour
+    ? await db.prepare(`DELETE FROM perp_funding_owed WHERE ${where}`).run(...at)
+    : await db.prepare(`UPDATE perp_funding_owed SET from_hour = ?, margin_micro = ? WHERE ${where}`)
+      .run(through + 3600, intText(marginMicro, "owed margin", { min: 0n }), ...at);
+  if (Number(res.changes) !== 1) throw new RangeError(`perp ledger: the hours owed in market ${w.marketId} moved under this payment`);
+}
+
+/** End the hours up to `through` of a kept row without a payment: the feed will never name them (the owner is told first). */
+export async function dropPerpFundingOwed(agentId: string, owed: PerpFundingOwed, through: number): Promise<void> {
+  if (safeInt(through, "through hour", owed.fromHour) % 3600 !== 0) throw new RangeError(`perp ledger: hour ${through} is not on the hour`);
+  await passPerpFundingOwed(getDb(), perpAgent(agentId), owed, through, owed.marginMicro);
+}
+
 export interface PaperPerpBooking {
   agentId: string;
   epoch: number;
@@ -8590,6 +8647,10 @@ export interface PaperPerpBooking {
     positionBase: bigint;
     positionSide: PerpSide;
   } | null;
+  /** The hours this exit leaves unpaid, kept with it. */
+  owes?: PerpFundingOwed | null;
+  /** `funding` pays the first hour of this kept row, as it was read; its holding is gone, so the money moves in cash. */
+  owed?: PerpFundingOwed | null;
   /** Resting children (sl/tp) of a market that end with this action. */
   restingEnd?: readonly { marketId: number; role: "sl" | "tp"; status: PerpLegStatus; venueStatus: string }[];
   positions: readonly Omit<PerpPositionInput, "agentId" | "mode" | "source">[];
@@ -8680,7 +8741,27 @@ export async function bookPaperPerp(b: PaperPerpBooking): Promise<"booked" | "du
     positionSide: oneOf(fu.positionSide, ["long", "short"] as const, "position side"),
   };
   if (funding && funding.fundingHour % 3600 !== 0) throw new RangeError(`perp ledger: funding hour ${funding.fundingHour} is not on the hour`);
-  if (funding && !expected.has(funding.marketId)) throw new RangeError("perp ledger: a paper funding names a market it did not read");
+  const owedOf = (w: PerpFundingOwed | null | undefined) => {
+    if (!w) return null;
+    const out = {
+      marketId: safeInt(w.marketId, "market id", 0, 65_535),
+      side: oneOf(w.side, ["long", "short"] as const, "owed side"),
+      base: intText(w.base, "owed base", { min: 1n }),
+      margin: intText(w.marginMicro, "owed margin", { min: 0n }),
+      from: safeInt(w.fromHour, "owed from hour", 0),
+      to: safeInt(w.toHour, "owed to hour", 0),
+    };
+    if (out.from % 3600 !== 0 || out.to % 3600 !== 0 || out.from > out.to) throw new RangeError(`perp ledger: owed hours ${out.from}..${out.to} are not a run of hours`);
+    return out;
+  };
+  const owes = owedOf(b.owes);
+  const owed = owedOf(b.owed);
+  if (owes && !fills.some((f) => f.marketId === owes.marketId)) throw new RangeError("perp ledger: only an exit leaves hours owed");
+  if (owed && (!funding || funding.marketId !== owed.marketId || funding.fundingHour !== owed.from || funding.positionBase !== owed.base ||
+      funding.positionSide !== owed.side || BigInt(funding.payment) !== cashDelta || b.positions.length > 0 || fills.length > 0 || order)) {
+    throw new RangeError("perp ledger: an owed hour is paid alone, on the size it was held at");
+  }
+  if (funding && !owed && !expected.has(funding.marketId)) throw new RangeError("perp ledger: a paper funding names a market it did not read");
   const ends = (b.restingEnd ?? []).map((r) => ({
     marketId: safeInt(r.marketId, "market id", 0, 65_535),
     role: oneOf(r.role, ["sl", "tp"] as const, "resting leg role"),
@@ -8692,6 +8773,11 @@ export async function bookPaperPerp(b: PaperPerpBooking): Promise<"booked" | "du
   return getDb().tx(async (db) => {
     const { epoch, journalAs } = await perpBookingOf(db, b.agentId);
     if (epoch !== epochWanted) throw new RangeError(`perp ledger: the paper book is in epoch ${epoch}, not the ${epochWanted} this action was computed in`);
+
+    // The kept row must stand as it was read, and moves past the hour in the payment's own transaction.
+    const passOwedHour = async (paid: bigint) => {
+      if (b.owed) await passPerpFundingOwed(db, agent, b.owed, b.owed.fromHour, b.owed.marginMicro + paid);
+    };
 
     // Identity first: a re-run of an action already booked moves nothing.
     const ids = fills.length + (funding ? 1 : 0);
@@ -8709,7 +8795,10 @@ export async function bookPaperPerp(b: PaperPerpBooking): Promise<"booked" | "du
           .get(agent, funding.marketId, funding.fundingId, funding.fundingHour);
         if (r) held += 1;
       }
-      if (held === ids) return "duplicate";
+      if (held === ids) {
+        await passOwedHour(0n);
+        return "duplicate";
+      }
       if (held > 0) throw new RangeError("perp ledger: part of this paper action is already booked and part is not");
     }
 
@@ -8844,6 +8933,25 @@ export async function bookPaperPerp(b: PaperPerpBooking): Promise<"booked" | "du
         positionSide: funding.positionSide,
         ratePpm: funding.ratePpm,
       });
+      await passOwedHour(cashDelta);
+    }
+    // What an earlier part exit left owed may take no more than is still there or came back: margin lost since is gone.
+    for (const p of b.positions) {
+      const lost = (expected.get(p.marketId)?.held?.allocatedMarginMicro ?? 0n) - p.allocatedMarginMicro - cashDelta;
+      if (!expected.get(p.marketId)?.held || lost <= 0n) continue;
+      const kept = (await db.prepare("SELECT from_hour, margin_micro FROM perp_funding_owed WHERE agent_id = ? AND mode = 'paper' AND market_id = ?")
+        .all(agent, p.marketId)) as { from_hour: number; margin_micro: string }[];
+      for (const k of kept) {
+        const most = textInt(k.margin_micro);
+        if (most === null) continue; // unreadable: said by its own read, and no exit waits for it
+        await db.prepare("UPDATE perp_funding_owed SET margin_micro = ? WHERE agent_id = ? AND mode = 'paper' AND market_id = ? AND from_hour = ?")
+          .run(String(most > lost ? most - lost : 0n), agent, p.marketId, k.from_hour);
+      }
+    }
+    if (owes) {
+      await db
+        .prepare(`INSERT INTO perp_funding_owed (agent_id, mode, market_id, from_hour, to_hour, side, base, margin_micro) VALUES (?, 'paper', ?, ?, ?, ?, ?, ?)`)
+        .run(agent, owes.marketId, owes.from, owes.to, owes.side, owes.base, owes.margin);
     }
 
     for (const r of ends) {

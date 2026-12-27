@@ -780,6 +780,32 @@ describe("the paper perp book rides the checkpoint", () => {
     assert.deepEqual({ ...mirrored }, { stop_trigger: null, recorded_stop_trigger: "760000", recorded_stop_price: "744800" });
   });
 
+  it("an hour an exit left unpaid rides it too, and is paid once in the new home", async () => {
+    const id = await agent();
+    await store.getPaperBook(id, 100);
+    const { ex, v, H } = paperVenue(id, 100);
+    await ex.setLeverage!(1, 5000);
+    await ex.place(OPEN_LONG, await ex.review(OPEN_LONG), { decisionId: null, agentId: id });
+    v.clockMs = H * 1000 + 500;
+    const close = { ...OPEN_LONG, effect: "close", reduceOnly: true, worstPrice: 760_000n } as PerpOrderIntent;
+    await ex.place(close, await ex.review(close), { decisionId: null, agentId: id });
+    const child = wrapSqlite(raw);
+    const shared = await ledgerDb();
+    await mirrorPaperCheckpoints(child, shared.db);
+    sharedAgent(shared.raw, id);
+    const fresh = await ledgerDb();
+    assert.match(await restorePaperCheckpoint(fresh.db, shared.db, id), /restored, with the paper perp book/);
+    const owed = (r: DatabaseSync) => r.prepare("SELECT * FROM perp_funding_owed WHERE agent_id = ?").all(id.toLowerCase()).map((x) => ({ ...x }));
+    assert.deepEqual(owed(fresh.raw), [{ agent_id: id.toLowerCase(), mode: "paper", market_id: 1, from_hour: H, to_hour: H, side: "long", base: "20", margin_micro: "7998000" }]);
+    assert.deepEqual(owed(fresh.raw), owed(raw));
+    // Paid, the next checkpoint no longer carries it.
+    v.clockMs = H * 1000 + 60_000;
+    assert.deepEqual((await ex.tick!()).events.map((e) => e.paymentMicro), [-192n]);
+    await mirrorPaperCheckpoints(child, shared.db);
+    const cp = shared.raw.prepare("SELECT perp_json FROM paper_checkpoints WHERE agent_id = ?").get(id) as { perp_json: string };
+    assert.equal("owed" in JSON.parse(cp.perp_json), false);
+  });
+
   it("refuses a perp book it could not write back whole", () => {
     const base = { agent_id: "a", epoch: 1, cash_usdg: 900, vault_usdg: 0, hwm_usdg: 1000, shares: "{}", basis_json: "[]", updated_at: 10 };
     const position = {
@@ -792,6 +818,11 @@ describe("the paper perp book rides the checkpoint", () => {
     assert.equal(rej({ ...ok, nonce_high_water: "1790000000123", tape_at: 11 }), null, "the optional fields, present");
     assert.equal(paperCheckpointRejection({ ...base, perp_json: null }), null);
     assert.match(rej({ ...ok, collateral_micro: "-1" })!, /collateral/);
+    const owed = { market_id: 1, from_hour: 3600, to_hour: 7200, side: "long", base: "20", margin_micro: "0" };
+    assert.equal(rej({ ...ok, owed: [owed] }), null);
+    for (const bad of [{ market_id: 9999 }, { from_hour: 3601 }, { from_hour: 10_800 }, { side: "up" }, { base: "0" }, { margin_micro: "-1" }]) {
+      assert.match(rej({ ...ok, owed: [{ ...owed, ...bad }] })!, /owed/, JSON.stringify(bad));
+    }
     assert.match(rej({ ...ok, positions: [{ ...position, market_id: 9999 }] })!, /market 9999/);
     assert.match(rej({ ...ok, positions: [position, position] })!, /held twice/);
     assert.match(rej({ ...ok, positions: [{ ...position, allocated_margin_micro: "-5" }] })!, /margin/);
@@ -1020,7 +1051,7 @@ describe("the mirror carries the perp ledger up, forward only", () => {
 // ── migration ─────────────────────────────────────────────────────────────────
 
 describe("the migration, over a ledger that already has rows", () => {
-  const PERP_TABLES = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
+  const PERP_TABLES = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_funding_owed", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
   const EQUITY_COLS = [
     "perp_collateral_micro", "perp_isolated_margin_micro", "perp_unrealized_micro", "perp_unrealized_gain_micro",
     "perp_in_transit_micro", "perp_snapshot_time", "cash_read_block",

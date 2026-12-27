@@ -118,7 +118,7 @@ test("Postgres: repeated ledger setup does not queue exclusive locks behind publ
     await t.test("the perp ledger lands over the shared schema: its tables, and equity's venue columns NULL on old rows", async () => {
       // Built as the shared ledger stands before this change: the real schema,
       // stripped of what the perp ledger adds.
-      for (const tbl of ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"]) {
+      for (const tbl of ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_funding_owed", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"]) {
         await db.exec(`DROP TABLE IF EXISTS ${tbl}`);
       }
       for (const ddl of PERP_EQUITY_ALTERS) await db.exec(`ALTER TABLE equity DROP COLUMN IF EXISTS ${/ADD COLUMN (\w+)/.exec(ddl)![1]}`);
@@ -127,7 +127,7 @@ test("Postgres: repeated ledger setup does not queue exclusive locks behind publ
       const other = await makePgDb(scoped("perp-other"));
       await Promise.all([applyLedgerSchema(db), applyLedgerSchema(other)]);
       const tables = await db.prepare(`SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE 'perp_%'`).all() as { table_name: string }[];
-      assert.equal(tables.length, 8, JSON.stringify(tables));
+      assert.equal(tables.length, 9, JSON.stringify(tables));
       const row = await db.prepare("SELECT perp_collateral_micro, cash_read_block FROM equity WHERE agent_id = '0xa'").get() as Record<string, unknown>;
       assert.deepEqual({ ...row }, { perp_collateral_micro: null, cash_read_block: null }, "an old row predates the question: NULL, never 0");
       // A perp_positions an earlier build made, without the recorded-stop columns: they are added.

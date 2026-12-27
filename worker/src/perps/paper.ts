@@ -344,6 +344,19 @@ export interface PaperFundingFact {
   positionSide: PerpSide;
 }
 
+/** Hours a holding was held for and had not been charged when an exit made it smaller: owed on the size it had. */
+export interface PaperOwed {
+  marketId: number;
+  side: PerpSide;
+  /** The size before the exit. */
+  base: bigint;
+  /** What the exit released plus the margin it left: the most these hours can still take (a later loss lowers the kept row, store.ts). */
+  marginMicro: bigint;
+  /** Both unix seconds on the hour, both included. */
+  fromHour: number;
+  toHour: number;
+}
+
 /** One step of the paper venue: the next book and everything that moved it. */
 export interface PaperStep {
   book: PaperPerpBook;
@@ -358,6 +371,15 @@ export interface PaperStep {
   cashDeltaMicro: bigint;
   /** Resting children of this market that end with the step. */
   restingEnds: { role: "sl" | "tp"; status: PerpLegStatus }[];
+  /** An exit's hours not charged before it; the position left behind (if any) no longer owes them. */
+  owed?: PaperOwed;
+}
+
+function owedAt(pos: PaperPerpPosition, nowMs: number, marginMicro: bigint): PaperOwed | undefined {
+  const toHour = hourOf(Math.floor(nowMs / 1000));
+  const fromHour =
+    pos.fundingHourApplied !== null ? pos.fundingHourApplied + HOUR_SEC : pos.openedAtSec > 0 ? hourOf(pos.openedAtSec) + HOUR_SEC : toHour;
+  return fromHour <= toHour ? { marketId: pos.marketId, side: pos.side, base: pos.baseAmount, marginMicro, fromHour, toHour } : undefined;
 }
 
 function withPosition(book: PaperPerpBook, marketId: number, pos: PaperPerpPosition | null, cashDelta: bigint): PaperPerpBook {
@@ -545,10 +567,12 @@ export function applyPaperReduce(args: {
     if (args.leg === "sl") stop = null;
     else take = null;
   }
+  const owed = owedAt(pos, args.nowMs, marginAfter + cashDelta);
   const after: PaperPerpPosition | null = closing
     ? null
     : {
         ...pos,
+        fundingHourApplied: owed ? owed.toHour : pos.fundingHourApplied,
         baseAmount: pos.baseAmount - fill.filledBase,
         allocatedMarginMicro: marginAfter,
         realizedMicro: pos.realizedMicro + realized,
@@ -585,6 +609,7 @@ export function applyPaperReduce(args: {
     funding: null,
     cashDeltaMicro: cashDelta,
     restingEnds,
+    ...(owed ? { owed } : {}),
   };
 }
 
@@ -850,6 +875,7 @@ function liquidate(
   const restingEnds: PaperStep["restingEnds"] = [];
   if (pos.stop !== null) restingEnds.push({ role: "sl", status: "cancelled" });
   if (pos.take !== null) restingEnds.push({ role: "tp", status: "cancelled" });
+  const owed = owedAt(pos, nowMs, l.returnedMicro);
   const fact: PaperFillFact = {
     venueTradeId: id,
     marketId: pos.marketId,
@@ -882,6 +908,7 @@ function liquidate(
       funding: null,
       cashDeltaMicro: l.returnedMicro,
       restingEnds,
+      ...(owed ? { owed } : {}),
     },
   };
 }

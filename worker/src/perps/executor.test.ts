@@ -136,7 +136,7 @@ function feed(): LighterFeedRead | null {
   }
   if (venue.fundings) {
     m.fundings1h = venue.fundings.map((f) => ({ t: f.t, rate: f.pct, direction: f.direction }));
-    m.fundingsObservedAt = clock - 30_000;
+    m.fundingsObservedAt = clock - 5_000;
   }
   return parseLighterFeed({ v: 1, observedAt: clock - 500, markets: { "1": m } }, clock);
 }
@@ -209,6 +209,20 @@ async function holding(ex?: (id: string) => PerpExecutor): Promise<{ id: string;
   const placed = await e.place(intent, await e.review(intent), { decisionId: null, agentId: id });
   assert.equal(placed.status, "filled");
   return { id, ex: e, nonce: placed.nonce! };
+}
+
+/** The same, three times the size: a part of it can go and leave a position the venue allows. */
+async function holding60(): Promise<{ id: string; ex: PerpExecutor }> {
+  const id = await agent();
+  const ex = executor(id);
+  await ex.setLeverage!(1, 5000);
+  const intent = openLong({ baseAmount: 60n });
+  await ex.place(intent, await ex.review(intent), { decisionId: null, agentId: id });
+  return { id, ex };
+}
+
+function paidRows(id: string): unknown[][] {
+  return rows("SELECT funding_id, payment_micro, position_base FROM perp_funding WHERE agent_id = ? ORDER BY funding_hour", id.toLowerCase()).map((r) => Object.values(r));
 }
 
 // ── an action ───────────────────────────────────────────────────────────────
@@ -644,6 +658,259 @@ describe("tick: funding, resting children and liquidation", () => {
     assert.deepEqual(r.events, []);
     assert.ok(r.unread.some((u) => u.marketId === 1 && /no fresh mark/.test(u.why)));
     assert.equal(position(id)?.base, "20");
+  });
+
+  it("an exit pays the hours it owes on the size held at the hour, or leaves them owed and never waits", async () => {
+    // [the side that pays, the payment of 60 base in the hour, whether the whole position goes]
+    for (const [direction, sign] of [["long", -1n], ["short", 1n]] as const) for (const whole of [true, false]) for (const known of [true, false]) {
+      const say = `${direction} pays, ${whole ? "close" : "reduce"}, ${known ? "known" : "late"}`;
+      clock = T_OPEN;
+      venue.fundings = null;
+      const { id, ex } = await holding60();
+      clock = H * 1000 + 20_000;
+      const hour = [{ t: H, pct: "0.0012", direction }];
+      if (known) venue.fundings = hour;
+      const exit = exitLong(whole ? "close" : "reduce", whole ? 60n : 20n);
+      assert.equal((await ex.place(exit, await ex.review(exit), { decisionId: null, agentId: id })).status, "filled", say);
+      if (!known) {
+        assert.deepEqual(paidRows(id), [], say);
+        assert.deepEqual(await store.listPerpFundingOwed(id), [{ marketId: 1, side: "long", base: 60n, marginMicro: whole ? 23_994_000n : 23_998_000n, fromHour: H, toHour: H }], say);
+        assert.deepEqual((await ex.tick!()).events, [], `${say}: nothing is guessed`);
+        clock = H * 1000 + 95_000;
+        venue.fundings = hour;
+        const late = await executor(id).tick!();
+        assert.deepEqual(late.events.map((e) => [e.id, e.paymentMicro, e.cashDeltaMicro]), [[`paper:funding:1:${H}`, sign * 576n, sign * 576n]], say);
+      }
+      for (const again of [ex, executor(id)]) assert.deepEqual((await again.tick!()).events, [], `${say}: once`);
+      assert.deepEqual(paidRows(id), [[`paper:funding:1:${H}`, String(sign * 576n), "60"]], say);
+      assert.deepEqual(await store.listPerpFundingOwed(id), [], say);
+      // 0.0001 of the price is lost on what was sold; margin, cash and payment add up to the rest.
+      const margin = Number(position(id)?.allocated_margin_micro);
+      assert.equal(Math.round(cash(id) * 1e6) + margin, 100_000_000 - (whole ? 6_000 : 2_000) + Number(sign) * 576, say);
+      if (!whole) {
+        clock += 3_600_000;
+        venue.fundings = [...hour, { t: H + 3600, pct: "0.0012", direction }];
+        assert.deepEqual((await ex.tick!()).events.map((e) => [e.id, e.paymentMicro]), [[`paper:funding:1:${H + 3600}`, sign * 384n]], `${say}: the next hour on what is left`);
+      }
+      assert.deepEqual(verifyChain(await store.readJournal(id, 1)), []);
+    }
+  });
+
+  it("a short pays and is paid the same way", async () => {
+    for (const [direction, sign] of [["long", 1n], ["short", -1n]] as const) for (const known of [true, false]) {
+      clock = T_OPEN;
+      venue.fundings = null;
+      const id = await agent();
+      const ex = executor(id);
+      await ex.setLeverage!(1, 5000);
+      const open = openLong({ side: "short", worstPrice: 790_000n, stopTrigger: 840_000n, stopPrice: 856_800n });
+      await ex.place(open, await ex.review(open), { decisionId: null, agentId: id });
+      clock = H * 1000 + 20_000;
+      if (known) venue.fundings = [{ t: H, pct: "0.0012", direction }];
+      const exit = { ...exitLong("close", 20n, 840_000n), side: "short" } as PerpOrderIntent;
+      await ex.place(exit, await ex.review(exit), { decisionId: null, agentId: id });
+      clock += 75_000;
+      venue.fundings = [{ t: H, pct: "0.0012", direction }];
+      await ex.tick!();
+      assert.deepEqual(paidRows(id), [[`paper:funding:1:${H}`, String(sign * 192n), "20"]], `${direction} pays, ${known}`);
+    }
+  });
+
+  it("a stop that fires before the hour is known leaves it owed too, and a hole in the hours waits whole", async () => {
+    const { id, ex } = await holding();
+    clock = (H + 3600) * 1000 + 20_000;
+    venue.fundings = [{ t: H + 3600, pct: "0.0012", direction: "long" }];
+    venue.mark = 750_000n;
+    venue.bids = [[750_000, 1_000]];
+    assert.deepEqual((await ex.tick!()).events.map((e) => `${e.kind}:${e.outcome}`), ["sl:closed"]);
+    assert.deepEqual((await store.listPerpFundingOwed(id)).map((o) => [o.base, o.fromHour, o.toHour]), [[20n, H, H + 3600]]);
+    assert.deepEqual((await ex.tick!()).events, [], "in order: the later hour waits for the first");
+    venue.fundings = [H, H + 3600].map((t) => ({ t, pct: "0.0012", direction: "long" as const }));
+    assert.deepEqual((await ex.tick!()).events.map((e) => e.id), [`paper:funding:1:${H}`, `paper:funding:1:${H + 3600}`]);
+    assert.deepEqual((await ex.tick!()).events, []);
+    assert.equal(paidRows(id).length, 2);
+  });
+
+  it("a liquidation leaves its hour owed, and the hour takes no more than came back", async () => {
+    const id = await agent();
+    const ex = executor(id);
+    await ex.setLeverage!(1, 1000);
+    const intent = openLong({ imfBp: 1000 });
+    await ex.place(intent, await ex.review(intent), { decisionId: null, agentId: id });
+    clock = H * 1000 + 20_000;
+    venue.mark = 728_000n;
+    venue.bids = [[700_000, 1_000]];
+    assert.deepEqual((await ex.tick!()).events.map((e) => e.kind), ["sl", "liq"]);
+    assert.equal((await store.listPerpFundingOwed(id))[0]?.marginMicro, 14_400n);
+    venue.fundings = [{ t: H, pct: "0.5", direction: "long" }];
+    assert.deepEqual((await ex.tick!()).events.map((e) => e.paymentMicro), [-14_400n], "an isolated position never costs more than its margin");
+    assert.ok(Math.abs(cash(id) - 98.4) < 1e-9);
+  });
+
+  it("a crash between the hour and the exit, in the exit, or in the late payment charges nothing twice and loses nothing", async () => {
+    const dies = async (when: string, run: () => Promise<unknown>) => {
+      raw.exec(`CREATE TRIGGER dies BEFORE ${when} BEGIN SELECT RAISE(ABORT, 'the worker died'); END`);
+      try { return await run(); } finally { raw.exec("DROP TRIGGER dies"); }
+    };
+    const close = exitLong("close", 20n);
+    const place = async (id: string) => {
+      const ex = executor(id);
+      return ex.place(close, await ex.review(close), { decisionId: null, agentId: id });
+    };
+    // Between the two bookings: the hour is paid, the exit is not. The next try only exits.
+    const a = await holding();
+    clock = H * 1000 + 20_000;
+    venue.fundings = [{ t: H, pct: "0.0012", direction: "long" }];
+    await dies("INSERT ON perp_fills", () => assert.rejects(place(a.id), /the worker died/));
+    assert.deepEqual([paidRows(a.id).length, position(a.id)?.base], [1, "20"]);
+    await place(a.id);
+    await executor(a.id).tick!();
+    assert.deepEqual([paidRows(a.id).length, position(a.id)?.base], [1, "0"]);
+    // The hour itself cannot be booked: the exit still goes, and the hour is kept.
+    clock = T_OPEN;
+    venue.fundings = null;
+    const b = await holding();
+    clock = H * 1000 + 20_000;
+    venue.fundings = [{ t: H, pct: "0.0012", direction: "long" }];
+    await dies("INSERT ON perp_funding", () => place(b.id));
+    assert.deepEqual([paidRows(b.id).length, position(b.id)?.base, (await store.listPerpFundingOwed(b.id)).length], [0, "0", 1]);
+    // The late payment dies halfway: nothing moved, and the next pass pays it once.
+    const before = cash(b.id);
+    const r = (await dies("DELETE ON perp_funding_owed", () => executor(b.id).tick!())) as Awaited<ReturnType<NonNullable<PerpExecutor["tick"]>>>;
+    assert.equal(r.failed?.kind, "funding");
+    assert.deepEqual([paidRows(b.id).length, cash(b.id), (await store.listPerpFundingOwed(b.id)).length], [0, before, 1]);
+    await executor(b.id).tick!();
+    await executor(b.id).tick!();
+    assert.deepEqual([paidRows(b.id).length, (await store.listPerpFundingOwed(b.id)).length], [1, 0]);
+    assert.ok(Math.abs(cash(b.id) - before + 0.000192) < 1e-9);
+    // The exit dies while it writes what it owes: neither is booked.
+    clock = T_OPEN;
+    venue.fundings = null;
+    const c = await holding();
+    clock = H * 1000 + 20_000;
+    await dies("INSERT ON perp_funding_owed", () => assert.rejects(place(c.id), /the worker died/));
+    assert.deepEqual([position(c.id)?.base, (await store.listPerpFundingOwed(c.id)).length], ["20", 0]);
+  });
+
+  it("what is owed never lands in the account after a reset, and crosses a new epoch once", async () => {
+    const close = exitLong("close", 20n);
+    const owing = async () => {
+      clock = T_OPEN;
+      venue.fundings = null;
+      const { id, ex } = await holding();
+      clock = H * 1000 + 20_000;
+      await ex.place(close, await ex.review(close), { decisionId: null, agentId: id });
+      const [owed] = await store.listPerpFundingOwed(id);
+      clock += 75_000;
+      venue.fundings = [{ t: H, pct: "0.0012", direction: "long" }];
+      return { id, owed: owed! };
+    };
+    const inEpoch2 = (id: string) => createPaperPerpExecutor({ agentId: id, epoch: 2, feed, store, now: () => clock, paperStartUsdg: 100 });
+    const a = await owing();
+    await store.setAgentMode(a.id, "paper", 1, false);
+    assert.equal(await store.resetPaperLedger(a.id, 100), 2);
+    const funding = { fundingId: `paper:funding:1:${H}`, marketId: 1, fundingHour: H, paymentMicro: -192n, ratePpm: 12, positionBase: 20n, positionSide: "long" as const };
+    const stale = { agentId: a.id, expect: [], funding, owed: a.owed, positions: [], cashDeltaMicro: -192n };
+    await assert.rejects(store.bookPaperPerp({ ...stale, epoch: 1 }), /epoch 2, not the 1/);
+    await assert.rejects(store.bookPaperPerp({ ...stale, epoch: 2 }), /moved under this payment/);
+    assert.deepEqual((await inEpoch2(a.id).tick!()).events, []);
+    assert.deepEqual([paidRows(a.id), cash(a.id)], [[], 100]);
+    const b = await owing();
+    await store.openNextEpoch(b.id);
+    for (let i = 0; i < 2; i++) await inEpoch2(b.id).tick!();
+    assert.equal(paidRows(b.id).length, 1);
+    assert.ok(Math.abs(cash(b.id) - (99.998 - 0.000192)) < 1e-9);
+  });
+
+  it("a kept hour that cannot be read holds no stop back, and is said", async () => {
+    const { id, ex } = await holding60();
+    clock = H * 1000 + 20_000;
+    const cut = exitLong("reduce", 20n);
+    await ex.place(cut, await ex.review(cut), { decisionId: null, agentId: id });
+    raw.prepare("UPDATE perp_funding_owed SET margin_micro = 'x' WHERE agent_id = ?").run(id.toLowerCase());
+    venue.mark = 750_000n;
+    venue.bids = [[750_000, 1_000]];
+    const r = await ex.tick!();
+    assert.deepEqual(r.events.map((e) => `${e.kind}:${e.outcome}`), ["sl:closed"]);
+    assert.match(r.failed?.error ?? "", /unreadable/);
+    assert.equal(position(id)?.base, "0");
+  });
+
+  it("an exit hands back the hour it could not book", async () => {
+    const { id, ex } = await holding();
+    clock = H * 1000 + 20_000;
+    venue.fundings = [{ t: H, pct: "0.0012", direction: "long" }];
+    raw.exec("CREATE TRIGGER dies BEFORE INSERT ON perp_funding BEGIN SELECT RAISE(ABORT, 'the ledger is busy'); END");
+    const close = exitLong("close", 20n);
+    try {
+      const placed = await ex.place(close, await ex.review(close), { decisionId: null, agentId: id });
+      assert.deepEqual([placed.status, placed.clock?.events, placed.clock?.failed?.error], ["filled", [], "the ledger is busy"]);
+    } finally {
+      raw.exec("DROP TRIGGER dies");
+    }
+  });
+
+  it("margin lost in a later liquidation or stop is no longer there for the hour an earlier part exit owes", async () => {
+    for (const [mark, bid] of [[728_000n, 700_000], [750_000n, 750_000]] as const) {
+      clock = T_OPEN;
+      venue.fundings = null;
+      venue.mark = 800_000n;
+      venue.bids = [[799_900, 1_000]];
+      const id = await agent();
+      const ex = executor(id);
+      await ex.setLeverage!(1, 1000);
+      const open = openLong({ baseAmount: 60n, imfBp: 1000 });
+      await ex.place(open, await ex.review(open), { decisionId: null, agentId: id });
+      clock = H * 1000 + 20_000;
+      const cut = exitLong("reduce", 20n);
+      await ex.place(cut, await ex.review(cut), { decisionId: null, agentId: id });
+      venue.mark = mark;
+      venue.bids = [[bid, 1_000]];
+      await ex.tick!();
+      assert.equal(position(id)?.base, "0");
+      const back = Math.round((cash(id) - 95.2) * 1e6);
+      assert.ok(back < 4_000_000, "most of the 4.80 is gone");
+      assert.equal(Number((await store.listPerpFundingOwed(id))[0]?.marginMicro), back, "no more than came back");
+      venue.fundings = [{ t: H, pct: "50.0", direction: "long" }];
+      assert.deepEqual((await ex.tick!()).events.map((e) => Number(e.paymentMicro)), [-back]);
+      assert.ok(Math.abs(cash(id) - 95.2) < 1e-6, "an isolated position never costs more than its margin");
+    }
+  });
+
+  it("hours the feed can never name any more are handed over to be ended, and the ones it names are still paid", async () => {
+    const { id, ex } = await holding();
+    clock = (H + 7200) * 1000 + 20_000;
+    const close = exitLong("close", 20n);
+    await ex.place(close, await ex.review(close), { decisionId: null, agentId: id });
+    const read = (await store.listPerpFundingOwed(id))[0]!;
+    assert.deepEqual([read.fromHour, read.toHour], [H, H + 7200]);
+    // A day after the second hour. A history not read proves nothing; one that starts later does.
+    clock = (H + 3600 + 86_400) * 1000 + 1_000;
+    assert.equal((await ex.tick!()).lost, undefined);
+    venue.fundings = [{ t: H + 7200, pct: "0.0012", direction: "long" }];
+    const r = await ex.tick!();
+    assert.deepEqual([r.events, r.lost], [[], [{ owed: read, through: H + 3600 }]]);
+    await store.dropPerpFundingOwed(id, read, H + 3600);
+    await assert.rejects(store.dropPerpFundingOwed(id, read, H + 3600), /moved/, "once");
+    assert.deepEqual((await ex.tick!()).events.map((e) => e.id), [`paper:funding:1:${H + 7200}`]);
+    assert.deepEqual(await store.listPerpFundingOwed(id), []);
+  });
+
+  it("a payment the cash cannot cover holds no stop back, and is paid when it can", async () => {
+    const { id, ex } = await holding60();
+    clock = H * 1000 + 20_000;
+    const cut = exitLong("reduce", 20n);
+    await ex.place(cut, await ex.review(cut), { decisionId: null, agentId: id });
+    const book = await store.getPaperBook(id, 100);
+    await store.setPaperBook(id, { ...book, cashUsdg: 0 });
+    clock += 75_000;
+    venue.fundings = [{ t: H, pct: "0.0012", direction: "long" }];
+    assert.match((await ex.tick!()).failed?.error ?? "", /cannot fund/);
+    venue.mark = 750_000n;
+    venue.bids = [[750_000, 1_000]];
+    const r = await ex.tick!();
+    assert.deepEqual([r.failed, r.events.map((e) => e.kind)], [null, ["sl", "funding"]]);
+    assert.equal(paidRows(id).length, 1);
   });
 
   it("a paper reset takes the book, the children and the cash back to the start", async () => {

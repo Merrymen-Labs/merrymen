@@ -13669,6 +13669,10 @@ async function perpsFeedHeld(): Promise<number[]> {
       if (handle) {
         try {
           const rows = (await handle.db.prepare("SELECT DISTINCT market_id FROM perp_positions WHERE mode = 'paper' AND base <> '0'").all()) as Array<{ market_id: number }>;
+          // And where an exit still owes funding; a book last opened by an earlier build has no such table.
+          if (await handle.db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'perp_funding_owed'").get()) {
+            rows.push(...((await handle.db.prepare("SELECT DISTINCT market_id FROM perp_funding_owed WHERE mode = 'paper'").all()) as typeof rows));
+          }
           read = rows.map((r) => Number(r.market_id));
         } catch {
           // Kept below as unread.

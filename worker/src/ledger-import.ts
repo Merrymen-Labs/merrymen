@@ -127,13 +127,14 @@ const SPECS = {
   // an earlier build made by ALTER, at the end of the table; the check is
   // order-blind. None is AUTOINCREMENT: their keys are identities.
   //
-  // OPTIONAL TABLES, all eight: a Spot book last opened by a build from before
+  // OPTIONAL TABLES, all of them: a Spot book last opened by a build from before
   // the perp tables has none of them, and an artifact sealed by such a build
   // has no key for them. Either is an empty perp book (PERP_BOOK_TABLES).
   perp_orders: "id:T agent_id:T mode:T epoch:I account_index:I api_key_index:I nonce:I tx_hash:T tx_type:I tx_info:T expired_at:I status:T effect:T reduce_only:I market_id:I worst_notional_micro:T filled_base:T filled_quote_micro:T decision_id:T reason:T created_at:I resolved_at:I updated_at:I",
   perp_order_legs: "agent_id:T mode:T order_id:T role:T client_order_index:I venue_order_index:T status:T venue_status:T created_at:I updated_at:I",
   perp_fills: "agent_id:T mode:T epoch:I venue_trade_id:T side_role:T market_id:I side:T role:T base:T price:T quote_micro:T fee_micro:T realized_micro:T position_before:T entry_quote_before_micro:T trade_type:T attribution:T order_id:T venue_order_index:T client_order_index:I venue_tx_hash:T venue_ts_ms:I created_at:I",
   perp_funding: "agent_id:T mode:T epoch:I market_id:I funding_id:T funding_hour:I payment_micro:T rate_ppm:I position_base:T position_side:T created_at:I",
+  perp_funding_owed: "agent_id:T mode:T market_id:I from_hour:I to_hour:I side:T base:T margin_micro:T",
   perp_transfers: "id:T agent_id:T mode:T epoch:I direction:T amount_micro:T initiator:T state:T chain_id:I tx_hash:T log_index:I user_op_hash:T venue_tx_hash:T paid_tx_hash:T paid_log_index:I order_id:T created_at:I updated_at:I",
   perp_positions: "agent_id:T mode:T market_id:I side:T base:T entry_price:T allocated_margin_micro:T imf_bp:I margin_mode:T realized_micro:T funding_micro:T stop_trigger:T stop_price:T recorded_stop_trigger:T recorded_stop_price:T take_trigger:T take_price:T funding_hour_applied:I opened_at:I updated_at:I source:T",
   perp_accounts: "agent_id:T mode:T account_index:I registered_pubkey:T retired_pubkeys:T nonce_high_water:T paper_collateral_micro:T incident_json:T entries_halted:I last_venue_read_at:I last_snapshot_time:I created_at:I updated_at:I",
@@ -154,7 +155,7 @@ const names = Object.keys(SPECS) as Table[];
 const fields = (table: Table) => SPECS[table].split(" ").map(s => { const [name, type] = s.split(":"); return { name: name!, type: type! }; });
 const autoincrement = ["events", "posts", "trades", "equity", "flows", "fee_accruals", "journal"];
 /** The perp book's tables: absent from a book, a shared database or an artifact, each is an empty one. */
-const PERP_BOOK_TABLES: readonly Table[] = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
+const PERP_BOOK_TABLES: readonly Table[] = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_funding_owed", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
 const optionalTable = (table: Table) => PERP_BOOK_TABLES.includes(table);
 const rowsOf = (book: Book, table: Table): Cell[][] => book.tables[table] ?? [];
 /** The tables this sqlite book has, by its own catalogue. */
@@ -421,7 +422,7 @@ function volumeOkay(volume: LedgerImportVolume, home: string, tenant: string): v
  * every open paper position), before the worker arms. Without them here, an
  * attested Perps book refused after that seed would be refused for good.
  */
-const SEEDED_BEFORE_ARM: readonly Table[] = ["paper_book", "cost_basis", "position_floors", "energy_days", "perp_accounts", "perp_positions"];
+const SEEDED_BEFORE_ARM: readonly Table[] = ["paper_book", "cost_basis", "position_floors", "energy_days", "perp_accounts", "perp_positions", "perp_funding_owed"];
 
 /**
  * The book at `file` is this account's, on this volume: "armed" (its agent

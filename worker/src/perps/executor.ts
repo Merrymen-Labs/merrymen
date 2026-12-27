@@ -63,9 +63,9 @@ import {
   type PerpSide,
 } from "../../../packages/core/src/perps";
 import type { PerpOrderIntent } from "../policy";
-import type { PaperPerpBooking, PaperPerpExpect, PerpPositionInput, PerpPositionRow } from "../store";
+import type { PaperPerpBooking, PaperPerpExpect, PerpFundingOwed, PerpPositionInput, PerpPositionRow } from "../store";
 import type { PerpLegRole, PerpLegStatus } from "../perp-ledger-rules";
-import { feedBookForPaperFill, feedMarketForOpen, type LighterFeedRead } from "./feed-reader";
+import { feedBookForPaperFill, feedMarketForOpen, type LighterFeedRead, type PerpFeedMarket } from "./feed-reader";
 import type { DepthLevel } from "./markets";
 import {
   PerpRefused,
@@ -78,6 +78,7 @@ import {
   paperFundingTerms,
   paperLiqPrice,
   simulateTakerFill,
+  type PaperFundingFact,
   type PaperMarketRead,
   type PaperPerpBook,
   type PaperPerpPosition,
@@ -138,6 +139,8 @@ export interface PerpPlaceResult {
   feeMicro: bigint;
   /** Exits: the P&L the fill realized (after the isolated cap). */
   realizedMicro?: bigint;
+  /** Paper exits: the funding hours paid just before the exit, and the one that could not be booked. */
+  clock?: PerpTickResult;
   detail: string;
 }
 
@@ -180,6 +183,8 @@ export interface PerpTickResult {
   unread: PerpTickUnread[];
   /** The first booking that failed; every event after it waits for the next pass. */
   failed: { marketId: number; kind: string; error: string } | null;
+  /** Hours an exit left owed, up to and including `through`, that the feed will never name: the lane says so and ends them. */
+  lost?: { owed: PerpFundingOwed; through: number }[];
 }
 
 export interface PerpExecutor {
@@ -214,6 +219,7 @@ export interface PaperPerpStore {
   getPerpPositions(agentId: string, mode: "paper", opts?: { includeFlat?: boolean }): Promise<PerpPositionRow[]>;
   getPaperBook(agentId: string, startUsdg: number): Promise<{ cashUsdg: number }>;
   bookPaperPerp(b: PaperPerpBooking): Promise<"booked" | "duplicate">;
+  listPerpFundingOwed(agentId: string): Promise<PerpFundingOwed[]>;
 }
 
 interface LoadedBook {
@@ -383,7 +389,7 @@ export function createPaperPerpExecutor(opts: {
     throw new PerpRefused("perp-order-malformed", "an open is never reduce-only and an exit always is (rule 8)");
   }
 
-  async function price(intent: PerpOrderIntent): Promise<{ review: PerpReview; loaded: LoadedBook; spec: PerpMarketSpec; takerFeePpm: number }> {
+  async function price(intent: PerpOrderIntent): Promise<{ review: PerpReview; loaded: LoadedBook; spec: PerpMarketSpec; market: PerpFeedMarket }> {
     const { exit } = shapeOf(intent);
     const marketId = intent.marketId;
     const read = opts.feed();
@@ -424,7 +430,7 @@ export function createPaperPerpExecutor(opts: {
         review: reviewOf(intent, "open", o.side, isAsk, o.baseAmount, fill, mark, margin + fill.feeMicro, liq, levels.bookObservedAt),
         loaded,
         spec,
-        takerFeePpm: m.takerFeePpm,
+        market: m,
       };
     }
 
@@ -448,7 +454,7 @@ export function createPaperPerpExecutor(opts: {
       review: reviewOf(intent, effect, held.side, isAsk, base, fill, mark, 0n, null, levels.bookObservedAt),
       loaded,
       spec,
-      takerFeePpm: m.takerFeePpm,
+      market: m,
     };
   }
 
@@ -521,6 +527,198 @@ export function createPaperPerpExecutor(opts: {
     }));
   }
 
+  // ── funding ─────────────────────────────────────────────────────────────
+
+  type FundingRate = { ratePpm: number; direction: PerpSide | null };
+  /** The feed's history never reaches further back (feed.ts asks for 12 hours and keeps at most 24). */
+  const HISTORY_MS = 24 * 3_600_000;
+
+  /** Every hour the feed names a payment for, in one market. */
+  function fundingRates(m: PerpFeedMarket): Map<number, FundingRate> {
+    const rates = new Map<number, FundingRate>();
+    for (const row of m.fundingHistory ?? []) rates.set(row.atSec, { ratePpm: row.ratePpm, direction: row.direction });
+    // market_stats' own last payment is SIGNED (+ longs pay): its payer is the sign's.
+    if (m.lastFunding !== null) rates.set(hourOf(Math.floor(m.lastFunding.atMs / 1000)), { ratePpm: m.lastFunding.ratePpm, direction: null });
+    return rates;
+  }
+
+  /**
+   * A NEGATIVE /fundings rate has a sign convention nobody has observed on
+   * this instance: unread, never guessed (feed-reader.ts usableFunding8h's
+   * rule). market_stats' signed rate is the documented one and
+   * paperFundingTerms reads it.
+   */
+  function readableRate(rate: FundingRate | undefined): rate is FundingRate {
+    return rate !== undefined && (rate.direction === null || rate.ratePpm >= 0);
+  }
+
+  function fundingStep(book: PaperPerpBook, marketId: number, hour: number, rate: FundingRate, m: PerpFeedMarket): PaperStep | null {
+    const terms = paperFundingTerms({ index: m.index, ratePpm: rate.ratePpm, spec: m.spec });
+    return applyPaperFunding({
+      book,
+      marketId,
+      fundingHour: hour,
+      valuePerBase: terms.valuePerBase,
+      valueDecimals: terms.valueDecimals,
+      // /fundings names the payer outright: value = index × rate, paid by
+      // `direction`, credited to the other side (not a guess — the venue said who pays).
+      direction: rate.direction ?? terms.direction,
+      creditReceiver: rate.direction !== null || terms.creditReceiver,
+      ratePpm: rate.direction === "short" ? -rate.ratePpm : rate.ratePpm,
+      spec: m.spec,
+    });
+  }
+
+  function fundingEvent(f: PaperFundingFact, booked: "booked" | "duplicate", cashDeltaMicro: bigint): PerpTickEvent {
+    return {
+      kind: "funding",
+      marketId: f.marketId,
+      id: f.fundingId,
+      outcome: f.paymentMicro < 0n ? "paid" : "received",
+      booked,
+      realizedMicro: 0n,
+      feeMicro: 0n,
+      paymentMicro: f.paymentMicro,
+      cashDeltaMicro,
+    };
+  }
+
+  // ── funding: EVERY settled hour the position has not been charged ───
+  //
+  // The venue charges every hour a position is held, whether or not this
+  // worker was looking. So the clock owes each hour in
+  // (fundingHourApplied, the latest hour the feed names] — not just the
+  // latest: charging only that one and moving the high-water past the
+  // rest booked every hour this worker slept through (a laptop overnight,
+  // a restart, an hour-long feed stall) as ZERO, a paper book kinder than
+  // the venue (rules 11 and 14; the review's R3-PAPER-FUNDING-GAP).
+  //
+  //   the rates   the feed's hourly history (`fundingHistory`: rate and
+  //               paying side, per hour) and the last payment
+  //               market_stats reports (`lastFunding`, which wins for its
+  //               own hour — the one the clock has always charged)
+  //   in order    one booking per hour, oldest first, each on the book the
+  //               one before it left; a failure stops the pass there
+  //   a gap       an owed hour neither carries is NOT skipped: every hour
+  //               before it is charged, the high-water stays under it, and
+  //               the market is `funding-gap` — unread, said to the owner
+  //               by the lane — so if a later feed carries the hour (the
+  //               history is fetched at hour + 90 s, after a restart
+  //               within a minute) it is charged then, in order
+  //   the index   the feed keeps no hourly index, so each replayed hour is
+  //               valued at the index read now — an approximation, and
+  //               the only price there is
+  //
+  // The clock runs it for every market held, and an exit runs it for its own
+  // before it books: the hours already in the feed are paid on the size they
+  // were held at. What is not there yet leaves with the exit (chargeOwed).
+  async function chargeHeld(marketId: number, from: LoadedBook, m: PerpFeedMarket | undefined, result: PerpTickResult): Promise<LoadedBook> {
+    let loaded = from;
+    const pos = loaded.book.positions.get(marketId);
+    if (!pos) return loaded;
+    const rates = m?.fresh ? fundingRates(m) : new Map<number, FundingRate>();
+    if (!m || rates.size === 0) {
+      result.unread.push({ marketId, kind: "funding", why: "funding unread" });
+      return loaded;
+    }
+    const latest = Math.max(...rates.keys());
+    let first: number;
+    if (pos.fundingHourApplied !== null) {
+      first = pos.fundingHourApplied + 3600;
+    } else if (pos.openedAtSec > 0) {
+      // The first hour a position is held AT: the one after it opened.
+      first = hourOf(pos.openedAtSec) + 3600;
+    } else {
+      // No open time (a book restored without one): which hours it was
+      // held for is not known, so only the latest is charged, and the
+      // ones before it are said to be unknown rather than zero.
+      first = latest;
+      result.unread.push({ marketId, kind: "funding", why: "the position's open time is unknown, so funding before the latest hour is not charged" });
+    }
+    for (let hour = first; hour <= latest; hour += 3600) {
+      const rate = rates.get(hour);
+      if (!readableRate(rate)) {
+        const owed = (latest - hour) / 3600 + 1;
+        result.unread.push({
+          marketId,
+          kind: "funding-gap",
+          sinceHour: hour,
+          why:
+            `funding for ${owed} hour(s) from ${new Date(hour * 1000).toISOString()} is not in the feed` +
+            (rate === undefined ? "" : " (a negative rate, whose convention is unread)") +
+            ` — charged up to the hour before, nothing after it until the feed carries it`,
+        });
+        break;
+      }
+      const step = fundingStep(loaded.book, marketId, hour, rate, m);
+      if (step === null || step.funding === null) continue;
+      try {
+        const booked = await store.bookPaperPerp({
+          agentId,
+          epoch: epochNow(),
+          expect: [expectOf(marketId, step.before)],
+          funding: step.funding,
+          positions: [positionWrite(marketId, step.after, pos.imfBp)],
+          cashDeltaMicro: 0n,
+        });
+        result.events.push(fundingEvent(step.funding, booked, 0n));
+        // A duplicate means another pass booked this hour first: the book
+        // this pass holds is stale for it, so read it again — and the
+        // position's high-water with it.
+        loaded = booked === "booked" ? { ...loaded, book: step.book } : await load();
+        if (booked !== "booked") break;
+      } catch (e) {
+        result.failed = { marketId, kind: "funding", error: e instanceof Error ? e.message : String(e) };
+        break;
+      }
+    }
+    return loaded;
+  }
+
+  /**
+   * THE HOURS AN EXIT LEFT UNPAID, charged once the feed names them: the same
+   * terms and the same `paper:funding:<market>:<hour>` identity as an hour
+   * charged in time, on the size held then. The margin went to cash with the
+   * exit, so the payment moves cash.
+   */
+  async function chargeOwed(owed: PerpFundingOwed, m: PerpFeedMarket | undefined, nowMs: number, result: PerpTickResult): Promise<void> {
+    const { marketId } = owed;
+    const rates = m?.fresh ? fundingRates(m) : new Map<number, FundingRate>();
+    // Only a history that was read can prove an hour is gone from it.
+    const gone = (h: number) => !!m?.fundingHistory?.length && !rates.has(h) && nowMs - h * 1000 > HISTORY_MS;
+    for (let left = owed; left.fromHour <= left.toHour; ) {
+      const hour = left.fromHour;
+      const rate = rates.get(hour);
+      if (m?.fresh && gone(hour)) {
+        let through = hour;
+        while (through < left.toHour && gone(through + 3600)) through += 3600;
+        (result.lost ??= []).push({ owed: left, through });
+        return;
+      }
+      if (!m || !readableRate(rate)) {
+        result.unread.push({ marketId, kind: "funding", sinceHour: hour, why: "an exit still owes hours the feed does not carry" });
+        return;
+      }
+      const held: PaperPerpPosition = {
+        marketId, side: left.side, baseAmount: left.base, allocatedMarginMicro: left.marginMicro, entryPrice: m.index, imfBp: 10_000,
+        realizedMicro: 0n, fundingMicro: 0n, stop: null, recordedStop: null, take: null, openedAtSec: 0, fundingHourApplied: null,
+      };
+      const step = fundingStep({ cashMicro: 0n, positions: new Map([[marketId, held]]) }, marketId, hour, rate, m);
+      if (!step?.funding || !step.after) return;
+      try {
+        const cashDeltaMicro = step.funding.paymentMicro;
+        const booked = await store.bookPaperPerp({ agentId, epoch: epochNow(), expect: [], funding: step.funding, owed: left, positions: [], cashDeltaMicro });
+        result.events.push(fundingEvent(step.funding, booked, cashDeltaMicro));
+        // Already booked: the ledger moved the row on by itself, and the next pass reads it again.
+        if (booked !== "booked") return;
+      } catch (e) {
+        result.failed ??= { marketId, kind: "funding", error: e instanceof Error ? e.message : String(e) };
+        return;
+      }
+      left = { ...left, fromHour: hour + 3600, marginMicro: step.after.allocatedMarginMicro };
+    }
+  }
+
   return {
     mode: "paper",
 
@@ -534,7 +732,7 @@ export function createPaperPerpExecutor(opts: {
       }
       // Re-priced at the moment of placing: the venue fills against the book
       // it sees now, bounded by the same worst price the caps judged.
-      const { review: now, loaded, spec } = await price(intent);
+      const { review: now, loaded, spec, market } = await price(intent);
       if (now.effect === "open" ? now.intentKey !== review.intentKey : now.marketId !== review.marketId || now.side !== review.side) {
         throw new PerpRefused("perp-order-malformed", "the order is not the one that was reviewed");
       }
@@ -553,7 +751,6 @@ export function createPaperPerpExecutor(opts: {
         feeMicro: now.feeMicro,
         levels: now.levels,
       };
-      const before = loaded.book.positions.get(marketId) ?? null;
       const worst = notionalMicro(now.baseAmount, intent.worstPrice, spec, "ceil");
 
       if (now.effect === "open") {
@@ -611,9 +808,14 @@ export function createPaperPerpExecutor(opts: {
         };
       }
 
-      // An exit: the reduce-only IOC against the position as read.
+      // An exit: first the hours the position already owes, on the size it
+      // still has. One that cannot be booked now is kept with the exit, which
+      // never waits for it.
+      const paid: PerpTickResult = { events: [], unread: [], failed: null };
+      const { book: held } = walked.filledBase > 0n ? await chargeHeld(marketId, loaded, market, paid) : loaded;
+      // Then the reduce-only IOC against the position as it now stands.
       const step = applyPaperReduce({
-        book: loaded.book,
+        book: held,
         marketId,
         fill: walked,
         spec,
@@ -626,7 +828,7 @@ export function createPaperPerpExecutor(opts: {
       const booking: PaperPerpBooking = {
         agentId,
         epoch: epochNow(),
-        expect: [expectOf(marketId, before)],
+        expect: [expectOf(marketId, step.before)],
         order: {
           nonce,
           effect: now.effect,
@@ -640,6 +842,7 @@ export function createPaperPerpExecutor(opts: {
           legs: legsOf(nonce, [["close", status]]),
         },
         fills: fillsOf(step),
+        owes: step.owed,
         restingEnd: restingEndsOf(step, END_WORD.close as string),
         positions: walked.filledBase > 0n ? [positionWrite(marketId, step.after, imf)] : [],
         cashDeltaMicro: step.cashDeltaMicro,
@@ -654,6 +857,7 @@ export function createPaperPerpExecutor(opts: {
         avgPrice: walked.avgPrice,
         feeMicro: walked.feeMicro,
         realizedMicro: step.fills[0]?.realizedMicro ?? 0n,
+        clock: paid,
         detail: now.detail,
       };
     },
@@ -716,178 +920,74 @@ export function createPaperPerpExecutor(opts: {
 
     async tick(nowMsArg) {
       const nowMs = nowMsArg ?? opts.now();
-      const result: PerpTickResult = { events: [], unread: [], failed: null };
-      let loaded = await load();
-      if (loaded.book.positions.size === 0) return result;
-      const read = opts.feed();
-
-      // ── funding: EVERY settled hour the position has not been charged ───
-      //
-      // The venue charges every hour a position is held, whether or not this
-      // worker was looking. So the clock owes each hour in
-      // (fundingHourApplied, the latest hour the feed names] — not just the
-      // latest: charging only that one and moving the high-water past the
-      // rest booked every hour this worker slept through (a laptop overnight,
-      // a restart, an hour-long feed stall) as ZERO, a paper book kinder than
-      // the venue (rules 11 and 14; the review's R3-PAPER-FUNDING-GAP).
-      //
-      //   the rates   the feed's hourly history (`fundingHistory`: rate and
-      //               paying side, per hour) and the last payment
-      //               market_stats reports (`lastFunding`, which wins for its
-      //               own hour — the one the clock has always charged)
-      //   in order    one booking per hour, oldest first, each on the book the
-      //               one before it left; a failure stops the pass there
-      //   a gap       an owed hour neither carries is NOT skipped: every hour
-      //               before it is charged, the high-water stays under it, and
-      //               the market is `funding-gap` — unread, said to the owner
-      //               by the lane — so if a later feed carries the hour (the
-      //               history is fetched at hour + 90 s, after a restart
-      //               within a minute) it is charged then, in order
-      //   the index   the feed keeps no hourly index, so each replayed hour is
-      //               valued at the index read now — an approximation, and
-      //               the only price there is
-      for (const [marketId, pos] of [...loaded.book.positions].sort((a, b) => a[0] - b[0])) {
-        const m = read?.markets.get(marketId);
-        if (!m || !m.fresh) {
-          result.unread.push({ marketId, kind: "funding", why: "funding unread" });
-          continue;
-        }
-        const rates = new Map<number, { ratePpm: number; direction: PerpSide | null }>();
-        for (const row of m.fundingHistory ?? []) rates.set(row.atSec, { ratePpm: row.ratePpm, direction: row.direction });
-        // market_stats' own last payment is SIGNED (+ longs pay): its payer is the sign's.
-        if (m.lastFunding !== null) rates.set(hourOf(Math.floor(m.lastFunding.atMs / 1000)), { ratePpm: m.lastFunding.ratePpm, direction: null });
-        let latest: number | null = null;
-        for (const h of rates.keys()) if (latest === null || h > latest) latest = h;
-        if (latest === null) {
-          result.unread.push({ marketId, kind: "funding", why: "funding unread" });
-          continue;
-        }
-        let first: number;
-        if (pos.fundingHourApplied !== null) {
-          first = pos.fundingHourApplied + 3600;
-        } else if (pos.openedAtSec > 0) {
-          // The first hour a position is held AT: the one after it opened.
-          first = hourOf(pos.openedAtSec) + 3600;
-        } else {
-          // No open time (a book restored without one): which hours it was
-          // held for is not known, so only the latest is charged, and the
-          // ones before it are said to be unknown rather than zero.
-          first = latest;
-          result.unread.push({ marketId, kind: "funding", why: "the position's open time is unknown, so funding before the latest hour is not charged" });
-        }
-        for (let hour = first; hour <= latest; hour += 3600) {
-          const rate = rates.get(hour);
-          // A NEGATIVE /fundings rate has a sign convention nobody has
-          // observed on this instance: unread, never guessed (feed-reader.ts
-          // usableFunding8h's rule). market_stats' signed rate is the
-          // documented one and paperFundingTerms reads it.
-          if (rate === undefined || (rate.direction !== null && rate.ratePpm < 0)) {
-            const owed = (latest - hour) / 3600 + 1;
-            result.unread.push({
-              marketId,
-              kind: "funding-gap",
-              sinceHour: hour,
-              why:
-                `funding for ${owed} hour(s) from ${new Date(hour * 1000).toISOString()} is not in the feed` +
-                (rate === undefined ? "" : " (a negative rate, whose convention is unread)") +
-                ` — charged up to the hour before, nothing after it until the feed carries it`,
-            });
-            break;
-          }
-          const terms =
-            rate.direction === null
-              ? paperFundingTerms({ index: m.index, ratePpm: rate.ratePpm, spec: m.spec })
-              : // /fundings names the payer outright: value = index × rate, paid by
-                // `direction`, credited to the other side (not a guess — the venue said who pays).
-                { ...paperFundingTerms({ index: m.index, ratePpm: rate.ratePpm, spec: m.spec }), direction: rate.direction, creditReceiver: true };
-          const step = applyPaperFunding({
-            book: loaded.book,
-            marketId,
-            fundingHour: hour,
-            valuePerBase: terms.valuePerBase,
-            valueDecimals: terms.valueDecimals,
-            direction: terms.direction,
-            creditReceiver: terms.creditReceiver,
-            ratePpm: rate.direction === "short" ? -rate.ratePpm : rate.ratePpm,
-            spec: m.spec,
-          });
-          if (step === null || step.funding === null) continue;
-          try {
-            const booked = await store.bookPaperPerp({
-              agentId,
-              epoch: epochNow(),
-              expect: [expectOf(marketId, step.before)],
-              funding: step.funding,
-              positions: [positionWrite(marketId, step.after, pos.imfBp)],
-              cashDeltaMicro: 0n,
-            });
-            result.events.push({
-              kind: "funding",
-              marketId,
-              id: step.funding.fundingId,
-              outcome: step.funding.paymentMicro < 0n ? "paid" : "received",
-              booked,
-              realizedMicro: 0n,
-              feeMicro: 0n,
-              paymentMicro: step.funding.paymentMicro,
-              cashDeltaMicro: 0n,
-            });
-            // A duplicate means another pass booked this hour first: the book
-            // this pass holds is stale for it, so read it again — and the
-            // position's high-water with it.
-            loaded = booked === "booked" ? { ...loaded, book: step.book } : await load();
-            if (booked !== "booked") break;
-          } catch (e) {
-            result.failed = { marketId, kind: "funding", error: e instanceof Error ? e.message : String(e) };
-            return result;
-          }
-        }
+      const result = await runClock(nowMs);
+      // Last: neither a kept hour that cannot be read nor one the cash cannot cover may hold a stop back.
+      let owed: PerpFundingOwed[] = [];
+      try {
+        owed = await store.listPerpFundingOwed(agentId);
+      } catch (e) {
+        result.failed ??= { marketId: -1, kind: "the funding an exit still owes", error: e instanceof Error ? e.message : String(e) };
       }
-
-      // ── the resting children and the liquidation engine ─────────────────
-      const markets = new Map<number, PaperMarketRead>();
-      for (const marketId of loaded.book.positions.keys()) {
-        const m = read?.markets.get(marketId);
-        if (!m) continue;
-        const levels = feedBookForPaperFill(read, marketId);
-        markets.set(marketId, {
-          mark: m.fresh ? m.mark : null,
-          levels: levels === null ? null : { bids: levels.bids, asks: levels.asks },
-          spec: m.spec,
-          takerFeePpm: m.takerFeePpm,
-        });
-      }
-      const dry = evaluatePaperTriggers({ book: loaded.book, markets, nowMs, seq: 0 });
-      for (const u of dry.unread) if (!result.unread.some((x) => x.marketId === u.marketId && x.why === u.why)) result.unread.push({ ...u });
-      if (dry.events.length === 0) return result;
-      // One nonce for the pass, taken only when something fired: every event's
-      // identity is `paper:<kind>:<market>:<nonce>`, unique for the life of the
-      // ledger, and re-evaluating with it is the same pure computation.
-      const seq = await store.bumpNonceHighWater(agentId, "paper", Math.max(1, Math.floor(nowMs)));
-      const { events } = evaluatePaperTriggers({ book: loaded.book, markets, nowMs, seq });
-      for (const ev of events) {
-        try {
-          const booked = await bookEvent(ev, loaded);
-          const fill = ev.step.fills[0];
-          result.events.push({
-            kind: ev.kind,
-            marketId: ev.marketId,
-            id: ev.id,
-            outcome: ev.outcome,
-            booked,
-            realizedMicro: fill?.realizedMicro ?? 0n,
-            feeMicro: fill?.feeMicro ?? 0n,
-            paymentMicro: 0n,
-            cashDeltaMicro: ev.step.cashDeltaMicro,
-          });
-        } catch (e) {
-          result.failed = { marketId: ev.marketId, kind: ev.kind, error: e instanceof Error ? e.message : String(e) };
-          return result;
-        }
-      }
+      const read = owed.length > 0 ? opts.feed() : null;
+      for (const o of owed) await chargeOwed(o, read?.markets.get(o.marketId), nowMs, result);
       return result;
     },
   };
+
+  async function runClock(nowMs: number): Promise<PerpTickResult> {
+    const result: PerpTickResult = { events: [], unread: [], failed: null };
+    let loaded = await load();
+    if (loaded.book.positions.size === 0) return result;
+    const read = opts.feed();
+
+    for (const marketId of [...loaded.book.positions.keys()].sort((a, b) => a - b)) {
+      loaded = await chargeHeld(marketId, loaded, read?.markets.get(marketId), result);
+      if (result.failed) return result;
+    }
+
+    // ── the resting children and the liquidation engine ─────────────────
+    const markets = new Map<number, PaperMarketRead>();
+    for (const marketId of loaded.book.positions.keys()) {
+      const m = read?.markets.get(marketId);
+      if (!m) continue;
+      const levels = feedBookForPaperFill(read, marketId);
+      markets.set(marketId, {
+        mark: m.fresh ? m.mark : null,
+        levels: levels === null ? null : { bids: levels.bids, asks: levels.asks },
+        spec: m.spec,
+        takerFeePpm: m.takerFeePpm,
+      });
+    }
+    const dry = evaluatePaperTriggers({ book: loaded.book, markets, nowMs, seq: 0 });
+    for (const u of dry.unread) if (!result.unread.some((x) => x.marketId === u.marketId && x.why === u.why)) result.unread.push({ ...u });
+    if (dry.events.length === 0) return result;
+    // One nonce for the pass, taken only when something fired: every event's
+    // identity is `paper:<kind>:<market>:<nonce>`, unique for the life of the
+    // ledger, and re-evaluating with it is the same pure computation.
+    const seq = await store.bumpNonceHighWater(agentId, "paper", Math.max(1, Math.floor(nowMs)));
+    const { events } = evaluatePaperTriggers({ book: loaded.book, markets, nowMs, seq });
+    for (const ev of events) {
+      try {
+        const booked = await bookEvent(ev, loaded);
+        const fill = ev.step.fills[0];
+        result.events.push({
+          kind: ev.kind,
+          marketId: ev.marketId,
+          id: ev.id,
+          outcome: ev.outcome,
+          booked,
+          realizedMicro: fill?.realizedMicro ?? 0n,
+          feeMicro: fill?.feeMicro ?? 0n,
+          paymentMicro: 0n,
+          cashDeltaMicro: ev.step.cashDeltaMicro,
+        });
+      } catch (e) {
+        result.failed = { marketId: ev.marketId, kind: ev.kind, error: e instanceof Error ? e.message : String(e) };
+        return result;
+      }
+    }
+    return result;
+  }
 
   async function bookEvent(ev: PaperTriggerEvent, loaded: LoadedBook): Promise<"booked" | "duplicate"> {
     const imf = loaded.rows.get(ev.marketId)?.imfBp ?? ev.step.before?.imfBp ?? null;
@@ -897,6 +997,7 @@ export function createPaperPerpExecutor(opts: {
       epoch: epochNow(),
       expect: [expectOf(ev.marketId, ev.step.before)],
       fills: fillsOf(ev.step),
+      owes: ev.step.owed,
       restingEnd: restingEndsOf(ev.step, word as string),
       positions: [positionWrite(ev.marketId, ev.step.after, imf)],
       cashDeltaMicro: ev.step.cashDeltaMicro,
