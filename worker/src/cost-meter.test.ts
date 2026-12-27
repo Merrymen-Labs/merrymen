@@ -341,5 +341,6 @@ describe("where it is wired", () => {
     const src = code("./orchestrator.ts");
     assert.match(src, /await mirrorRunningLedger\(tenant, handle\.db, shared\);\n\s*sourceConfirmed = true;\n\s*await fleetCosts\.carry\(tenant, handle\.db, shared\);/);
     assert.match(src, /await fleetCosts\.sayYesterday\(shared\);/);
+    assert.equal(src.split("await fleetCosts.carry(tenant, handle.db, shared);").length - 1, 2, "on the round, and with the last copy before a home goes");
   });
 });

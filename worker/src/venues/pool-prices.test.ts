@@ -160,6 +160,20 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
     assert.equal(reads, first, "within the TTL, nothing more is fetched");
   });
 
+  it("re-reads at once the coin a round was woken for, and no other", async () => {
+    const reader = createPoolPriceReader({ ttlSec: 60 });
+    await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_000 });
+    reads = 0;
+    await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_010, fresh: new Set([KITTY.address]) });
+    assert.equal(reads, 0);
+    const r = await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_010, fresh: new Set([CATE.address]) });
+    assert.ok(reads > 0 && r.quotes.has("CATE"));
+    const kept = await reader.read({ client: noPools, tokens: [CATE], guard: GUARD, nowSec: 1_020, fresh: new Set([CATE.address]) });
+    assert.ok(kept.quotes.has("CATE"), "a chain that does not answer leaves the price that was known");
+    const no = await reader.read({ client: noPools, tokens: [CATE], guard: { ...GUARD, minLiquidityUsdg: usdgD(1e12) }, nowSec: 1_030 });
+    assert.equal(no.refused[0]?.readAtSec, 1_010, "and a refusal says when that was read");
+  });
+
   it("re-reads once the TTL has passed", async () => {
     const reader = createPoolPriceReader({ ttlSec: 60 });
     reads = 0;

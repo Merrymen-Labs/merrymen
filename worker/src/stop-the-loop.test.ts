@@ -237,8 +237,8 @@ describe("A4 — an unreadable market is not a stale feed", () => {
 
   it("the tick FAILS CLOSED on an unreadable market, and returns rather than throws", () => {
     const code = strip(at("./index.ts"));
-    assert.match(code, /if \(market\.unreadable\) \{/);
-    const guardAt = code.indexOf("if (market.unreadable) {");
+    assert.match(code, /if \(market\.unreadable && !coinsOnly\) \{/);
+    const guardAt = code.indexOf("if (market.unreadable && !coinsOnly) {");
     const returnAt = code.indexOf("return;", guardAt);
     const armedAt = code.indexOf("if (!armed || !active) return;");
     assert.ok(guardAt > 0 && returnAt > guardAt, "it must return");

@@ -754,6 +754,30 @@ it("THE DRAIN ARMS NO THREE-SECOND SIGKILL: a process that ignores SIGTERM is ki
   assert.equal(receipt().stragglers, 1);
 });
 
+it("THE FINAL PASS CARRIES THE NOTES OF ITS BUYS (buy-day.ts), and one that cannot be carried holds nothing up", async () => {
+  const day = new Date().toISOString().slice(0, 10), one = address(0xf11), oneAccount = address(0xf12), two = address(0xf13), twoAccount = address(0xf14);
+  const note = (home: string, account: string, broken = false) => {
+    const db = new DatabaseSync(path.join(home, "merrymen.db"));
+    db.prepare("INSERT INTO buy_notes (agent_id, day, paper, what, about, at) VALUES (?, ?, 0, 'trial', 'a-yes', ?)").run(account, day, nowSec());
+    if (broken) db.exec("ALTER TABLE buy_notes RENAME COLUMN why TO gone");
+    db.close();
+  };
+  const { home: oneHome } = await book(one, oneAccount), { home: twoHome } = await book(two, twoAccount);
+  // The live pass has carried both a moment ago; the notes come after it.
+  const procs = [new FakeProc(81_101, { lastWrite: () => note(oneHome, oneAccount) }), new FakeProc(81_102, { lastWrite: () => note(twoHome, twoAccount, true) })];
+  watched = procs;
+  adoptChildForTest(one, oneAccount, procs[0]!, lease(one, { n: 0 }));
+  adoptChildForTest(two, twoAccount, procs[1]!, lease(two, { n: 0 }));
+  setLiveMirrorStoreForTest({ shared, dek, dialect: "sqlite" });
+  await mirrorLedgersForTest();
+  await drainFleetForTest("SIGTERM", { budgetMs: 15_000, limits: LIMITS, exit });
+
+  const carried = (await shared.prepare("SELECT agent_id FROM buy_notes WHERE what = 'trial'").all()) as { agent_id: string }[];
+  assert.deepEqual(carried.map((r) => r.agent_id), [oneAccount]);
+  assert.deepEqual(receipt().finalPass, { homes: 2, saved: 2, retained: 0, skipped: 0, outOfTime: 0 });
+  assert.equal(await sharedTrades(twoAccount), 1);
+});
+
 it("A MAIN-LOOP PASS UNDER WAY WHEN THE SIGNAL COMES STARTS NOTHING AFTER ITS MIRROR: no history repair, no owner message, no background job", () => {
   // Read from the source: runOrchestrator's loop is not drivable from a test
   // without a database. The mirror returns at once once `stopping` is set, so

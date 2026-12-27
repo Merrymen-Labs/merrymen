@@ -926,6 +926,19 @@ script itself: no npm and no `sh -c` on the start path.
   | `MERRYMEN_FEE_CAP` | orchestrator | `off` (what it does unset); `watch` says in the log when an agent's buys would wait; `on` lets them wait, and the owner reads why and about until when |
   | `MERRYMEN_FEE_CAP_USD` | orchestrator | the dollars of network fees you pay for one agent in 30 days before its buys wait, `3` when unset. Sales, stops and ways out go on and are paid for |
 
+- **Where buys are lost.** Once an hour the orchestrator's log says for each
+  agent, and for all of them, how many coins it found and looked at today (UTC),
+  how often it said yes, how many of those buys came through the trial, were
+  sent, landed and stand in the book, and why most were lost on the way:
+  `buys| …`, real and pretend money apart. After midnight it says the day that
+  has ended, and that day again when one of its buys has settled since. The
+  fleet's numbers are also in `/api/ops/heartbeat`, under `counts.buys`. "Not
+  known" is not zero. It also says when the coin feed did not answer every time,
+  and how many reviews came to no verdict and why (`brain-unreachable`,
+  `brain-provider-unavailable`). A coin of which nobody wrote down a reason is
+  `nothing-written`, `waits-for-its-turn` passed every check and was not reached. A buy counts on the day of its yes, also when it lands
+  after midnight. There is nothing to switch on.
+
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.
 

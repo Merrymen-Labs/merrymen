@@ -41,6 +41,7 @@
 import { onchainIdIn } from "../../packages/core/src/ids";
 import { translateSchema, type Db } from "./db";
 import type { AutonomyFunnel, FleetRails, RailFunnel } from "./autonomy-funnel";
+import type { FleetBuys } from "./buy-day";
 import { wrongJson, wrongOf, type WrongList } from "./fleet-wrong";
 
 export { wrongOf, type Wrong, type WrongList } from "./fleet-wrong";
@@ -136,6 +137,8 @@ export interface HeartbeatCounts {
   holds1h: Record<string, number> | null;
   funnel1h: FunnelTotals | null;
   funnel6h: FunnelTotals | null;
+  /** Where buys were lost today and yesterday (buy-day.ts), as of its `at`; the reasons are fixed words of ours. Null: not counted yet. */
+  buys?: FleetBuys["counts"];
 }
 
 export interface FleetHeartbeat {

@@ -2068,7 +2068,7 @@ describe("the orchestrator's wiring", () => {
     assert.equal(count(/fomoRuntime = \{/g), 1, "the runtime is assigned in one place");
     // The held-coin read on the mirror: gated by the same switch, and a failed read is not an empty book.
     assert.equal(count(/heldCoinAddressesFor\(handle\.db\)/g), 1);
-    assert.ok(/if \(!fomoBootNow\(\)\.off\) \{\s*const heldCoins = await heldCoinAddressesFor\(handle\.db\);\s*if \(heldCoins\) tenantHeldCoins\.set\(tenant\.toLowerCase\(\), heldCoins\);\s*else tenantHeldCoins\.delete\(tenant\.toLowerCase\(\)\);/.test(code), "read only while the pass is on");
+    assert.ok(/if \(!fomoBootNow\(\)\.off \|\| finderOn\(process\.env\)\) \{\s*const heldCoins = await heldCoinAddressesFor\(handle\.db\);\s*if \(heldCoins\) tenantHeldCoins\.set\(tenant\.toLowerCase\(\), heldCoins\);\s*else tenantHeldCoins\.delete\(tenant\.toLowerCase\(\)\);/.test(code), "read only while the pass is on");
     assert.ok(/if \(held === null \|\| classHeld === null\) return null;/.test(code), "either read failing is no reading");
   });
 

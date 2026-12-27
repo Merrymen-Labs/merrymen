@@ -116,6 +116,7 @@ import { createSponsor } from "./paymaster";
 import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
 import { outside } from "./fleet-wrong";
 import { CostMeter, meterPosition, spends } from "./cost-meter";
+import { BuyNotes, FleetBuys } from "./buy-day";
 import { FeeCap, feeCapPosition, feeCapUsd6 } from "./fee-cap";
 import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
@@ -418,7 +419,9 @@ import {
   resolveBitquery,
 } from "./discovery";
 import { gatewayTokenForDiscovery } from "./venues/bitquery";
-import { finderPools } from "./coin-file";
+import { finderOn, finderPools } from "./coin-file";
+import { createFastLane } from "./fast-lane";
+import { processFlowPort } from "./flow-broker";
 import { DISCOVERY_SCREEN, fetchGeckoPools, readTokenPools, type ScreenLimits, type GeckoPool } from "./venues/geckoterminal";
 import { createMemecoinScout, nullScout } from "./strategist/memecoin-scout";
 import { readCurvePrices } from "./venues/curve-prices";
@@ -838,6 +841,10 @@ async function main() {
   /** What this agent costs us, day by day (cost-meter.ts). Nothing waits for it, and it decides nothing. */
   const costs = new CostMeter({ position: meterPosition(), book: costBook, agent: () => active?.agentId ?? null, log: (line) => console.log(line) });
   spends.listener = (s) => costs.add(s);
+  /** What nobody else writes down about the way of a buy (buy-day.ts), and on an own machine the line that says it; hosted, the supervisor says it. */
+  const buyNotes = new BuyNotes({ book: costBook, agent: () => active?.agentId ?? null, log: (line) => console.log(line),
+    pretend: () => execMode().mode === "paper" });
+  const ownBuys = isHostedMode() ? null : new FleetBuys((line) => console.log(line));
 
   /** Rebindable sink so the strategist can log into the armed agent's event feed. */
   const strategyNote = (level: "ok" | "warn", message: string) => {
@@ -958,6 +965,22 @@ async function main() {
   const trenchBrain = new TrenchBrainReview();
   // Wired once the clock exists, like wakeNominatedTick below: a review that ends in a buy or a sell brings the next tick forward.
   let wakeDecidedTick: (() => boolean) | null = null;
+  /** This round was brought forward for a held coin (fast-lane.ts) and sells first: what only a purchase or a review needs is left to the next one. */
+  let sellFirst = false;
+  /** Coins whose price this round asks the chain for, however young the kept one is. */
+  let freshCoins: ReadonlySet<string> = new Set();
+  /** This round has the coins' own prices and none of a stock: coins may be sold, nothing is bought. */
+  let coinsOnly = false;
+  const fastLane = finderOn(process.env) ? createFastLane({
+    now: Date.now,
+    setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
+    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    cfg: () => (cfg.strategy !== "trencher" || isPaused() ? null : cfg.trencherFastEnabled ? TRENCHER_FAST : TRENCHER_DEFAULTS),
+    liquidityOf: (token) => lastLiquidityUsd.get(token.toLowerCase()) ?? null,
+    wake: () => { wakeDecidedTick?.(); },
+    log: console.log,
+  }) : null;
+  if (fastLane) processFlowPort()?.onMessage(fastLane.hint);
   const projectPurpose = new ProjectPurposeReader();
   /**
    * WHERE EACH COIN STOPPED (decision-funnel.ts). One recorder per process,
@@ -966,7 +989,7 @@ async function main() {
    * the decision points below and nowhere else; it reads verdicts and never
    * makes one.
    */
-  const funnel = new FunnelRecorder();
+  const funnel = new FunnelRecorder({ ear: buyNotes });
   installDecisionFunnel(funnel);
   const funnelSymbol = (token: string) =>
     watchTokens.find((t) => t.address.toLowerCase() === token.toLowerCase())?.symbol ?? trencherSymbol(token);
@@ -975,6 +998,7 @@ async function main() {
     // INSTRUMENTATION NEVER STANDS BETWEEN A FILL AND ITS ROW: one call sits
     // right before addTrade, so nothing it does may throw.
     try {
+      if (describeIntent(intent).action === "buy") buyNotes.yes(intent.decisionId, c.detail, tokenLegs(intent).buy_token);
       if (cfg.strategy !== "trencher") return;
       const token = entryTokenOf(intent as { kind: string; sellToken?: string; buyToken?: string });
       if (token) funnel.note(token, funnelSymbol(token), { ...c, decisionId: c.decisionId ?? intent.decisionId ?? null });
@@ -1140,7 +1164,9 @@ async function main() {
   trenchBrain.onReviewed = ({ token, symbol, held, priceStale, outcome }) => {
     // Entry reviews only: a held coin's review is about its exit, which is
     // mechanical and not a place a candidate stops.
-    if (!held) funnel.note(token, symbol, classifyReview(outcome, { held, priceStale }));
+    const filed = classifyReview(outcome, { held, priceStale });
+    if (!held) funnel.note(token, symbol, filed);
+    buyNotes.reviewed(token, held, outcome, filed);
     // An early coin the Brain answered leaves the waiting list (a BUY stays
     // until its entry tick) and starts its cooldown. The book ignores others.
     if (!held && outcome.ran && outcome.result.ok) {
@@ -1152,7 +1178,11 @@ async function main() {
   };
   trenchBrain.onDrop = (why, decisionId, info) => {
     console.log(`[trencher] ${why}`);
-    if (info) funnel.note(info.token, info.symbol, { ...classifyStage({ kind: "take-drop", reason: info.reason }), decisionId: info.decisionId ?? null, candidateAction: info.action });
+    if (info) {
+      const dropped = classifyStage({ kind: "take-drop", reason: info.reason });
+      funnel.note(info.token, info.symbol, { ...dropped, decisionId: info.decisionId ?? null, candidateAction: info.action });
+      if (info.action.toLowerCase() === "buy") buyNotes.yes(info.decisionId, dropped.detail);
+    }
     // A ready BUY that will never become an order: if it answered a nominated
     // coin, the chat hears `skipped` now instead of waiting out the TTL. The
     // book ignores decisions that were not about a nomination.
@@ -1244,6 +1274,7 @@ async function main() {
         console.log(`[trencher] Market feed source=${result.providers.join(",") || "unavailable"}; primary=${result.primaryFailures.join(",") || (result.providers.length ? "healthy" : "unavailable")}; ${result.pools.length} fresh screened pools.`);
       }
       if (result.failures.length) console.warn(`[trencher] Market tape pages failed: ${result.failures.join(", ")}; ${result.pools.length} fresh pools retained.`);
+      buyNotes.searched(result.providers.length ? result.pools.map((p) => p.tokenAddress) : null);
       // The coins the tape screen dropped, once per refresh, by the rule each failed.
       for (const s of trenchTapeReader.screenedOut()) funnel.note(s.tokenAddress, null, classifyStage({ kind: "discovery", screen: s.reason }));
       // Early candidates are answered by their own screen, with its own words.
@@ -1254,6 +1285,7 @@ async function main() {
     }).catch(() => {
       // No provider URL or response body: those may contain credentials.
       console.warn("[trencher] Market tape refresh failed; retaining the last tape within its freshness limit.");
+      buyNotes.searched(null);
     }).finally(() => { trenchTapePending = false; });
   }
   const freshTrenchTape = () => {
@@ -3560,9 +3592,12 @@ async function main() {
         brainUnused: (symbol, token, decisionId, reason) => trenchBrain.onDrop?.(`Brain BUY ${symbol} not used: ${reason}`, decisionId, { symbol, token, action: "buy", reason, decisionId }),
         usdgToken: CASH.USDG as `0x${string}`,
         candidates: trenchCandidates,
-        open: trenchOpen,
+        open: async () => { const open = await trenchOpen(); return fastLane?.sees(open) ?? open; },
+        exitsOnly: (selling) => coinsOnly || (selling && sellFirst),
+        notYet: (pos, seen) => fastLane?.notYet(pos.token, { ...seen, readAtSec: refusedReadAt.get(pos.symbol) }) ?? false,
         liquidityOf: (token) => lastLiquidityUsd.get(token.toLowerCase()) ?? null,
-        unpriceable: () => lastUnpricedSymbols,
+        // While no stock's price can be read, a coin without one is as likely our own gap: only a price sells it then.
+        unpriceable: () => (coinsOnly ? new Set<string>() : lastUnpricedSymbols),
         thrift: thriftFor(c.trencherFastEnabled) ?? undefined,
       },
       usdg6: usdg,
@@ -6439,6 +6474,8 @@ async function main() {
   // changes rather than every tick, and reused to explain why the book can't be
   // valued instead of the useless "has no price feed".
   let poolRefusals = new Map<string, string>();
+  /** Symbol → when the reading was made whose price was refused, in seconds. */
+  let refusedReadAt = new Map<string, number>();
   let lastRefusalKey: string | null = null;
 
   /**
@@ -6588,7 +6625,9 @@ async function main() {
         maxDivergenceBps: cfg.maxPriceDivergenceBps,
       },
       nowSec: Math.floor(Date.now() / 1000),
+      fresh: freshCoins,
     });
+    refusedReadAt = new Map(refused.flatMap((r) => (r.readAtSec === undefined ? [] : [[r.symbol, r.readAtSec]])));
     // Chainlink is never overwritten: a feedless token is one with no feed, so
     // these keys can't collide — but merging in this direction makes that
     // explicit rather than incidental.
@@ -6863,6 +6902,7 @@ async function main() {
     const says = thriftNames.of(list.map((c) => c.token));
     return list.flatMap((c) => {
       const called = says(c.token);
+      if (called === undefined) buyNotes.stopped(c.token, "thrift-name-unread");
       return called === undefined ? [] : [{ ...c, called }];
     });
   }
@@ -6889,6 +6929,7 @@ async function main() {
      * take any trades yet" with no evidence but the absence of trades.
      */
     if (cfg.assetMode === "stocks") {
+      buyNotes.blocked("stocks-only");
       if (!trencherStocksAnnounced) {
         trencherStocksAnnounced = true;
         console.log("[trencher] asset mode is stocks only, so the candidate feed is empty.");
@@ -6904,6 +6945,7 @@ async function main() {
       return [];
     }
     if (!paperActive() && !cfg.trencherLiveEnabled) {
+      buyNotes.blocked("live-coins-off");
       // SAY IT. The rail was made explicit in the config and stayed invisible in
       // operation: an owner who picked trencher and armed a real key got an empty
       // feed every tick, forever, and the only evidence was the absence of
@@ -7116,6 +7158,7 @@ async function main() {
         price8: quote?.price8 ?? 0n,
         poolFee: quote?.poolFee ?? null,
       });
+      buyNotes.byRules(c.address);
     }
     return named(out);
   }
@@ -10430,6 +10473,7 @@ async function main() {
           return;
         }
         if (rehearsed.answer === "lands") {
+          await buyNotes.trial(decision_id);
           const decimals = watchTokens.find((t) => t.address.toLowerCase() === intent.buyToken.toLowerCase())?.decimals ?? 18;
           measuredPx = Number(rehearsed.spent) / 1e6 / (Number(rehearsed.got) / 10 ** decimals);
           tried = `\n${rehearsalLine(rehearsed, intent.sellToken)}`;
@@ -11112,7 +11156,10 @@ async function main() {
             });
             return;
           }
-          if (rehearsed.answer === "lands") tried = `\n${rehearsalLine(rehearsed, intent.sellToken)}`;
+          if (rehearsed.answer === "lands") {
+            tried = `\n${rehearsalLine(rehearsed, intent.sellToken)}`;
+            await buyNotes.trial(decision_id);
+          }
         }
         // The vault's one-time deployment rides with its first buy; the
         // executor checks the batch really is deploy(self) on this factory
@@ -12956,6 +13003,8 @@ async function main() {
     // tickPlan, where a test runs it) rather than a flag tested inline.
     const plan = tickPlan(commandTick ? "command" : nominationTick ? "nomination" : "regular");
     const tickStartedAt = Date.now();
+    ({ sellFirst, fresh: freshCoins } = plan.kind === "regular" && fastLane ? fastLane.round() : { sellFirst: false, fresh: new Set<string>() });
+    coinsOnly = false;
     brainOrderAccepted = false;
     const fastTrencher = cfg.strategy === "trencher" && cfg.trencherFastEnabled;
     const trenchContext = fastTrencher && active ? `${active.agentId}:${paperActive() ? "paper" : "live"}:${active.grant.grantedAt}:${cfg.brainUrl}` : "";
@@ -12984,6 +13033,8 @@ async function main() {
     askSponsorAgain();
     const armed = await syncGrant();
     await observeRailAccount();
+    const railNow = execMode();
+    if (railNow.mode === "refuse") buyNotes.blocked(railNow.rule);
     await keepRealBooks();
     // Whether its buys wait for what we pay (fee-cap.ts): before the owner is told what it may do, and before anything of this tick could be one.
     if (active) await feeCap.look(active.agentId);
@@ -12996,6 +13047,7 @@ async function main() {
       refreshTrenchTape(); refreshAutoTrench();
       if (!autoTrench) {
         trenchNotice(active.agentId,"Reading autonomous Trencher holdings and verifying discovered pools before valuing the portfolio.");
+        buyNotes.blocked("pools-unread");
         return;
       }
       const base = watchTokensFor(cfg.basketSymbols,cfg.customTokens,officialCoins());
@@ -13055,11 +13107,17 @@ async function main() {
     // No trading decision changes: an unreadable market produced no trade
     // before and produces no trade now. What changes is that the worker stays
     // alive and says which reads failed, instead of dying and saying nothing.
-    if (market.unreadable) {
+    //
+    // ONE EXCEPTION, AND IT ONLY SELLS. When nothing is missing but the prices
+    // of stocks, a coin's own pool still says what it is worth: the round goes
+    // on to the Trencher's exits, and ends there (snapshot.ts onlyStockPricesMissing).
+    coinsOnly = market.onlyStockPricesMissing && plan.kind === "regular" && cfg.strategy === "trencher";
+    if (market.unreadable && !coinsOnly) {
       console.log(
         `[tick] market unreadable (${market.unread.slice(0, 6).join(", ")}${market.unread.length > 6 ? "…" : ""}) — ` +
           `no trading this tick. A fact about our reads, not about the market.`,
       );
+      buyNotes.blocked("market-unread");
       if (active) {
         await addEvent(
           active.agentId,
@@ -13083,6 +13141,14 @@ async function main() {
       const marketUnread = tickBook.unread("market");
       await drainOnUnreadTick(plan, () => (active ? runQueuedCommand(active.agentId, marketUnread) : Promise.resolve()));
       return;
+    }
+    if (coinsOnly && active) {
+      await addEvent(
+        active.agentId,
+        "warn",
+        `the market could not be read this tick (${market.unread.length} read(s) failed): no stock has a price. ` +
+          `Nothing is bought; coins held are still judged and sold by their own price.`,
+      );
     }
 
     if (active && market.sequencerUp !== lastSequencerUp) {
@@ -13657,6 +13723,7 @@ async function main() {
     // the missing-price branch below — hold and retry.
     if (unreadBook.length) {
       console.log(`[tick] could not read ${unreadBook.join(",")}; holding (equity + breaker skipped, not a real loss)`);
+      buyNotes.blocked("balances-unread");
       // Once per change of the gap, not once per tick: a line every tick is a
       // line nobody reads. The console line above still says it every tick.
       const bookGapKey = unreadBook.join(",");
@@ -13693,7 +13760,7 @@ async function main() {
 
     // A FEED THAT GIVES NO ANSWER holds nobody up: what is held counts at the price it last gave.
     const silentHeld = positions.filter((p) => silent.includes(p.symbol)).map((p) => p.symbol);
-    const toTell = silentHeld.filter((s) => Date.now() - (silenceToldAt.get(s) ?? 0) > 86_400_000);
+    const toTell = coinsOnly ? [] : silentHeld.filter((s) => Date.now() - (silenceToldAt.get(s) ?? 0) > 86_400_000);
     if (toTell.length > 0) {
       for (const s of toTell) silenceToldAt.set(s, Date.now());
       console.log(`[tick] the price feed of held ${toTell.join(",")} gives no answer — counted at its last price, old`);
@@ -13706,6 +13773,7 @@ async function main() {
     // tick resumes on its own.
     if (missingPrice.length) {
       console.log(`[tick] incomplete market coverage — no price for held ${missingPrice.join(",")}; holding (equity + breaker skipped, not a real drawdown)`);
+      buyNotes.blocked("held-price-unread");
       await addEvent(agentId, "warn", `held ${missingPrice.join(", ")} couldn't be priced this tick — trading + equity paused (fail-closed); this is a data gap, not a loss`);
       // Answered for the same reason as the unread book just above.
       const bookUnread = tickBook.unread("book");
@@ -13910,7 +13978,8 @@ async function main() {
     // AND A HELD COIN WHOSE BALANCE DID NOT READ (unread-held.ts): the venueGap
     // precedent, for the same reason. Its stand-in for the breaker is
     // policy.ts holding-unread, judged from `heldUnreadNow`.
-    const bookIncomplete = unknownCost.length > 0 || venueGap.length > 0 || unreadHeld.length > 0;
+    // Nor is it whole while every stock in it stands at an old price.
+    const bookIncomplete = unknownCost.length > 0 || venueGap.length > 0 || unreadHeld.length > 0 || coinsOnly;
     // The owner is told once per change of the set, and once when it empties.
     // Live only: paper reads no balance, so its empty set says nothing.
     if (!paper) {
@@ -14233,6 +14302,7 @@ async function main() {
             ...(unknownCost.length > 0 ? [`${unknownCost.join(",")} unpriced AND no cost on record`] : []),
             ...(venueGap.length > 0 ? [`${venueGap.join(",")} could not be read`] : []),
             ...(unreadHeld.length > 0 ? [`held ${unreadHeld.join(",")} balance could not be read (exits-only)`] : []),
+            ...(coinsOnly ? ["no stock price could be read (exits-only)"] : []),
           ].join("; ") +
           `) — equity, HWM, fee and breaker skipped this tick`,
       );
@@ -14674,11 +14744,12 @@ async function main() {
       equityUsdg,
       complete: !bookIncomplete,
       venueUnread: venueGap.length > 0,
-      holdingUnread: unreadHeld.length > 0,
+      holdingUnread: unreadHeld.length > 0 || coinsOnly,
       last: { equityUsdg: tickBook.latest().equityUsdg, shortOfHolding: shownEquity.shortOfHolding },
     });
     const shownEquityUsdg = shownEquity.equityUsdg;
-    const drainReads = tickBook.composed(shownEquityUsdg, !bookIncomplete);
+    // Without stock prices an owner's order is answered as it always was: not now.
+    const drainReads = coinsOnly ? tickBook.unread("market") : tickBook.composed(shownEquityUsdg, !bookIncomplete);
     if (!paper) lastGasWei = balances.ethWei;
     // THE DRAWDOWN THE WALL WOULD JUDGE A BUY AGAINST, measured once from the
     // peak and equity settled above and read twice: by the Trencher's entry
@@ -14720,7 +14791,7 @@ async function main() {
     // precedence over a fallback. Only fresh public quotes are used; failures
     // stay in the owner's events.
     quietReview = async () => {
-      if (isPaused()) return;
+      if (isPaused() || coinsOnly) return;
       // NEVER ON A PERPS WALLET'S WORKER. A market review is a published
       // thesis (source `market-review`) about the basket's tokens, and a Perps
       // wallet's agent publishes nothing (docs/perps.md rule 17): its rows
@@ -14819,7 +14890,7 @@ async function main() {
     // machine-wide value would otherwise have the Perps wallet spend its perp
     // collateral on tokens. The hosted child is not even given the variables
     // (orchestrator.ts childEnv); this is the worker's own refusal.
-    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && (fastTrencher || !reviewWasOpen) && plan.brain && energyNow.reviews.open) {
+    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && (fastTrencher || !reviewWasOpen) && plan.brain && energyNow.reviews.open && !sellFirst) {
       try {
         const epochNow = await getAgentEpoch(agentId);
         const netContrib = await durableNetContributions(agentId);
@@ -14879,6 +14950,7 @@ async function main() {
         const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed() || !!saving?.no || dayFull;
         const trenchEligible = fastTrencher && !entriesBraked ? await trenchCandidates() : [];
         if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : buysWait() ? "sells-only" : energyEntriesClosed ? "entries-energy-spent" : saving?.no ? `thrift-${saving.no}` : null);
+        if (dayFull) buyNotes.blocked("day-budget-spent");
         const trenchHeld = fastTrencher ? new Set((await trenchOpen()).map(p => p.token.toLowerCase())) : new Set<string>();
         // THE SAME FILTER, NOW SAYING WHAT IT REFUSED. Paused by ADDRESS:
         // `pausedTokens` holds lowercased addresses (snapshot.ts) and was asked
@@ -14898,6 +14970,7 @@ async function main() {
             funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
             return false;
           }
+          buyNotes.waits(c.token); // unless something is filed about it below, or it is looked at
           const dear = saving?.coin(c) ?? null;
           if (!dear || !byItsName(dear)) goodEnough += 1;
           if (!dear) return true;
@@ -15793,7 +15866,7 @@ async function main() {
       // so this costs a few RPC on the ticks where something has gone stale and
       // nothing on the rest. Absent is a normal state — a cold cache, a pool
       // that could not be read — and nothing downstream may require it.
-      depth: await depthReader.read(watchTokens.map((t) => t.symbol)),
+      depth: await depthReader.read(sellFirst ? [] : watchTokens.map((t) => t.symbol)),
       // THE PERP BOOK, from this tick's read (perps/lane.ts snapshotView):
       // ABSENT when perps are off for this agent, NULL when Lighter is unread,
       // else the view — never folded into `holdings` or `prices`, where a
@@ -15873,7 +15946,7 @@ async function main() {
 
     // Pause marker (toggled from Telegram/dashboard): keep reading state, but
     // the strategy stops proposing trades until resumed.
-    if (isPaused()) return;
+    if (isPaused()) return buyNotes.blocked("paused");
 
     /**
      * A KEY SIGNED WITH A ZERO DRAWDOWN LIMIT CAN NEVER TRADE, AND SAID SO
@@ -16086,6 +16159,7 @@ async function main() {
       // processIntentReporting — and every repeat after that stops here, before
       // any claim, decision row or reservation. Entries only — never an exit.
       if (entry && entryGateRows.withhold(intent, active.limits)) continue;
+      if (entry && coinsOnly) continue;
       // ── HELD AFTER OUR OWN CHECKS REFUSED IT (exec-backoff.ts) ──────────
       //
       // An entry only, and only one with no decision yet: skipped before
@@ -16183,6 +16257,8 @@ async function main() {
         strategy.carriedOut?.(intent, facts?.status ?? null);
       }
     }
+    // What was just bought is watched from now on and what was sold no longer, not from the next round.
+    if (fastLane && proposed.length > 0 && cfg.strategy === "trencher") await trenchOpen().then(fastLane.sees, () => {});
 
     // ── THE CLASS ROUTE ────────────────────────────────────────────────────
     //
@@ -16241,6 +16317,8 @@ async function main() {
       if (!stamped.ok) continue;
       await processIntent(intent, equityUsdg, !bookIncomplete);
     }
+    // Without stock prices the round ends here: what follows buys, or trades perps.
+    if (coinsOnly) return;
     // Not while the breaker is tripped: every class entry is a buy the wall
     // would refuse. The exits above are never withheld. The same gate gave the
     // owner the reason, above. (Spelled as a call: the exits-first tests find
@@ -17528,9 +17606,11 @@ async function main() {
     try { await quietReview?.(); } catch (e) { console.error("[market-review]", e); }
     reportRpc();
     void costs.countFees(async () => (await ethPrice8()).price8);
+    void buyNotes.flush();
+    if (active) void ownBuys?.pass(costBook(), [active.agentId]);
     const deadlines = [nextBrainReviewAt, nextMarketReviewAt].filter((v): v is number => v !== null);
     const nextReview = deadlines.length ? Math.min(...deadlines) : null;
-    return nextTickDelayMs({ startedAt, now: Date.now(), tickSeconds: cfg.tickSeconds,
+    return nextTickDelayMs({ startedAt: fastLane?.countsFrom(startedAt, tickIntervalMs(cfg.tickSeconds)) ?? startedAt, now: Date.now(), tickSeconds: cfg.tickSeconds,
       nextReviewAt: nextReview, preparationMs: reviewPreparationMs,
       reviewIntervalSec: nextReview !== null && nextReview === nextBrainReviewAt ? scheduledInterval() : 300 });
   };
@@ -17619,7 +17699,7 @@ async function main() {
     regular: runLoop,
     command: runCommandTick,
     nomination: runNominationTick,
-    decided: () => trenchBrain.waiting(),
+    decided: () => trenchBrain.waiting() || (fastLane?.waiting() ?? false),
     // The file the watchdog reads, which the clock now writes itself — a test
     // reads its `at` through a held order. Required, so a clock with no
     // heartbeat does not compile.
@@ -17709,6 +17789,8 @@ async function main() {
     const drainStartedAt = Date.now();
     console.log(`[worker] SIGTERM — draining: nothing new starts; waiting up to ${DRAIN_INTENT_CHAIN_MS / 1000}s for the trade already on the chain`);
     tickClock.stop();
+    fastLane?.stop();
+    void buyNotes.flush(true);
     // Guarded: a throw here would leave the handler before the drain, and the
     // process draining for ever with nothing left to exit it.
     try {

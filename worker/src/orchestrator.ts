@@ -133,6 +133,7 @@ import { isTransientDbError, makePgDb, setPgWaits, tablePresent, translateSchema
 import { FleetSteps } from "./fleet-steps";
 import { DiskReserve, DiskWatch } from "./disk-watch";
 import { FleetCosts, meterPosition } from "./cost-meter";
+import { FleetBuys } from "./buy-day";
 import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
 import { appLink } from "./app-address";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
@@ -254,7 +255,8 @@ import { ORDER_IN_FLIGHT_MS, commandWhereabouts, dropCommandResult, drainCommand
 import { expiredOrderReceipt, type OrderReceipt } from "./order-receipt";
 import { perpExitNeverRanLine, perpExitUnansweredLine } from "./perps/owner-order";
 import { makeMcpBackground } from "./mcp/background";
-import { startCoinFile } from "./coin-file";
+import { finderOn, startCoinFile } from "./coin-file";
+import { startFastLane } from "./fast-lane";
 import { startProving } from "./proving/keeper";
 import { childProcessBrokerPort, createDirectBroker, serveBrokerRequests } from "./fomo/broker";
 import { answerReadingsPerDay, attachFlowBroker, flowFor, flowRuntimeNow as flowRuntimeFor, type FlowRuntime } from "./orchestrator-flow";
@@ -6630,6 +6632,8 @@ async function retiredWorkerPass(
       }
       const counts = mirrorCountsLine(tenant, r);
       if (counts) log(`${counts} (${whose} final pass)`);
+      await fleetCosts.carry(tenant, handle.db, shared);
+      await fleetBuys.carry(tenant, handle.db, shared, true);
     }
     const saved = await mirrorRetiredMemory(tenant, lease, shared, dek, dialect, held);
     if (!saved) log(`[alert] ${tenant}: stopped worker's final memory save incomplete; retaining its lease and home`);
@@ -9631,7 +9635,7 @@ async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
   let counts: HeartbeatCounts | null = null;
   try {
     const snapshot = await collectFleetSnapshot(shared, { nowSec, spawnedAt: spawnedAtByAgent(), longWindow: true });
-    counts = heartbeatCounts(snapshot, { children: children.size, holders: holders.size });
+    counts = { ...heartbeatCounts(snapshot, { children: children.size, holders: holders.size }), buys: fleetBuys.counts };
   } catch {
     // A beat with no counts is still a beat: the process is alive, and
     // whether it can read the fleet is a separate question the null answers.
@@ -12684,6 +12688,8 @@ let mirrorLoopsInHand = 0;
 
 /** What each agent costs us (cost-meter.ts), carried up beside its ledger and said once a day. */
 const fleetCosts = new FleetCosts(meterPosition(), (line) => log(line));
+/** Where buys are lost, every agent and the fleet (buy-day.ts). */
+const fleetBuys = new FleetBuys((line) => log(line));
 
 async function mirrorLedgers(): Promise<void> {
   const url = process.env.DATABASE_URL;
@@ -12791,6 +12797,7 @@ async function mirrorLedgers(): Promise<void> {
         const r = await mirrorRunningLedger(tenant, handle.db, shared);
         sourceConfirmed = true;
         await fleetCosts.carry(tenant, handle.db, shared);
+        await fleetBuys.carry(tenant, handle.db, shared);
         // The link code and any chat the owner just linked. Not part of the
         // ledger — it is a file, not a table — but it needs the same ferry and
         // the same lease: only the replica that owns this child may speak for it.
@@ -12805,8 +12812,8 @@ async function mirrorLedgers(): Promise<void> {
         tenantCoinAddresses.set(tenant.toLowerCase(), await coinAddressesFor(handle.db));
         // HELD ONLY, for the Fomo pass: a coin a tenant owns is a reason to watch
         // its traders at position-protection priority, and a candidate is not.
-        // Not read at all while the pass is off (fomoSetup).
-        if (!fomoBootNow().off) {
+        // Not read at all while the pass is off (fomoSetup) and nobody looks at held coins (fast-lane.ts).
+        if (!fomoBootNow().off || finderOn(process.env)) {
           const heldCoins = await heldCoinAddressesFor(handle.db);
           if (heldCoins) tenantHeldCoins.set(tenant.toLowerCase(), heldCoins);
           else tenantHeldCoins.delete(tenant.toLowerCase());
@@ -12963,6 +12970,7 @@ async function mirrorLedgers(): Promise<void> {
   }
   mirrorLoopsInHand -= 1;
   await fleetCosts.sayYesterday(shared);
+  await fleetBuys.pass(shared, [...children.values()].map((c) => c.smartAccount));
 
   // What the fleet has been thinking about, for the news desk to prioritise.
   // Read here because the shared handle is already open and because this table
@@ -13140,6 +13148,8 @@ let mcpBackground: (() => void) | null = null;
 let proving: (() => void) | null = null;
 /** The coin finder's list for the agents, on a clock of its own from the first reconcile pass when MERRYMEN_FINDER=1 (worker/src/coin-file.ts). */
 let coinFile: (() => void) | null = null;
+/** The fast look at held coins, on a clock of its own beside it (worker/src/fast-lane.ts). */
+let fastLane: (() => void) | null = null;
 
 /**
  * WHOSE ALERTS THE CONNECTOR'S BACKGROUND PASS MAY CHECK, or null for everybody
@@ -14804,6 +14814,9 @@ export async function runOrchestrator(): Promise<void> {
       proving ??= startProving({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log, cwd: ROOT, relay: relayChildOutput });
       // THE COINS THE FINDER SEES, as one file the agents read. Started once, never awaited.
       coinFile ??= startCoinFile({ env: process.env, home: merrymenHome(), db: () => makePgDb(process.env.DATABASE_URL!), log });
+      // A held coin that moves is told to whoever holds it here, within seconds. Started once, never awaited.
+      fastLane ??= startFastLane({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log,
+        agents: () => (stopping ? [] : [...children].map(([tenant, c]) => ({ proc: c.proc, coins: tenantHeldCoins.get(tenant.toLowerCase()) ?? [] }))) });
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting

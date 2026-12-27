@@ -694,6 +694,8 @@ export interface FunnelSummary {
 
 export interface FunnelRecorderOptions {
   now?: () => number;
+  /** Hears what is filed about a coin that no decision was made on yet, and each whole-tick block (buy-day.ts). */
+  ear?: { stopped(token: string, detail: string): void; blocked(detail: string): void };
   /** Coins kept. Screened-out coins are evicted first. */
   maxTokens?: number;
   /** Entries kept per coin. */
@@ -730,6 +732,7 @@ const STEPS_ORDER: readonly FunnelStep[] = [
  */
 export class FunnelRecorder {
   private readonly now: () => number;
+  private readonly ear: FunnelRecorderOptions["ear"];
   private readonly maxTokens: number;
   private readonly perToken: number;
   private readonly logEveryMs: number;
@@ -741,6 +744,7 @@ export class FunnelRecorder {
 
   constructor(opts: FunnelRecorderOptions = {}) {
     this.now = opts.now ?? Date.now;
+    this.ear = opts.ear;
     this.maxTokens = Math.max(1, opts.maxTokens ?? 400);
     this.perToken = Math.max(1, opts.perToken ?? 20);
     this.logEveryMs = Math.max(0, opts.logEveryMs ?? 10 * 60_000);
@@ -808,6 +812,7 @@ export class FunnelRecorder {
     this.rings.delete(token);
     this.rings.set(token, ring);
     this.evict();
+    if (!entry.decisionId) this.ear?.stopped(token, detail);
     return true;
   }
 
@@ -833,6 +838,7 @@ export class FunnelRecorder {
   private blockUnguarded(block: TickBlock | null, at?: number): void {
     if (!block) return;
     const c = classifyStage({ kind: "tick-block", block });
+    this.ear?.blocked(c.detail);
     const t = typeof at === "number" && Number.isFinite(at) ? at : this.now();
     const key = `${c.stage}|${c.detail}`;
     const prior = this.blocks.get(key);

@@ -226,7 +226,7 @@ describe("the tick uses the custody seam", () => {
       /const gaps = classifyBookGaps\(\{\s*balances: bal\.unread,\s*classVault: classRead\.unread,\s*positionsReadFailed: posRead\.readFailed,\s*trencherCashUnread,\s*unreadHeld,\s*\}\);/,
     );
     assert.match(CODE, /unreadBook = gaps\.holdTick;\s*unreadHeld = gaps\.incomplete;/);
-    assert.match(CODE, /const bookIncomplete = unknownCost\.length > 0 \|\| venueGap\.length > 0 \|\| unreadHeld\.length > 0;/);
+    assert.match(CODE, /const bookIncomplete = unknownCost\.length > 0 \|\| venueGap\.length > 0 \|\| unreadHeld\.length > 0 \|\| coinsOnly;/);
   });
 
   it("provenance is unioned at BOTH limitsFromGrant call sites", () => {

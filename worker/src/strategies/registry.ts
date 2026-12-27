@@ -14,7 +14,7 @@ import { steadyBasketTick, type SteadyBasketConfig } from "./steady-basket";
 import { weekendGapTick, type WeekendGapConfig } from "./weekend-gap";
 import { evenKeelTick, type EvenKeelConfig } from "./even-keel";
 import { makeDipHunter, type DipHunterConfig } from "./dip-hunter";
-import { makeTrencher, TRENCHER_DEFAULTS, TRENCHER_FAST, type Candidate, type OpenPosition } from "./trencher";
+import { makeTrencher, TRENCHER_DEFAULTS, TRENCHER_FAST, type Candidate, type OpenPosition, type TrencherDeps } from "./trencher";
 import type { Strategy } from "./types";
 import type { TrenchBrainOrder } from "../trencher-brain";
 import type { ThriftDesk } from "../thrift";
@@ -138,6 +138,10 @@ export interface StrategyBuildOpts {
     unpriceable?: () => ReadonlySet<string>;
     /** The savings (thrift.ts). Absent: switched off. */
     thrift?: ThriftDesk;
+    /** This look ends with the exits (trencher.ts TrencherDeps). */
+    exitsOnly?: (selling: boolean) => boolean;
+    /** This sale waits for a second reading (trencher.ts TrencherDeps). */
+    notYet?: TrencherDeps["notYet"];
   };
 }
 
@@ -369,6 +373,8 @@ export function buildStrategy(name: string, opts: StrategyBuildOpts): Strategy {
       open: t?.open ?? (() => []),
       liquidityOf: t?.liquidityOf ?? (() => null),
       unpriceable: t?.unpriceable ?? (() => new Set<string>()),
+      exitsOnly: t?.exitsOnly,
+      notYet: t?.notYet,
       ...(t?.thrift ? { thrift: t.thrift } : {}),
       onNote: opts.onNote,
     });

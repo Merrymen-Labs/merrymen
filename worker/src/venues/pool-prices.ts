@@ -77,6 +77,8 @@ export interface PoolQuoteRefusal {
    */
   kind: RefusalKind | "no-pool" | "stale-read" | "sampling" | `curve-${string}`;
   reason: string;
+  /** When the reading that was refused was made, in seconds. Absent where there was none. */
+  readAtSec?: number;
 }
 
 export interface PoolPricesResult {
@@ -108,6 +110,8 @@ export interface PoolPriceReader {
     guard: PriceGuard;
     /** Unix seconds. Passed in rather than read from the clock so tests are honest. */
     nowSec: number;
+    /** Addresses, lowercased, that are asked of the chain now however young the kept route is: a round that was woken for them. */
+    fresh?: ReadonlySet<string>;
   }): Promise<PoolPricesResult>;
   /** Drop everything cached — used when the chain or RPC changes underfoot. */
   reset(): void;
@@ -196,7 +200,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       cache.clear();
     },
 
-    async read({ client, tokens, guard, nowSec }) {
+    async read({ client, tokens, guard, nowSec, fresh }) {
       const quotes = new Map<string, PriceQuote>();
       const refused: PoolQuoteRefusal[] = [];
       if (!tokens.length) return { quotes, refused };
@@ -204,7 +208,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       // Only the misses go to the network. A warm cache costs nothing.
       const stale = tokens.filter((t) => {
         const hit = cache.get(cacheKey(t));
-        return !hit || nowSec - Math.max(hit.fetchedAt, hit.triedAt ?? 0) >= ttlSec;
+        return !hit || nowSec - Math.max(hit.fetchedAt, hit.triedAt ?? 0) >= ttlSec || !!fresh?.has(t.address.toLowerCase());
       });
       const refreshed = new Set<string>();
       // ONE WETH/USDG read for the whole pass, shared by every two-hop route in
@@ -305,7 +309,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
             }
           }
           const quote = sampledQuote(r, s, guard);
-          if ("refusal" in quote) refused.push({ symbol: t.symbol, ...quote.refusal });
+          if ("refusal" in quote) refused.push({ symbol: t.symbol, ...quote.refusal, readAtSec: sampler.latest(cacheKey(t), spotIdentity(r))?.atSec ?? hit.fetchedAt });
           else quotes.set(t.symbol, quote.quote);
           continue;
         }
@@ -313,7 +317,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
         // a cached route must never carry a stale verdict.
         const verdict = poolPriceUsable(r, guard);
         if (!verdict.ok) {
-          refused.push({ symbol: t.symbol, kind: verdict.kind, reason: verdict.reason });
+          refused.push({ symbol: t.symbol, kind: verdict.kind, reason: verdict.reason, readAtSec: hit.fetchedAt });
           continue;
         }
         quotes.set(t.symbol, {

@@ -495,6 +495,10 @@ export interface TrencherDeps {
   unpriceable?: () => ReadonlySet<string>;
   /** The savings (thrift.ts): purchases left alone because the trade costs too much. Absent: switched off. */
   thrift?: ThriftDesk;
+  /** This look ends with the exits: nothing is bought, or the sales it just found are not made to wait for the search for a purchase. */
+  exitsOnly?: (selling: boolean) => boolean;
+  /** A sale whose reason is one moment's reading, in a round that was brought forward: it is read a second time first (fast-lane.ts). */
+  notYet?: (pos: OpenPosition, seen: { cause: ExitCause; source: string | null }) => boolean;
   onNote?: (level: "ok" | "warn", message: string) => void;
 }
 
@@ -573,6 +577,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           },
           deps.cfg,
         );
+        if (verdict.exit && deps.notYet?.(pos, { cause: verdict.cause, source: stillUnpriceable ? null : (quote?.source ?? null) })) continue;
         const brain = !verdict.exit && quote && !quote.stale ? deps.brainOrder?.(pos.symbol, pos.token, quote.price8, true) : null;
         if (!verdict.exit && brain?.side !== "sell") continue;
         const brainNotional = brain ? BigInt(Math.round(brain.usdgAmount * 1e6)) : available;
@@ -603,6 +608,8 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           pct: verdict.pct,
         } : null);
       }
+
+      if (deps.exitsOnly?.(intents.length > 0)) return { intents, why };
 
       // ── no entries at all while the drawdown breaker is tripped ─────────
       //

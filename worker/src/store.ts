@@ -395,6 +395,24 @@ const SQLITE_SCHEMA = `
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (agent_id, day, place)
     );
+    -- WHAT NOBODY ELSE WRITES DOWN ABOUT THE WAY OF A BUY (buy-day.ts): each
+    -- coin once a day (UTC) and why it went no further, how often the coin feed
+    -- answered, the reviews without a verdict, that a buy came through its trial,
+    -- and for a yes which money it was about and why no order came of it. The
+    -- supervisor carries a day's coins up as one row ('sum'). No money is in it,
+    -- and it is never carried into another book.
+    CREATE TABLE IF NOT EXISTS buy_notes (
+      agent_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      paper INTEGER NOT NULL,
+      what TEXT NOT NULL,
+      about TEXT NOT NULL,
+      why TEXT,
+      n INTEGER NOT NULL DEFAULT 0,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (agent_id, day, paper, what, about)
+    );
+    CREATE INDEX IF NOT EXISTS buy_notes_day ON buy_notes (day);
     -- Pairs discovery has already told the owner about. Persisted so a restart
     -- doesn't re-announce every launch of the last hour as if it were new —
     -- a feed that cries wolf on every reboot stops being read.

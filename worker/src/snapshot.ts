@@ -145,6 +145,12 @@ export interface MarketSafety {
    * reason with a name.
    */
   unreadable: boolean;
+  /**
+   * `unreadable`, and for one reason only: no stock's feed gave a price. The
+   * chain's height and at least one pause were read and blocks are coming, so
+   * a coin can still be judged by its own pool.
+   */
+  onlyStockPricesMissing: boolean;
 }
 
 export async function readMarketSafety(): Promise<MarketSafety> {
@@ -239,6 +245,9 @@ export async function readMarketSafety(): Promise<MarketSafety> {
   // entirely unknown, or when NO feed answered at all. A handful of missing
   // feeds is ordinary and stays a per-symbol fact.
   const unreadable = block === null || pausedResults === null || (withFeed.length > 0 && prices.size === 0);
+  const onlyStockPricesMissing = unreadable && block !== null && sequencerUp &&
+    // A node that refuses every call answers with one failure for each, not with null.
+    pausedResults !== null && pausedResults.some((r) => r.status === "success");
 
   return {
     pausedTokens,
@@ -249,6 +258,7 @@ export async function readMarketSafety(): Promise<MarketSafety> {
     blockNumber: block === null ? null : block.number,
     unread,
     unreadable,
+    onlyStockPricesMissing,
   };
 }
 
