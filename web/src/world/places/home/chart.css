@@ -1,5 +1,5 @@
 /* The chart on its paper. It is drawn in one go from left to right, then the agent's own lines, then their words. */
-.ch { position: relative; overflow-wrap: anywhere; } .f:not([data-wide]) .ch { padding-top: 9px; } /* the torn edge hangs lowest on the left, where this headline begins */
+.ch { position: relative; overflow-wrap: anywhere; } .f:not([data-wide]) .ch { padding-top: 26px; } /* the torn edge hangs lowest on the left, where this headline begins */
 .ch-paper { position: relative; height: 250px; margin: 16px 0 6px; --up: #2f8a35; --down: #c8325a; color: var(--ink); } .ch-paper[data-wide] { height: 330px; }
 .ch-paper > .mw-art, .ch-draw { position: absolute; inset: 0; } .ch-draw { overflow: hidden; }
 .ch-wick { fill: none; stroke-width: 1.4; opacity: .75; } .ch-up { --c: var(--up); } .ch-down { --c: var(--down); } .ch-wick { stroke: var(--c); } .ch-body { fill: var(--c); }
