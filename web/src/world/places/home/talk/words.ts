@@ -79,7 +79,7 @@ export const HOMETALK = {
   // ── what a sentence wants ─────────────────────────────────────────────────
   // Not sentences but lists, with | between: what people say in your language when they mean this. # is any number.
   wStop: "stop|stop it|stop trading|stop buying|stop selling|stop buying and selling|stop everything|stop all|stop all trading|stop working|stop yourself|stop the agent|stop right there|halt|halt trading|pause|pause trading|pause yourself|freeze|shut down|shut it down|shut yourself down|turn off|turn it off|turn yourself off|switch off|quit|quit trading|emergency stop|abort",
-  wYes: "yes|yes do it|yes i do|do it|ok|okay|ok do it|okay do it|go|go ahead|go for it|confirm|confirmed|i confirm|approve|approved|i approve|sure|yep|yeah|yup|place it|place the order|buy it|sell it|send it|let's go|let's do it|make it so|agreed",
+  wYes: "yes|yes yes|yes yes go ahead|yeah yeah do it|yes go ahead|yeah go ahead|yep go ahead|yes do it|yes i do|do it|ok|okay|ok do it|okay do it|go|go ahead|go for it|confirm|confirmed|i confirm|approve|approved|i approve|sure|yep|yeah|yup|place it|place the order|buy it|sell it|send it|let's go|let's do it|make it so|agreed",
   wNo: "no|no thanks|not now|cancel|cancel it|cancel that|never mind|nevermind|forget it|don't|don't do it|nope|no way|leave it|drop it",
   wBuy: "buy|purchase|snipe|ape into|invest|pick up|grab|get me",
   wSell: "sell|dump|get out of|get rid of|close",

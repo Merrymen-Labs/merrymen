@@ -9,13 +9,14 @@ import { Framed, OwnerIs } from "../../../frame/frame";
 import { Speak } from "../../../words";
 import { stopFor, topOf } from "./room";
 import { resetWayForTest, useNet, useWay, type Went } from "./way";
+import { forgetChart, noSuchChart, rememberChart, takeChart } from "../chart-memory";
 import { HOMETALK } from "./words";
 
-let ui: ReturnType<typeof testDom>, way: (text: string, spoken: boolean) => Went, sent: string[], said: { role: string; text: string }[], confirmed: number, chat: { proposal: Proposal | null; sending: boolean; confirming: boolean; draft: string; setProposal(p: Proposal | null): void; set(more: object): void };
+let ui: ReturnType<typeof testDom>, way: ReturnType<typeof useWay>, sent: string[], said: { role: string; text: string }[], confirmed: number, chat: { proposal: Proposal | null; sending: boolean; confirming: boolean; draft: string; setProposal(p: Proposal | null): void; set(more: object): void };
 const BUY: Proposal = { id: "buy", args: { symbol: "PEPE", usdgAmount: 5 } };
 function Talk() {
   const [s, set] = useState({ proposal: null as Proposal | null, sending: false, confirming: false, draft: "" });
-  chat = { ...s, set: (more: object) => set((o) => ({ ...o, ...more })), setProposal: (proposal: Proposal | null) => set((o) => ({ ...o, proposal })), setDraft: (f: string | ((d: string) => string)) => set((o) => ({ ...o, draft: typeof f === "string" ? f : f(o.draft) })), say: (m: { role: string; text: string }) => { said.push(m); }, confirm: async () => { confirmed++; } } as never; return h(OwnerIs, { shell: { chat } as never, children: h(Words) });
+  chat = { ...s, set: (more: object) => set((o) => ({ ...o, ...more })), setProposal: (proposal: Proposal | null) => set((o) => ({ ...o, proposal })), setDraft: (f: string | ((d: string) => string)) => set((o) => ({ ...o, draft: typeof f === "string" ? f : f(o.draft) })), say: (m: { role: string; text: string }) => { said.push(m); }, confirm: async () => { confirmed++; } } as never; return h(OwnerIs, { shell: { chat, mineSlug: "robin" } as never, children: h(Words) });
 }
 function Words() { way = useWay({ send: async (q) => { sent.push(q); }, name: "Robin" }); useNet(chat as never); return null; }
 beforeEach(async () => { ui = testDom(); ui.dom.window.history.replaceState(null, "", "/agent"); sent = []; said = []; confirmed = 0; resetWayForTest(); await ui.render(h(Speak, { tongue: null, children: h(Framed, { solana: false, perps: false, children: h(Talk) }) })); });
@@ -35,6 +36,42 @@ describe("words that do not go to the agent", () => {
     await set({ proposal: BUY }); assert.equal(await says("buy nvidia when it falls 3%", true), "answered"); assert.equal(said.at(-1)!.text, HOMETALK.waitBuy); assert.equal(chat.proposal, null); await says("sell half of pepe tomorrow"); assert.equal(said.at(-1)!.text, HOMETALK.laterSell); assert.deepEqual(sent, []);
   });
   it("while an answer is on its way the words stay where they are", async () => { await set({ sending: true, draft: "how are you" }); assert.equal(await says("how are you"), "waits"); assert.equal(chat.draft, "how are you"); assert.deepEqual(sent, []); });
+});
+describe("words that open a page", () => {
+  const goes = async (q: string, to: string, spoken = false) => { assert.equal(await says(q, spoken), "answered", q); assert.equal(where(), to, q); }, asked = async (q: string) => { const n = sent.length; assert.equal(await says(q), "sent", q); assert.equal(sent.length, n + 1); };
+  it("a question without a market means the last chart, else Bitcoin, whatever was said in between", async () => {
+    await asked("hi"); await goes("Where would you go long, where short?", "/home#sides-BTC"); await goes("Show me the chart of Pepe.", "/home#chart-PEPE", true); await goes("And where would you go short?", "/home#sides-PEPE");
+    await asked("how are you?"); await goes("Show me my trades", "/home#trades"); await asked("Show me BTC and SOL charts."); await goes("where would you go short?", "/home#sides-PEPE"); assert.equal(confirmed, 0);
+  });
+  it("only right after a market we do not have it goes to the agent, once", async () => {
+    for (const q of ["Chart of Frog.", "Where would you go long on BONK?", "How is wif doing?"]) { await asked(q); await asked("Where would you go short?"); await goes("Where would you go short?", "/home#sides-BTC"); }
+    await asked("Chart of Frog."); await goes("Where would you go short on Doge?", "/home#sides-DOGE"); rememberChart("robin", { market: "XRP", asks: "chart" }); noSuchChart("XRP"); await asked("long or short?"); await goes("long or short?", "/home#sides-BTC");
+  });
+  it("savings, a stop or a good time are no market: the question after them is not refused either", async () => {
+    for (const q of ["Should I go long with my savings?", "Where would you go long with a tight stop?", "Is it a good time to go long?", "Where would you go long before Christmas?"]) { await goes(q, "/home#sides-BTC", true); await goes("Where would you go long, where short?", "/home#sides-BTC"); } assert.deepEqual(sent, []); assert.equal(confirmed, 0);
+  });
+  it("that and it mean the chart only right after it", async () => {
+    await asked("Say that again."); await goes("Show me the chart of Doge.", "/home#chart-DOGE"); await goes("Say that again.", "/home#chart-DOGE", true); await goes("How often were you right?", "/home#sides-DOGE"); await goes("Do the same for Ether", "/home#sides-ETH");
+    await asked("what did you do today?"); for (const q of ["Say that again.", "How often were you right?", "Do the same for Pepe"]) await asked(q); await goes("Show me the chart again", "/home#chart-ETH");
+    await set({ proposal: BUY }); await asked("would you go long on it?"); assert.equal(chat.proposal, BUY); assert.equal(confirmed, 0);
+  });
+  it("a chart is remembered for the owner who saw it, and not for ever", (t) => {
+    let at = 1_000; t.mock.method(Date, "now", () => at); const chart = { market: "ETH", asks: "sides" } as const;
+    for (const [owner, later, is] of [["robin", 60_000, chart], ["john", 1, null], [null, 1, null], ["robin", 4 * 3_600_000, null], ["robin", -1, null]] as const) { rememberChart("robin", chart); at += later; assert.deepEqual(takeChart(owner).last, is, `${owner} ${later}`); at += 10; } forgetChart(); assert.equal(takeChart("robin").last, null);
+  });
+  it("called by name first, it is the same wish, and what was said stands there whole", async () => {
+    await set({ proposal: BUY });
+    for (const [q, to] of [["Robin, what's $PEPE doing?", "/home#chart-PEPE"], ["Robin show me the chart of Doge", "/home#chart-DOGE"], ["Hey Robin — take me to my money, please.", "/money"], ["Robin, what do you hold?", "/home#holdings"], ["Can I see my trades?", "/home#trades"]] as const) { await goes(q, to, true); assert.equal(said.at(-2)!.text, q); }
+    assert.equal(chat.proposal, BUY); assert.equal(confirmed, 0); assert.deepEqual(sent, []);
+  });
+  it("a yes said twice or with a go ahead is still only a yes: it draws no bow", async () => {
+    for (const proposal of [BUY, { id: "set-slippage", args: { slippageBps: 50 } }]) for (const q of ["Yes. Yes, go ahead.", "Yeah, yeah, do it.", "Yes! Yes!", "Robin, yes go ahead please"]) { await set({ proposal }); assert.equal(await says(q, true), "answered", q); assert.equal(said.at(-1)!.text, HOMETALK.spokenYes); assert.equal(chat.proposal, proposal); }
+    assert.equal(confirmed, 0); assert.deepEqual(sent, []); await set({ proposal: null }); assert.equal(await says("Yes, go ahead.", true), "sent");
+  });
+  it("of words that were heard too long ago only a stop still counts", async () => {
+    await set({ proposal: BUY, draft: "unfinished" }); for (const q of ["yes", "no", "show me my money", "show me the Bitcoin chart", "how was today?"]) await act(async () => { assert.equal(way(q, true, true), "waits", q); });
+    assert.equal(chat.proposal, BUY); assert.equal(chat.draft, "unfinished"); assert.equal(where(), "/agent"); assert.deepEqual(said, []); await act(async () => { assert.equal(way("Robin, stop trading please", true, true), "stop"); }); assert.equal(where(), "/home#stop"); assert.deepEqual(sent, []);
+  });
 });
 describe("the second net", () => {
   it("a question about a price to come is sent, and an order that comes back for it never becomes a card", async () => {

@@ -37,8 +37,11 @@ export function ready(texts: readonly string[], body = who, any = 0) {
   if (!body || !isSoundOn() || !english()) return; if (any && live && !must()) { const x = engine(); if (x) { player!.attach(x, onVoice); for (const t of texts) live.ready(body, t, any); } }
   void fetchPlayer().then((m) => m?.ready(body, texts, () => isSoundOn() && !globalThis.document?.hidden));
 }
+const comes = new Set<() => void>();
 /** Whose body stands there. From now on that is the voice that is heard. */
-export function speaker(body: Body) { if (body === who) return; if (who) hush(); who = body; wake(); }
+export function speaker(body: Body) { if (body === who) return; if (who) hush(); who = body; for (const go of comes) go(); wake(); }
+/** A page can be there before anybody stands in it. That is waited for as long as for a first sentence, and only while the page is. */
+const firstSpeaker = (signal: AbortSignal) => new Promise<void>((ok) => { const go = () => { clearTimeout(late); comes.delete(go); signal.removeEventListener("abort", go); ok(); }, late = setTimeout(go, 3000); comes.add(go); signal.addEventListener("abort", go, { once: true }); });
 
 /** A sound without a word: a laugh, a yell, a sigh. `hit`: in so many seconds it bursts, and the breath before that comes earlier. `idle`: nobody asked for it, so it is soft, gives way, and is not made for an empty chair. True when it will be heard. */
 export function utter(name: Utter, o: { hit?: number; body?: Body; idle?: boolean } = {}): boolean {
@@ -106,6 +109,12 @@ export function babble(text: string, o: {
 }
 /** Would a sentence that nobody recorded be heard now as well? */
 export const speaksAll = () => isSoundOn() && !!live?.may() && !must();
+/** The same for a page that has only just opened: the voice and the answer whether it may be used are waited for. It asks nobody for a yes and gives none. */
+export async function readyForSentence(signal: AbortSignal): Promise<boolean> {
+  const may = () => !signal.aborted && isSoundOn() && english() && !must(); if (!may() || !engine()) return false; if (!who) await firstSpeaker(signal);
+  const body = who; if (!body || !may()) return false; await fetchPlayer(); if (body !== who || !may() || !live?.wanted()) return false;
+  await live.find(); return may() && body === who && speaksAll();
+}
 /** When what is being said now is over, or has gone on for longer than a sentence does. */
 export const spoken = (): Promise<void> => new Promise((ok) => { const it = talking, till = performance.now() + 9000, look = () => { if (!it || talking !== it || performance.now() > till) ok(); else setTimeout(look, 90); }; look(); });
 export function forgetVoiceForTest() { talking?.stop(); clearInterval(watch); clearTimeout(waking); player?.forgetVoicesForTest(); live?.forgetLiveForTest(); talking = null; player = live = null; coming = null; who = null; holds.clear(); heardAt = touchedAt = -Infinity; }

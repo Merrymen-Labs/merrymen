@@ -19,7 +19,13 @@ export async function readPerpsMarketSpec(marketKey: string, nowMs: number): Pro
     return result.ok ? result.value.markets.get(market.marketId)?.spec ?? null : null;
   });
 }
-export async function readPerpsMarketCandles(q: ChartQuery, nowMs: number, spec: PerpMarketSpec | null): Promise<ChartResponse["candles"]> {
+type CandleSource = Pick<PerpMarketSpec, "marketId" | "priceDecimals">;
+
+export function readPerpsMarketCandles(q: ChartQuery, nowMs: number, spec: PerpMarketSpec | null) {
+  return readCandles(q, nowMs, spec);
+}
+
+async function readCandles(q: ChartQuery, nowMs: number, spec: CandleSource | null): Promise<ChartResponse["candles"]> {
   const blank = chartResponse(q, "unreadable", nowMs).candles;
   if (!spec) return blank;
   const home = merrymenHome(), { durationMs, stepMs, resolution, countBack } = CHART_WINDOWS[q.window];
@@ -33,4 +39,26 @@ export async function readPerpsMarketCandles(q: ChartQuery, nowMs: number, spec:
     }, rows => chartCandleCacheMs(rows, stepMs, nowMs));
     return candlesFromVenue(bars, q, spec.priceDecimals, nowMs);
   } catch { return blank; }
+}
+
+/** Coins that have a chart and are not in the list of what we trade. Pepe is quoted by the thousand there. */
+const CHART_ONLY = new Map([["DOGE", { marketId: 4121, symbol: "DOGE" }], ["PEPE", { marketId: 4120, symbol: "1000PEPE" }]]);
+const chartOnly = createPublicReadCache<CandleSource>();
+function chartOnlySource({ marketId, symbol }: { marketId: number; symbol: string }, nowMs: number) {
+  const home = merrymenHome();
+  return chartOnly.read(`${home}:${marketId}:${symbol}`, nowMs, 60_000, async () => {
+    const result = await createLighterApi({ home, budgetKey: "public", timeoutMs: 4_500 }).orderBookDetails(marketId);
+    if (!result.ok) return null;
+    // The number, the name, a perp (only those get a venueStatus) and traded today: or the chart could be another coin's.
+    const rows = result.value.refused.filter((r) => r.marketId === marketId || r.symbol === symbol), row = rows[0], decimals = result.value.decimals.get(marketId);
+    return decimals && rows.length === 1 && row?.marketId === marketId && row.symbol === symbol && row.venueStatus === "active" ? { marketId, priceDecimals: decimals.priceDecimals } : null;
+  });
+}
+
+/** Null: there is no such chart. Nothing in it comes from an owner. */
+export async function readPublicChart(name: string, window: ChartQuery["window"], nowMs: number) {
+  const key = `${name}-PERP`, only = CHART_ONLY.get(name), market = only ?? perpMarketByKey(key);
+  if (!market) return null;
+  const source = await (only ? chartOnlySource(only, nowMs) : readPerpsMarketSpec(key, nowMs)).catch(() => null);
+  return { venueSymbol: market.symbol, data: await readCandles({ market: key, book: "paper", window }, nowMs, source) };
 }

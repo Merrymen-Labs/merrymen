@@ -145,7 +145,16 @@ export interface PerpMarketView {
   fundingPremiumMultiplier: number;
 }
 
-export type MarketRefusal = { marketId: number | null; symbol: string | null; reason: string };
+export type MarketRefusal = {
+  marketId: number | null;
+  symbol: string | null;
+  reason: string;
+  /**
+   * Only on a well-formed perp that is not in our table: does the venue trade
+   * it at all? A public chart asks. It is refused for trading all the same.
+   */
+  venueStatus?: "active" | "inactive" | null;
+};
 
 export interface OrderBookDetailsRead {
   /** Markets of LIGHTER_MARKETS_V1 that parsed and whose id and symbol agree with the table. */
@@ -289,7 +298,8 @@ export function parseOrderBookDetails(raw: unknown): OrderBookDetailsRead | null
     decimals.set(id, d);
     const market = perpMarketById(id);
     if (market === null) {
-      refused.push({ marketId: id, symbol, reason: "not in LIGHTER_MARKETS_V1" });
+      const venueStatus = row.status === "active" || row.status === "inactive" ? row.status : null;
+      refused.push({ marketId: id, symbol, reason: "not in LIGHTER_MARKETS_V1", venueStatus });
       continue;
     }
     if (market.symbol !== symbol) {

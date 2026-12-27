@@ -58,9 +58,12 @@ export function Talker({ mine }: { mine: LiveMine }) {
   const send = () => { const went = way(chat.draft, false); if (went !== "waits") sent(); };
   useEffect(() => onWriting(), []);
   useEffect(() => {
-    const now = ear.now(); if (now.kind !== "heard") return; const went = way(now.text, true); if (went !== "waits") { ear.takeWords(); return; }
+    const now = ear.now(); if (now.kind !== "heard") return; const age = Date.now() - now.atMs, late = age < 0 || age >= FRESH_MS;
+    // A page that slept can hear of old words before the clock below does: then only a stop is still meant.
+    if (way(now.text, true, late) !== "waits") { ear.takeWords(); return; }
     // He is still answering. Words that got old meanwhile are put on the line instead.
-    const old = setTimeout(() => { const s = ear.now(); if (s.kind !== "heard" || s.atMs !== now.atMs) return; const words = ear.takeWords()!; chat.setDraft((d) => (d.trim() ? `${d.trimEnd()} ${words}` : words)); }, Math.max(0, FRESH_MS - (Date.now() - now.atMs))); return () => clearTimeout(old);
+    const keep = () => { const s = ear.now(); if (s.kind !== "heard" || s.atMs !== now.atMs) return; const words = ear.takeWords()!; chat.setDraft((d) => (d.trim() ? `${d.trimEnd()} ${words}` : words)); };
+    if (late) { keep(); return; } const old = setTimeout(keep, FRESH_MS - age); return () => clearTimeout(old);
   }, [heard, chat.sending, chat.confirming, way]); // eslint-disable-line react-hooks/exhaustive-deps
   const ended = (how: Ended) => { setAgreed(false); if (how !== "tap") return; if (voice.canHear) ear.start("tap"); else write(); };
   // "Hold it while you talk" and its like are read once, and then what was said before comes back.

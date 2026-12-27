@@ -182,8 +182,14 @@ export function chartResponse(q: ChartQuery, state: ChartState = "unreadable", g
     entries: [], unknownFills: 0, truncated: false };
 }
 
-/** Do not cache a just-closed candle's publication delay for a whole 4h window. */
+/** Retry incomplete closed history without waiting a whole candle period. */
 export function chartCandleCacheMs(rows: readonly MarkCandle[], stepMs: number, nowMs: number): number {
   const expected = Math.floor(nowMs / stepMs) * stepMs - stepMs;
-  return rows.some(bar => bar.tMs === expected) ? stepMs : 30_000;
+  let previous: number | undefined;
+  for (const { tMs } of rows) {
+    if (tMs > expected) continue;
+    if (previous !== undefined && tMs !== previous + stepMs) return 30_000;
+    previous = tMs;
+  }
+  return previous === expected ? stepMs : 30_000;
 }
