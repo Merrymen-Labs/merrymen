@@ -5300,7 +5300,7 @@
  "coins.newSay": "Son 24 saatte çıkanlar.",
  "coins.none": "Şu an arkasında yeterince para olan coin yok.",
  "coins.noneNew": "Son 24 saatte havuzunda $1.000 olan yeni bir coin görmedik.",
- "coins.bar": "Havuzunda $25.000 olan ve son bir saatte işlem gören coinleri listeliyoruz. Bir liste, tavsiye değil.",
+ "coins.bar": "Havuzunda $25.000 olan ve son bir saatte $1.000 işlem gören coinleri listeliyoruz. Bir liste, tavsiye değil.",
  "coins.newBar": "Havuzunda $1.000 ya da fazlası olan yeni coinler. Burada olması bir değeri olduğu anlamına gelmez.",
  "coins.turns": "İki zincir sırayla gelir, biri ötekini gizlemesin diye.",
  "coins.old": "{chain} en son {ago} okundu. Fiyatları o zamandan.",

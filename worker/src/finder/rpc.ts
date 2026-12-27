@@ -156,8 +156,6 @@ export class Line {
     }
     return calls.map((_, i) => out[i] ?? null);
   }
-  /** How many questions may ride along just now. */
-  get spare(): number { return Math.max(1, this.room.get(this.addresses[0]!)! - 4); }
   /** With the next bundle that has room. An error of one question is a null, or FAILED. */
   ride(calls: Call[]): Promise<unknown[]> {
     return new Promise((done, fail) => {

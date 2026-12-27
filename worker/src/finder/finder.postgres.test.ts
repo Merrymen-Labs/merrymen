@@ -15,7 +15,7 @@ import { decodeFunctionData, encodeFunctionResult, parseAbi, toFunctionSelector,
 import { UNISWAP } from "../../../packages/core/src/protocols";
 import { CASH, STOCK_BEACON } from "../../../packages/core/src/tokens";
 import { makePgDb, type Db } from "../db";
-import { LAUNCHER, TOPIC, type Log } from "./events";
+import { LAUNCHER, MOVED, TOPIC, type Log } from "./events";
 import { runFinder } from "./main";
 import type { FinderCtx, FinderPart } from "./parts";
 import { AGAIN, RobinhoodReader } from "./robinhood";
@@ -29,13 +29,13 @@ const word = (n: number | bigint | string) => { const v = BigInt(n); return (v <
 const data = (...w: (number | bigint | string)[]) => `0x${w.map(word).join("")}`;
 const USDG = CASH.USDG.toLowerCase(), WETH = CASH.WETH.toLowerCase(), V3 = UNISWAP.v3Factory.toLowerCase();
 // The coin stands before the dollar, so its address is the smaller one.
-const COIN = addr(0xc1), NEW = addr(0xc2), YARD = addr(0xa1), POOL = addr(0xa2), LIAR = addr(0xa3), CURVE = addr(0xa4), ANN = addr(0xe1), BEN = addr(0xe2);
+const COIN = addr(0xc1), NEW = addr(0xc2), YARD = addr(0xa1), POOL = addr(0xa2), LIAR = addr(0xa3), CURVE = addr(0xa4), ANN = addr(0xe1), BEN = addr(0xe2), ROUTER = addr(0xef), NOBODY = addr(0);
 const BURNER = addr(0xb1), BADCOIN = addr(0xb2), BADCURVE = addr(0xb3), POOL2 = addr(0xd1), COIN2 = addr(0xc3), POOL3 = addr(0xd3), COIN3 = addr(0xc4);
 const STOCK = addr(0xc5), STOCKPOOL = addr(0xd4), CLAIMS = addr(0xc6), CLAIMPOOL = addr(0xd5), ASH = addr(0xc7), ASHPOOL = addr(0xd6);
 const X96 = 2 ** 96, AGG = parseAbi(["struct Ask { address target; bool allowFailure; bytes callData; }", "struct Answer { bool success; bytes returnData; }", "function aggregate3(Ask[] asks) payable returns (Answer[] answers)"]);
 
 class Chain {
-  head = 1000; logs: Log[] = []; from = new Map<string, string>(); fork = 0; shut = false;
+  head = 1000; logs: Log[] = []; moves: Log[] = []; fork = 0; shut = false;
   /** Contracts that burn all the gas, contracts an address does not know yet, and how many events it gives at once. */
   burn = new Set<string>(); unmade = new Set<string>(); most = 10_000;
   /** What a coin calls itself, and how much of it nobody can move again. */
@@ -45,8 +45,13 @@ class Chain {
   private block = (n: number) => (n > this.head ? null : { number: `0x${n.toString(16)}`, hash: hash(`${n}/${n > 900 ? this.fork : 0}`), timestamp: `0x${this.time(n).toString(16)}` });
   add(block: number, i: number, address: string, topics: string[], d: string, who = ANN): Log {
     const l: Log = { address, topics, data: d, blockNumber: `0x${block.toString(16)}`, logIndex: `0x${i.toString(16)}`, transactionHash: hash(`tx${block}.${i}`), blockTimestamp: "0x0" };
-    this.logs.push(l); this.from.set(l.transactionHash, who);
+    this.logs.push(l);
+    // The coins go from the pool to whoever buys and from whoever sells to the pool, over a router that keeps nothing.
+    const coin = address === CURVE ? NEW : this.coinOf.get(address), buys = address === CURVE ? topics[0] === TOPIC.buy : BigInt.asIntN(256, BigInt(d.slice(0, 66))) < 0n;
+    if (coin) for (const [a, b] of buys ? [[address, ROUTER], [ROUTER, who]] : [[who, ROUTER], [ROUTER, address]]) this.move(l, coin, a!, b!);
     return l;
+  }
+  move(l: Log, coin: string, a: string, b: string, much = 7n): void { this.moves.push({ ...l, address: coin, topics: [MOVED, `0x${word(a)}`, `0x${word(b)}`], data: data(much), logIndex: `0x${(Number(l.logIndex) * 100 + this.moves.length).toString(16)}` });
   }
   /** `usd` dollars for the coin at `price` dollars each. */
   trade(block: number, i: number, buy: boolean, usd: number, price: number, who = ANN, pool = POOL): Log {
@@ -74,11 +79,10 @@ class Chain {
   }
   answer = ([method, p]: Call): unknown => {
     if (method === "eth_getBlockByNumber") return this.block(p[0] === "latest" ? this.head : Number(p[0]));
-    if (method === "eth_getTransactionByHash") return this.from.has(p[0] as string) ? { from: this.from.get(p[0] as string) } : null;
     if (method === "eth_getStorageAt") return data(p[0] === STOCK ? STOCK_BEACON : 0);
     if (method === "eth_getLogs") {
-      const q = p[0] as { fromBlock: string; toBlock: string; address?: string; topics: (string | string[] | null)[] }, to = q.toBlock === "latest" ? this.head : Number(q.toBlock);
-      const got = this.logs.filter((l) => Number(l.blockNumber) >= Number(q.fromBlock) && Number(l.blockNumber) <= Math.min(to, this.head) && (!q.address || l.address === q.address) && q.topics.every((t, i) => t === null || [t].flat().includes(l.topics[i]!)));
+      const q = p[0] as { fromBlock: string; toBlock: string; address?: string | string[]; topics: (string | string[] | null)[] }, to = q.toBlock === "latest" ? this.head : Number(q.toBlock);
+      const got = [...this.logs, ...(q.address ? this.moves : [])].filter((l) => Number(l.blockNumber) >= Number(q.fromBlock) && Number(l.blockNumber) <= Math.min(to, this.head) && (!q.address || [q.address].flat().includes(l.address)) && q.topics.every((t, i) => t === null || [t].flat().includes(l.topics[i]!)));
       if (got.length > this.most) throw new Error("logs matched by query exceeds limit of 10000");
       return got;
     }
@@ -216,7 +220,7 @@ test("Postgres: the coin finder", { skip: !url, timeout: 120_000 }, async (t) =>
       const [{ id }] = (await db.prepare(`SELECT id FROM coin WHERE address = ?`).all(COIN)) as [{ id: number }], shown = async () => ((await db.prepare(`SELECT shown FROM coin_now WHERE coin_id = ?`).get(id)) as { shown: boolean }).shown;
       assert.equal(await shown(), true);
       chain.trade(1509, 3, true, 1, 40);
-      await reader.pass(ctx());
+      await settle(reader);
       assert.equal(await shown(), false);
       await S.refreshNow(db, [id], NOW + 7200, NOW - 9000);
       assert.equal(await shown(), true);
@@ -329,6 +333,29 @@ test("Postgres: the coin finder", { skip: !url, timeout: 120_000 }, async (t) =>
       assert.equal(gone.length, 1);
       assert.match(gone[0]!, /^swap_/);
       assert.ok((await at()).length > 3);
+    });
+
+    await t.test("a purchase is of whoever keeps the coins; what goes from one pool to another, or never leaves one, is nobody's", async () => {
+      let h = chain.head + 1; while (chain.time(h) % 60 !== 20) h++;
+      chain.head = h - 1;
+      await settle(reader);
+      chain.trade(h, 1, true, 20, 2, BEN); chain.trade(h + 1, 1, true, 20, 2, LIAR); const inside = chain.trade(h + 2, 1, true, 20, 2);
+      chain.moves = chain.moves.filter((l) => l.transactionHash !== inside.transactionHash);
+      chain.head = h + 12;
+      const mine = async () => (await swaps()).filter((s) => s.block >= h).map((s) => s.who), real = chain.answer;
+      // An address a moment behind gives no moves and does not know the block: that says nothing about anybody.
+      chain.answer = (c) => (c[0] === "eth_getBlockByNumber" && Number(c[1][0]) === h + 2 ? null : c[0] === "eth_getLogs" && (c[1][0] as { topics: unknown[] }).topics[0] === MOVED ? [] : real(c));
+      const rounds = async (n: number) => { for (let i = 0; i < n; i++) { await reader.pass(ctx()); await new Promise((d) => setTimeout(d, 20)); } };
+      await rounds(5);
+      assert.deepEqual(await mine(), [null, null, null]);
+      // Too much for one question: it is asked for fewer blocks, until it fits.
+      chain.answer = (c) => { const q = c[1][0] as { topics?: unknown[]; fromBlock: string; toBlock: string }; if (c[0] === "eth_getLogs" && q.topics?.[0] === MOVED && Number(q.toBlock) - Number(q.fromBlock) > 1) throw new Error("logs matched by query exceeds limit of 10000"); return real(c); };
+      await rounds(40);
+      chain.answer = real;
+      await settle(reader);
+      assert.deepEqual(await mine(), [BEN, NOBODY, NOBODY]);
+      const id = (await db.prepare(`SELECT id FROM coin WHERE address = ?`).get(COIN) as { id: number }).id, minute = await db.prepare(`SELECT buys, buyers FROM candle_1m WHERE coin_id = ? AND minute = ?`).get(id, chain.time(h) - 20);
+      assert.deepEqual({ ...(minute as object) }, { buys: 3, buyers: 1 });
     });
 
     await t.test("one copy at work: when its connection dies the next one takes over", async () => {

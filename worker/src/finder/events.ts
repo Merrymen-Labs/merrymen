@@ -26,6 +26,8 @@ export const TOPIC = {
   userOp: "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
 } as const;
 export const TOPICS: readonly string[] = Object.values(TOPIC);
+/** A coin moved from one address to another. Asked apart, and only for the coins that were just traded. */
+export const MOVED = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 export const ENTRYPOINTS: ReadonlySet<string> = new Set(Object.values(ENTRYPOINT).map((a) => a.toLowerCase()));
 export const V4_MANAGER = UNISWAP.v4PoolManager.toLowerCase(), LAUNCHER = PONS_V2_FACTORY.toLowerCase();
 

@@ -5300,7 +5300,7 @@
  "coins.newSay": "Tạo trong 24 giờ qua.",
  "coins.none": "Lúc này không có coin nào có đủ tiền phía sau.",
  "coins.noneNew": "Trong 24 giờ qua chúng tôi không thấy coin mới nào có $1,000 trong pool.",
- "coins.bar": "Chúng tôi liệt kê coin có $25,000 trong pool và được giao dịch trong giờ qua. Một danh sách, không phải lời khuyên.",
+ "coins.bar": "Chúng tôi liệt kê coin có $25,000 trong pool và $1,000 được giao dịch trong giờ qua. Một danh sách, không phải lời khuyên.",
  "coins.newBar": "Coin mới có từ $1,000 trong pool. Có mặt ở đây không có nghĩa là nó đáng giá.",
  "coins.turns": "Hai chuỗi thay phiên nhau, để không bên nào che bên nào.",
  "coins.old": "{chain} được đọc lần cuối {ago}. Giá là từ lúc đó.",

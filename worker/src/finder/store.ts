@@ -64,6 +64,8 @@ create table if not exists finder_mark (
 
 type Q = Pick<Db, "prepare">;
 const rows = (list: readonly object[]) => JSON.stringify(list);
+/** Known to be nobody: a coin that was only carried from one pool to another. It counts as a trade and not as a buyer. */
+const NOBODY = `decode(repeat('00', 20), 'hex')`;
 
 /** One day of trades or minutes, made before anything is written into it. */
 export async function makeDay(db: Db, table: "swap" | "candle_1m", at: number): Promise<void> {
@@ -205,7 +207,7 @@ export async function countCandles(db: Q, touched: Touched): Promise<void> {
       INSERT INTO ${table} (coin_id, ${col}, open, high, low, close, usd, buys, sells, buyers)
       SELECT x.c, x.t, (array_agg(s.price ${line}) FILTER (WHERE s.main))[1], max(s.price) FILTER (WHERE s.main), min(s.price) FILTER (WHERE s.main), (array_agg(s.price ${back}) FILTER (WHERE s.main))[1],
         sum(s.usd), count(*) FILTER (WHERE s.buy), count(*) FILTER (WHERE NOT s.buy),
-        CASE WHEN count(*) FILTER (WHERE s.buy AND s.trader IS NULL) = 0 THEN count(DISTINCT s.trader) FILTER (WHERE s.buy) END
+        CASE WHEN count(*) FILTER (WHERE s.buy AND s.trader IS NULL) = 0 THEN count(DISTINCT s.trader) FILTER (WHERE s.buy AND s.trader <> ${NOBODY}) END
       FROM x JOIN swap s ON s.coin_id = x.c AND s.at >= x.t AND s.at < x.t + ${long} GROUP BY x.c, x.t
       ON CONFLICT (coin_id, ${col}) DO UPDATE SET open = excluded.open, high = excluded.high, low = excluded.low, close = excluded.close,
         usd = excluded.usd, buys = excluded.buys, sells = excluded.sells, buyers = excluded.buyers`).run(rows(list));
@@ -213,24 +215,32 @@ export async function countCandles(db: Q, touched: Touched): Promise<void> {
 }
 
 /** Trades whose person is not known yet, the newest first. */
-export async function swapsOfNobody(db: Q, chain: ChainRef, since: number, most: number): Promise<string[]> {
-  return ((await db.prepare(`SELECT DISTINCT ON (at, tx) '0x' || encode(tx, 'hex') AS tx FROM swap WHERE chain = ? AND trader IS NULL AND at > ? ORDER BY at DESC, tx LIMIT ?`).all(chain, since, most)) as { tx: string }[]).map((r) => r.tx);
+export interface OpenSwap { block: number; at: number; tx: string; coinId: number; coin: string; buy: boolean }
+export async function swapsOfNobody(db: Q, chain: ChainRef, since: number, most: number): Promise<OpenSwap[]> {
+  return (await db.prepare(`SELECT s.block, s.at, '0x' || encode(s.tx, 'hex') AS tx, s.coin_id AS "coinId", c.address AS coin, s.buy FROM swap s JOIN coin c ON c.id = s.coin_id
+    WHERE s.chain = ? AND s.trader IS NULL AND s.at > ? ORDER BY s.at DESC, s.block DESC LIMIT ?`).all(chain, since, most)) as OpenSwap[];
 }
-export async function saveTraders(db: Q, chain: ChainRef, since: number, who: readonly { tx: string; trader: string }[]): Promise<Touched> {
+/** `trader` may be the address of nobody: known to be nobody, which is not the same as not known. */
+export async function saveTraders(db: Q, chain: ChainRef, since: number, who: readonly { tx: string; coinId: number; buy: boolean; trader: string }[]): Promise<Touched> {
   const touched: Touched = new Map();
   if (!who.length) return touched;
+  const one = [...new Map(who.map((w) => [`${w.tx}${w.coinId}${w.buy}`, w])).values()];
   const got = (await db.prepare(`
-    UPDATE swap s SET trader = decode(substr(x.trader, 3), 'hex') FROM jsonb_to_recordset(?::jsonb) AS x (tx text, trader text)
-    WHERE s.chain = ? AND s.at > ? AND s.trader IS NULL AND s.tx = decode(substr(x.tx, 3), 'hex') RETURNING s.coin_id, s.at`).all(rows(who), chain, since)) as { coin_id: number; at: number }[];
+    UPDATE swap s SET trader = decode(substr(x.trader, 3), 'hex') FROM jsonb_to_recordset(?::jsonb) AS x (tx text, "coinId" bigint, buy boolean, trader text)
+    WHERE s.chain = ? AND s.at >= ? AND s.coin_id = x."coinId" AND s.trader IS NULL AND s.buy = x.buy AND s.tx = decode(substr(x.tx, 3), 'hex') RETURNING s.coin_id, s.at`).all(rows(one), chain, since)) as { coin_id: number; at: number }[];
   for (const g of got) touch(touched, g.coin_id, g.at);
   await countCandles(db, touched);
   return touched;
+}
+/** Every pool these coins are traded in, by its address. */
+export async function poolAddresses(db: Q, coins: readonly number[]): Promise<Set<string>> {
+  return new Set(((await db.prepare(`SELECT address FROM pool WHERE coin_id = ANY(?::bigint[])`).all([...new Set(coins)])) as { address: string }[]).map((r) => r.address));
 }
 
 // ── what a coin is now ───────────────────────────────────────────────────────
 
 /** People of one side, and null when more than one in ten trades has nobody yet. */
-const people = (side: string) => `CASE WHEN count(*) FILTER (WHERE trader IS NULL) * 10 <= count(*) THEN count(DISTINCT trader) FILTER (WHERE ${side}) END`;
+const people = (side: string) => `CASE WHEN count(*) FILTER (WHERE trader IS NULL) * 10 <= count(*) THEN count(DISTINCT trader) FILTER (WHERE ${side} AND trader <> ${NOBODY}) END`;
 const then = (back: number, late: number) => `(SELECT close FROM candle_1m WHERE coin_id = c.id AND minute <= x.now - ${back} - 60 AND minute > x.now - ${back + late} AND close IS NOT NULL ORDER BY minute DESC LIMIT 1)`;
 
 /** Counts anew what these coins are, from their pools and trades. `since`: from when on the trades are complete.

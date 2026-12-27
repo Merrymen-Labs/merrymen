@@ -19,9 +19,9 @@ test("what is sent holds no key of ours and no more digits than a price needs, a
   assert.equal(seenOf(coin({ chain: CHAINS.elysium })), null);
 });
 
-test("Trending needs money behind it and a trade within the hour, and never a coin that is known not to be sellable; New needs an age", () => {
+test("Trending needs money behind it and $1,000 traded within the hour, and never a coin that is known not to be sellable; New needs an age", () => {
   assert.ok(isTrending(coin())); assert.ok(isTrending(coin({ facts: { sell: "unknown", mint: "unknown", stop: "unknown", lock: "unknown" } })), "not known is said beside it, not hidden");
-  for (const o of [{ sizeUsd: 24_999 }, { sizeUsd: null }, { usd1h: 0 }, { usd1h: null }, { facts: { sell: "no", mint: "no", stop: "no", lock: "yes" } as const }]) assert.ok(!isTrending(coin(o)), JSON.stringify(o));
+  for (const o of [{ sizeUsd: 24_999 }, { sizeUsd: null }, { usd1h: 0 }, { usd1h: 999 }, { usd1h: null }, { facts: { sell: "no", mint: "no", stop: "no", lock: "yes" } as const }]) assert.ok(!isTrending(coin(o)), JSON.stringify(o));
   assert.ok(isNew(coin(), NOW)); assert.ok(!isNew(coin({ madeAt: NOW - 90_000 }), NOW)); assert.ok(!isNew(coin({ madeAt: null }), NOW), "nobody knows how old it is");
 });
 

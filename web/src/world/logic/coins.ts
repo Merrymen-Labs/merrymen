@@ -31,10 +31,10 @@ export function seenOf(c: CoinNow): SeenCoin | null {
   return { ...(Object.fromEntries(KEPT.map((k) => [k, lean(c[k])])) as Omit<SeenCoin, "chain">), chain };
 }
 
-/** What stands in Trending: enough money behind it, traded within the hour, and nobody has seen that it cannot be sold. */
-export const TRENDING_FROM_USD = 25_000;
+/** What stands in Trending: enough money behind it, enough traded within the hour (one small trade is no trend), and nobody has seen that it cannot be sold. */
+export const TRENDING_FROM_USD = 25_000, TRENDING_TRADED_USD = 1_000;
 const DAY_S = 86_400;
-export const isTrending = (c: Pick<CoinNow, "sizeUsd" | "usd1h" | "facts">): boolean => (c.sizeUsd ?? 0) >= TRENDING_FROM_USD && (c.usd1h ?? 0) > 0 && c.facts.sell !== "no";
+export const isTrending = (c: Pick<CoinNow, "sizeUsd" | "usd1h" | "facts">): boolean => (c.sizeUsd ?? 0) >= TRENDING_FROM_USD && (c.usd1h ?? 0) >= TRENDING_TRADED_USD && c.facts.sell !== "no";
 /** What stands in New: made within a day. A coin whose age nobody knows is not called new. */
 export const isNew = (c: Pick<CoinNow, "madeAt">, nowS: number): boolean => c.madeAt !== null && nowS - c.madeAt < DAY_S;
 

@@ -5300,7 +5300,7 @@
  "coins.newSay": "Creadas en las últimas 24 horas.",
  "coins.none": "Ahora mismo ninguna moneda tiene suficiente dinero detrás.",
  "coins.noneNew": "No vimos ninguna moneda nueva con mil dólares en su pool en las últimas 24 horas.",
- "coins.bar": "Listamos monedas con 25 mil $ en el pool que se movieron en la última hora. Una lista, no un consejo.",
+ "coins.bar": "Listamos monedas con 25 mil $ en el pool y mil $ movidos en la última hora. Una lista, no un consejo.",
  "coins.newBar": "Monedas nuevas con mil dólares o más en el pool. Que una esté aquí no significa que valga algo.",
  "coins.turns": "Las dos cadenas se turnan, para que ninguna tape a la otra.",
  "coins.old": "{chain} se leyó por última vez {ago}. Sus precios son de entonces.",

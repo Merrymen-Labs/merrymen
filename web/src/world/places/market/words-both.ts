@@ -12,7 +12,7 @@ export const BOTH = {
 
   newSay: "Made in the last 24 hours.",
   none: "No coin has enough money behind it right now.", noneNew: "We saw no new coin with $1,000 in its pool in the last 24 hours.",
-  bar: "We list coins with $25,000 in the pool that were traded in the last hour. A list, not advice.",
+  bar: "We list coins with $25,000 in the pool and $1,000 traded in the last hour. A list, not advice.",
   newBar: "New coins with $1,000 in the pool or more. That one stands here does not mean it is worth anything.",
   turns: "The two chains take turns, so that neither hides the other.",
   old: "{chain} was last read {ago}. Its prices are from then.",

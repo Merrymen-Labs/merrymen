@@ -109,7 +109,8 @@ export class RobinhoodReader implements FinderPart {
   private stocks = new Map<string, number>();
   private busy = new Set<string>();
   private due = { slide: 0, day: 0, tidy: 0, yard: 0, measure: 0 };
-  private untold = new Set<string>();
+  /** Over how many blocks the moves of coins are asked at once. */
+  private moves = 600;
   private days = new Set<number>();
   private minute = "";
   private count = { trades: 0, late: 0, taken: 0, mended: 0, since: Date.now() };
@@ -400,19 +401,37 @@ export class RobinhoodReader implements FinderPart {
 
   // ── with the bundles that are sent anyway ──────────────────────────────────
 
-  /** Who stood behind the trades: whoever sent the transaction. */
+  /** WHO STOOD BEHIND THE TRADES: whoever had more of the coin after the transaction (a purchase), or less of it (a sale). One question
+   * about the moves of the coins just traded says it for all of them. To ask for each transaction apart cost two hundred times as much and
+   * named the sender, who is somebody else whenever a service carries the order. What nobody kept was only carried from one pool to another. */
   private async askTraders(ctx: FinderCtx): Promise<void> {
-    const since = this.mark!.at! - S.SWAP_DAYS * S.DAY, list = (await S.swapsOfNobody(ctx.db, CHAIN, since, 50 + this.untold.size)).filter((t) => !this.untold.has(t)).slice(0, Math.min(50, ctx.line.spare));
-    if (!list.length) return;
-    // A few at a time, so that they fill whatever room a bundle has left. All fifty as one question waited for a bundle that
-    // had room for fifty, and the busiest coins never got their number of buyers.
-    const parts: string[][] = []; for (let i = 0; i < list.length; i += 5) parts.push(list.slice(i, i + 5));
-    const got = await Promise.all(parts.map((part) => ctx.line.ride(part.map((t) => ["eth_getTransactionByHash", [t]])).catch(() => null) as Promise<({ from?: string } | null)[] | null>));
-    if (this.untold.size > 500) this.untold.clear();
-    // What a refused bundle carried is asked again. Only what an address answered and does not know is left alone.
-    const who = parts.flatMap((part, k) => (got[k] ? part.flatMap((tx, i) => (got[k]![i]?.from ? [{ tx, trader: got[k]![i]!.from!.toLowerCase() }] : (this.untold.add(tx), []))) : []));
-    if (!who.length) return;
-    await ctx.write(async (db) => S.refreshNow(db, [...(await S.saveTraders(db, CHAIN, since, who)).keys()], this.mark!.at!, this.mark!.since!));
+    const open = await S.swapsOfNobody(ctx.db, CHAIN, this.mark!.at! - S.SWAP_DAYS * S.DAY, 3000);
+    if (!open.length) return;
+    // The newest trades, and the newest ones behind those: what an hour without us left open gets its turn too.
+    const parts: S.OpenSwap[][] = [];
+    for (let rest = open; rest.length && parts.length < 2;) {
+      const from = rest[0]!.block - this.moves, near = rest.filter((s) => s.block > from), coins = new Set([...new Set(near.map((s) => s.coin))].slice(0, 300));
+      parts.push(near.filter((s) => coins.has(s.coin))); rest = rest.filter((s) => s.block <= from);
+    }
+    const [seen, ...got] = await ctx.line.ride([["eth_getBlockByNumber", [hex(open[0]!.block), false]], ...parts.map((p): Call => ["eth_getLogs", [{ address: [...new Set(p.map((s) => s.coin))], fromBlock: hex(p.at(-1)!.block), toBlock: hex(p[0]!.block), topics: [E.MOVED] }]])]);
+    // An address that is a moment behind has not seen these blocks: its silence would make nobody of everybody.
+    if (!seen || seen === FAILED) return;
+    this.moves = got.every(Array.isArray) ? Math.min(3000, Math.ceil(this.moves * 1.5)) : Math.max(1, Math.floor(this.moves / 2));
+    const part = parts.flatMap((p, i) => (Array.isArray(got[i]) ? p : []));
+    if (!part.length) return;
+    const net = new Map<string, Map<string, bigint>>(), houses = await S.poolAddresses(ctx.db, part.map((s) => s.coinId));
+    for (const l of got.flatMap((g) => (Array.isArray(g) ? (g as E.Log[]) : []))) {
+      if (l.topics.length !== 3 || E.words(l.data) < 1) continue;
+      const key = l.transactionHash + l.address.toLowerCase(), all = net.get(key) ?? net.set(key, new Map()).get(key)!, much = BigInt(l.data.slice(0, 66));
+      for (const [who, by] of [[E.topicAddress(l.topics[1]), -much], [E.topicAddress(l.topics[2]), much]] as const) all.set(who, (all.get(who) ?? 0n) + by);
+    }
+    const nobody = (a: string) => a === E.V4_MANAGER || a === BURNED || a === NATIVE || houses.has(a) || this.pools.has(a);
+    const who = part.map((s) => {
+      let best: string = NATIVE, most = 0n;
+      for (const [a, by] of net.get(s.tx + s.coin) ?? []) { const much = s.buy ? by : -by; if (much > most && !nobody(a)) { best = a; most = much; } }
+      return { tx: s.tx, coinId: s.coinId, buy: s.buy, trader: best };
+    });
+    await ctx.write(async (db) => S.refreshNow(db, [...(await S.saveTraders(db, CHAIN, part.at(-1)!.at, who)).keys()], this.mark!.at!, this.mark!.since!));
   }
 
   /** How much money each pool holds, and what it really costs there: asked of the chain, which is right when a trade was missed. */
