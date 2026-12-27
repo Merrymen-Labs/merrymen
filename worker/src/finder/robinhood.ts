@@ -404,9 +404,14 @@ export class RobinhoodReader implements FinderPart {
   private async askTraders(ctx: FinderCtx): Promise<void> {
     const since = this.mark!.at! - S.SWAP_DAYS * S.DAY, list = (await S.swapsOfNobody(ctx.db, CHAIN, since, 50 + this.untold.size)).filter((t) => !this.untold.has(t)).slice(0, Math.min(50, ctx.line.spare));
     if (!list.length) return;
-    const got = (await ctx.line.ride(list.map((t) => ["eth_getTransactionByHash", [t]]))) as ({ from?: string } | null)[];
+    // A few at a time, so that they fill whatever room a bundle has left. All fifty as one question waited for a bundle that
+    // had room for fifty, and the busiest coins never got their number of buyers.
+    const parts: string[][] = []; for (let i = 0; i < list.length; i += 5) parts.push(list.slice(i, i + 5));
+    const got = await Promise.all(parts.map((part) => ctx.line.ride(part.map((t) => ["eth_getTransactionByHash", [t]])).catch(() => null) as Promise<({ from?: string } | null)[] | null>));
     if (this.untold.size > 500) this.untold.clear();
-    const who = list.flatMap((tx, i) => (got[i]?.from ? [{ tx, trader: got[i]!.from!.toLowerCase() }] : (this.untold.add(tx), [])));
+    // What a refused bundle carried is asked again. Only what an address answered and does not know is left alone.
+    const who = parts.flatMap((part, k) => (got[k] ? part.flatMap((tx, i) => (got[k]![i]?.from ? [{ tx, trader: got[k]![i]!.from!.toLowerCase() }] : (this.untold.add(tx), []))) : []));
+    if (!who.length) return;
     await ctx.write(async (db) => S.refreshNow(db, [...(await S.saveTraders(db, CHAIN, since, who)).keys()], this.mark!.at!, this.mark!.since!));
   }
 
