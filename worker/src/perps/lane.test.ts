@@ -2301,7 +2301,7 @@ describe("the wiring in index.ts", () => {
   it("PAUSE STOPS NEW PERP ENTRIES: the tick's pause return comes before the perps route, and after the order drain", () => {
     const tick = fn("tick");
     const drain = tick.indexOf("if (!(await drainOnTick(plan, () => (active ? runQueuedCommand(active.agentId, drainReads) : Promise.resolve())))) return;");
-    const paused = tick.indexOf("if (isPaused()) return;", drain);
+    const paused = tick.indexOf('if (isPaused()) return buyNotes.blocked("paused");', drain);
     const route = tick.indexOf("await perpLane.runRoute(");
     assert.ok(drain > 0 && paused > drain && route > paused, `${drain} < ${paused} < ${route}`);
   });

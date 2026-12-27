@@ -43,7 +43,7 @@ describe("the forks that start NEW autonomous work ask", () => {
   it("THE BRAIN WAKE GUARD is closed while today's reviews are paced or spent", () => {
     assert.match(
       CODE,
-      /cfg\.brainUrl && cfg\.brainToken && !bookIncomplete && \(fastTrencher \|\| !reviewWasOpen\) && plan\.brain && energyNow\.reviews\.open\) \{/,
+      /cfg\.brainUrl && cfg\.brainToken && !bookIncomplete && \(fastTrencher \|\| !reviewWasOpen\) && plan\.brain && energyNow\.reviews\.open && !sellFirst\) \{/,
     );
   });
 
