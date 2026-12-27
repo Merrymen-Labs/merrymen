@@ -420,15 +420,19 @@ test("twenty coins cost one read of the market, and the same coin twice is one",
 
 test("a market that does not answer is waited for four seconds, and is then unread", async (t) => {
   const owner = await somebody({ settings: { customTokens: [listed("PEPE", PEPE)] }, grant: { grantTokens: [PEPE] } });
-  setMarketReadersForTest(readers({ pools: () => new Promise<PoolsSnapshot>(() => {}) }));
+  let begun = false;
+  setMarketReadersForTest(readers({ pools: () => { begun = true; return new Promise<PoolsSnapshot>(() => {}); } }));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let done = false;
   const asked = about(owner, PEPE).finally(() => { done = true; });
+  await until(() => begun);
   await settle();
   t.mock.timers.tick(3_999);
   await settle();
-  assert.equal(done, false);
+  assert.deepEqual([begun, done], [true, false]);
   t.mock.timers.tick(1);
+  await until(() => done);
+  assert.equal(done, true);
   assert.equal((await asked).code, "not-checked");
 });
 
