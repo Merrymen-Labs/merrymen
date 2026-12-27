@@ -234,6 +234,20 @@ describe("a house RPC that will not serve", () => {
     }
   });
 
+  it("A HOUSE RPC THAT WILL NOT SIMULATE KEEPS EVERY OTHER READ: only that question goes elsewhere", async () => {
+    for (const b of ["401", "500", "dead"] as const) {
+      resetGovernorForTest();
+      behaviour.set(HOUSE, b);
+      const c = house();
+      await c.request({ method: "eth_simulateV1", params: [] } as never);
+      behaviour.set(HOUSE, "ok");
+      sent.length = 0;
+      await readBlock(c);
+      assert.deepEqual(sent, [HOUSE], b);
+    }
+    assert.deepEqual(warnings, []);
+  });
+
   it("A HANG is cut short, so the fallback still gets a live request", async () => {
     // One signal governs every attempt at a request. A house RPC that never
     // answers would otherwise use all of viem's deadline and hand the fallback

@@ -55,7 +55,8 @@ ${cut("  async function bookFill(", "\n  }\n")}
   return {
     events,
     multipliers: (m) => { lastMultipliers = m; },
-    async fill(intent, notional) {
+    /** measuredPx: what the buy's rehearsal brought for it (buy-rehearsal.ts), null without one. */
+    async fill(intent, notional, measuredPx = null) {
 ${cut("      const { fill } = await perpLane.serial(async () => {\n        const bookRow", '}, "spot paper fill");\n')}
       if (!fill.ok) return { refused: fill.reason };
 ${cut("        // The sale that empties a holding", "          : null;\n")}
@@ -84,10 +85,10 @@ async function agent(multiplier = 1.0007751591646306) {
   const p = practice(id, [NVDA], prices);
   const mults = (m: number) => new Map([["NVDA", BigInt(Math.round(m * 1e18))]]);
   p.multipliers(mults(multiplier));
-  const swap = (sellToken: string, buyToken: string, amount: number) => p.fill({ kind: "swap", target: NVDA.address, sellToken, buyToken, sellAmountRaw: 0n, notionalUsdg: usd(amount) }, usd(amount));
+  const swap = (sellToken: string, buyToken: string, amount: number, measuredPx: number | null = null) => p.fill({ kind: "swap", target: NVDA.address, sellToken, buyToken, sellAmountRaw: 0n, notionalUsdg: usd(amount) }, usd(amount), measuredPx);
   return {
     p, prices, mults,
-    buy: (amount: number) => swap(USDG, NVDA.address, amount),
+    buy: (amount: number, measuredPx?: number) => swap(USDG, NVDA.address, amount, measuredPx),
     sell: (amount: number) => swap(NVDA.address, USDG, amount),
     held: async () => (await store.getPaperBook(id, 1_000)).shares.NVDA,
     basis: () => store.getBasis(id, "paper", "NVDA"),
@@ -100,6 +101,19 @@ async function agent(multiplier = 1.0007751591646306) {
     },
   };
 }
+
+describe("a buy that was rehearsed first", () => {
+  it("is filled with what the rehearsal brought, and slippage is not taken from it a second time", async () => {
+    const a = await agent(1);
+    await a.buy(50, 125);
+    assert.ok(Math.abs((await a.held())!.shares - 0.4) < 1e-9, "50 dollars at the 125 it measured, and not at the price of 100");
+  });
+  it("is still refused when the coin has no price of its own: a measured one does not replace it", async () => {
+    const a = await agent(1);
+    a.prices.set(NVDA.address, 0);
+    assert.ok((await a.buy(50, 125)).refused);
+  });
+});
 
 describe("part sales, and the last one", () => {
   it("the last sale has its result, the results are what the cash says, and nobody is told that a purchase was booked too low", async () => {

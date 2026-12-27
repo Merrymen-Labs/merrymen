@@ -139,6 +139,12 @@ const MARKET_RULES: ReadonlySet<string> = new Set([
   // The coin, not the owner's wall: its simulated sale was refused or could not be run (sell-lock.ts).
   "sell-locked",
   "sell-unverified",
+  // The coin again, or a node that cannot try a buy without money (buy-rehearsal.ts).
+  "would-not-land",
+  "cannot-be-sold",
+  "comes-back-short",
+  "burns-too-much",
+  "rehearsal-unread",
   "energy-no-quote",
   "energy-tax",
   "energy-tax-unreadable",

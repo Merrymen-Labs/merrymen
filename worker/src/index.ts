@@ -94,6 +94,8 @@ import {
 import { fetchRialtoQuote, resolveRialtoRouter } from "./venues/rialto";
 import { impactBps, judgeImpact, probeAmountIn } from "./impact";
 import { SellLockGate, sellGateApplies, sellRefusal } from "./sell-lock";
+import { BuyRehearsals, buyRehearsalOn, rehearsalLine, rehearsalRefusal, wayBack } from "./buy-rehearsal";
+import { GAS_BOUNDS, TRENCHER_DEPLOY_GAS_BOUNDS } from "./gas-limits";
 import { checkEnergySwapCalls, checkV3SwapCalls } from "./final-fence";
 import { readPeers } from "./peer-files";
 import { peerLabel, peerView } from "./strategist/peer-view";
@@ -1165,6 +1167,9 @@ async function main() {
   // Replaced, like trenchPoolCache, when the connection changes: its pool
   // addresses and verdicts were read through the old endpoint.
   let sellLock = new SellLockGate();
+  // The whole buy, tried without money before it is signed (buy-rehearsal.ts):
+  // one per worker and replaced with the connection, for the same reasons.
+  let rehearsals = new BuyRehearsals();
   // A vault coin's cost() that answered zero is not asked again for ten
   // minutes (vault-cost-restore.ts), and what each unpriced vault coin's
   // restore last came to, so the log says it once per change, not per tick.
@@ -3736,6 +3741,7 @@ async function main() {
       setMainnetRpc(next.rpcMainnet);
       // The sale simulations' pools, slots and verdicts too (sell-lock.ts).
       sellLock = new SellLockGate();
+      rehearsals = new BuyRehearsals();
       // Cached routes were read through the OLD endpoint. Keeping them would
       // serve one chain's prices while pointed at another.
       poolPrices.reset();
@@ -7029,6 +7035,11 @@ async function main() {
           funnel.note(t.address, t.symbol, classifyStage({ kind: "candidate-skip", skip: "sell-check-refused" }));
           continue;
         }
+        // The same of one that did not come through its rehearsal (buy-rehearsal.ts).
+        if (rehearsals.refusalFor(t.address)) {
+          funnel.note(t.address, t.symbol, classifyStage({ kind: "candidate-skip", skip: "rehearsal-refused" }));
+          continue;
+        }
         const quote = lastPrices.get(t.symbol);
         out.push({ symbol: t.symbol, token: t.address, decimals: t.decimals ?? 18,
           ...(autonomous ? {custodyVault: autoTrench!.custody.vault} : {}),
@@ -7068,6 +7079,7 @@ async function main() {
       // The same skip as the fast path above: a coin the buy path just turned
       // back on its simulated sale is not this tick's one entry again.
       if (sellLock.refusalFor(c.address)) continue;
+      if (rehearsals.refusalFor(c.address)) continue;
       out.push({
         symbol: c.symbol,
         token: c.address as `0x${string}`,
@@ -10380,6 +10392,48 @@ async function main() {
       return;
     }
     if (execRail.mode === "paper") {
+      // ── A COIN IS TRIED FIRST HERE TOO (buy-rehearsal.ts) ─────────────────
+      // What could not be bought and sold again for real is not bought on
+      // pretend money either, and what would land is filled with what it would
+      // have brought. Before the perp lane's lock below: this asks the chain.
+      let measuredPx: number | null = null;
+      let tried = "";
+      if (
+        intent.kind === "swap" &&
+        intent.sellToken.toLowerCase() === CASH.USDG.toLowerCase() &&
+        sellGateApplies({ isExit: false, buyToken: intent.buyToken, custody: intent.custody, cash: [CASH.USDG, CASH.WETH], watch: watchTokens }) &&
+        buyRehearsalOn()
+      ) {
+        const label = symbolOfToken(intent.buyToken) ?? short(intent.buyToken);
+        const rehearsed = await rehearsals.rehearsePaper(mainnetClient(), {
+          account: active.grant.smartAccount,
+          token: intent.buyToken,
+          amountIn: intent.sellAmountRaw,
+          v4Keys: intent.custody === "trencher" ? null : await poolKeysFor(intent.sellToken, intent.buyToken),
+        });
+        const refusal = rehearsalRefusal(rehearsed, label);
+        if (refusal && rehearsed.answer !== "unread") {
+          await addEvent(agentId, "warn", refusal.detail);
+          await recordTrade({
+            agent_id: agentId,
+            kind: intent.kind,
+            target: intent.target,
+            ...tokenLegs(intent),
+            amount_usdg: usdgNum(notional),
+            status: "rejected",
+            reject_rule: refusal.rule,
+          });
+          return;
+        }
+        if (rehearsed.answer === "lands") {
+          const decimals = watchTokens.find((t) => t.address.toLowerCase() === intent.buyToken.toLowerCase())?.decimals ?? 18;
+          measuredPx = Number(rehearsed.spent) / 1e6 / (Number(rehearsed.got) / 10 ** decimals);
+          tried = `\n${rehearsalLine(rehearsed, intent.sellToken)}`;
+        } else {
+          // Nobody could say, and nothing is at stake: filled as before, at the known price.
+          tried = "\nIt could not be tried first just now, so this is at the last known price.";
+        }
+      }
       // ── PAPER FILL: same wall, simulated execution at the live oracle px ──
       //
       // READ, FILL AND WRITE IN ONE HOLD OF THE PERP LANE'S LOCK. setPaperBook
@@ -10395,11 +10449,14 @@ async function main() {
           { cashUsdg: bookRow.cashUsdg, vaultUsdg: bookRow.vaultUsdg, hwmUsdg: bookRow.hwmUsdg },
           paperPositionsOf(bookRow.shares),
           {
-            priceUsdOf: paperPriceOf,
+            priceUsdOf: (t) => {
+              const px = paperPriceOf(t);
+              return px && px.priceUsd > 0 && measuredPx !== null ? { ...px, priceUsd: measuredPx } : px;
+            },
             symbolOf: paperSymbolOf,
             multiplierOf: paperMultiplierOf,
             usdgAddress: CASH.USDG as `0x${string}`,
-            slippageBps: cfg.slippageBps,
+            slippageBps: measuredPx !== null ? 0 : cfg.slippageBps,
             notionalUsdg: usdgNum(notional),
           },
         );
@@ -10437,7 +10494,7 @@ async function main() {
       try {
         reserveBudget(intent.kind === "vault-withdraw" || returnsCash(intent) ? 0n : notional);
         console.log(`[paper] ${fill.receipt}`);
-        await addEvent(agentId, "ok", `📜 ${fill.receipt} — inside the wall, nothing signed`);
+        await addEvent(agentId, "ok", `📜 ${fill.receipt} — inside the wall, nothing signed${tried}`);
         // Book the fill against the running cost basis. Paper fills are EXACT (we
         // know the shares and the cash), so realized P&L here is the real thing.
         // The sale that empties a holding sells what its basis holds: the book
@@ -10836,45 +10893,42 @@ async function main() {
         // getting out is always attempted. Fails closed on the token: only the
         // cash, the bridge and the watch set's stocks and ETFs are not asked
         // (sell-lock.ts sellGateApplies).
-        {
-          if (
-            sellGateApplies({
-              isExit,
-              buyToken: intent.buyToken,
-              custody: intent.custody,
-              cash: [CASH.USDG, CASH.WETH],
-              watch: watchTokens,
-            })
-          ) {
-            const check = await sellLock.checkEntry(active.client, {
-              route: { tokenIn: intent.sellToken, token: intent.buyToken, fee: quote.fee, path: quote.path, v4: quote.v4 },
-              holder: intent.custody === "trencher" ? grantTrencher(active.grant)!.vault : executor.address,
-              amount: quote.amountOut,
-              venue: {
-                v3Factory: UNISWAP.v3Factory as `0x${string}`,
-                v4PoolManager: UNISWAP.v4PoolManager as `0x${string}`,
-                quotes: [CASH.USDG as `0x${string}`, CASH.WETH as `0x${string}`],
-                fees: FEE_TIERS,
-              },
+        const askTheCoin = sellGateApplies({
+          isExit,
+          buyToken: intent.buyToken,
+          custody: intent.custody,
+          cash: [CASH.USDG, CASH.WETH],
+          watch: watchTokens,
+        });
+        if (askTheCoin) {
+          const check = await sellLock.checkEntry(active.client, {
+            route: { tokenIn: intent.sellToken, token: intent.buyToken, fee: quote.fee, path: quote.path, v4: quote.v4 },
+            holder: intent.custody === "trencher" ? grantTrencher(active.grant)!.vault : executor.address,
+            amount: quote.amountOut,
+            venue: {
+              v3Factory: UNISWAP.v3Factory as `0x${string}`,
+              v4PoolManager: UNISWAP.v4PoolManager as `0x${string}`,
+              quotes: [CASH.USDG as `0x${string}`, CASH.WETH as `0x${string}`],
+              fees: FEE_TIERS,
+            },
+          });
+          const refusal = sellRefusal(check, symbolOfToken(intent.buyToken) ?? short(intent.buyToken));
+          if (refusal) {
+            console.log(`[sell-lock] ${refusal.rule}: ${refusal.detail}`);
+            await addEvent(agentId, "warn", refusal.detail);
+            await recordTrade({
+              agent_id: agentId,
+              kind: intent.kind,
+              target: intent.target,
+              sell_token: intent.sellToken,
+              buy_token: intent.buyToken,
+              amount_usdg: usdgNum(notional),
+              status: "rejected",
+              reject_rule: refusal.rule,
+              sim_quote_out: quote.amountOut.toString(),
+              sim_fee_tier: quote.fee,
             });
-            const refusal = sellRefusal(check, symbolOfToken(intent.buyToken) ?? short(intent.buyToken));
-            if (refusal) {
-              console.log(`[sell-lock] ${refusal.rule}: ${refusal.detail}`);
-              await addEvent(agentId, "warn", refusal.detail);
-              await recordTrade({
-                agent_id: agentId,
-                kind: intent.kind,
-                target: intent.target,
-                sell_token: intent.sellToken,
-                buy_token: intent.buyToken,
-                amount_usdg: usdgNum(notional),
-                status: "rejected",
-                reject_rule: refusal.rule,
-                sim_quote_out: quote.amountOut.toString(),
-                sim_fee_tier: quote.fee,
-              });
-              return;
-            }
+            return;
           }
         }
 
@@ -10928,7 +10982,9 @@ async function main() {
         // allowance. Building these by hand at the call site is how you approve
         // one router and swap through another.
         const custody = intent.custody === "trencher" ? await verifyTrencherCustody(active.client,active.grant) : null;
-        const trenchDeadline = BigInt(Math.floor(Date.now()/1000)+60);
+        // Half a minute more when the buy is tried first: that takes time of its own.
+        const rehearse = askTheCoin && buyRehearsalOn();
+        const trenchDeadline = BigInt(Math.floor(Date.now()/1000)+(rehearse?90:60));
         const calls = custody ? buildTrencherCalls({
           grant:active.grant,deployed:custody.deployed,quote,
           token:intent.sellToken.toLowerCase()===CASH.USDG.toLowerCase()?intent.buyToken:intent.sellToken,
@@ -11000,6 +11056,60 @@ async function main() {
             return;
           }
         }
+        // ── THE BUY, TRIED WITHOUT MONEY (buy-rehearsal.ts) ─────────────────
+        //
+        // Everything above read, priced or compared. This is the first thing
+        // that runs the calls about to be signed, and then the sale of what
+        // they bring. Only a buy that lands and comes back goes on; every other
+        // answer books like the fence's refusal, with nothing signed. The same
+        // buys as the test sale above, so never an exit.
+        let tried = "";
+        if (rehearse) {
+          const grant = active.grant;
+          const v4Adapter = active.v4AdapterLive ? (grantV4Adapter(grant) ?? undefined) : undefined;
+          const rehearsed = await rehearsals.rehearse(active.client, {
+            account: executor.address,
+            holder: custody ? custody.vault : executor.address,
+            pay: intent.sellToken,
+            token: intent.buyToken,
+            amountIn: intent.sellAmountRaw,
+            minOut,
+            buy: calls,
+            sale: (amountIn, deadline) =>
+              custody
+                ? buildTrencherCalls({ grant, deployed: true, quote: wayBack(quote), token: intent.buyToken, side: "sell", amountIn, minOut: 1n, deadline })
+                : buildTradeCalls({
+                    v4Adapter,
+                    quote: wayBack(quote),
+                    tokenIn: intent.buyToken,
+                    tokenOut: intent.sellToken,
+                    recipient: executor.address,
+                    amountIn,
+                    minAmountOut: 1n,
+                    deadline: Number(deadline),
+                  }),
+            quote,
+            maxGas: (custody && !custody.deployed ? TRENCHER_DEPLOY_GAS_BOUNDS : GAS_BOUNDS).absoluteMax,
+          });
+          const refusal = rehearsalRefusal(rehearsed, symbolOfToken(intent.buyToken) ?? short(intent.buyToken));
+          if (refusal) {
+            console.log(`[rehearsal] ${refusal.rule}: ${refusal.detail}`);
+            releaseBudget();
+            await addEvent(agentId, "warn", refusal.detail);
+            await recordTrade({
+              agent_id: agentId,
+              kind: intent.kind,
+              target: intent.target,
+              ...tokenLegs(intent),
+              amount_usdg: usdgNum(notional),
+              status: "rejected",
+              reject_rule: refusal.rule,
+              ...sim,
+            });
+            return;
+          }
+          if (rehearsed.answer === "lands") tried = `\n${rehearsalLine(rehearsed, intent.sellToken)}`;
+        }
         // The vault's one-time deployment rides with its first buy; the
         // executor checks the batch really is deploy(self) on this factory
         // before it uses the deployment's own gas ceiling.
@@ -11016,7 +11126,7 @@ async function main() {
         await addEvent(
           agentId,
           "ok",
-          `simulated ✓ ${venue} quote ${quote.amountOut} min ${minOut} @ fee ${quote.fee / 10_000}% · gas ~${quote.gasEstimate}`,
+          `simulated ✓ ${venue} quote ${quote.amountOut} min ${minOut} @ fee ${quote.fee / 10_000}% · gas ~${quote.gasEstimate}${tried}`,
         );
       } else if (intent.kind === "swap" && cfg.rialtoApiKey && intent.sellToken !== intent.buyToken) {
         // Rialto full leg: registry-resolved router only, API-supplied calldata

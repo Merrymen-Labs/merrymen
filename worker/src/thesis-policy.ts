@@ -860,6 +860,13 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   // judgement of anyone behind the coin.
   "sell-locked": "a test sale of that coin into its pool was refused, so it could have been bought but not sold back",
   "sell-unverified": "a test sale of that coin into its pool could not be shown to go through, so it was not bought blind",
+  // The whole buy, and the sale of what it brings, run without money before
+  // anything is signed (buy-rehearsal.ts).
+  "would-not-land": "the buy was tried without money first and would not have gone through",
+  "cannot-be-sold": "the buy was tried without money first, and what it brought could not be sold again",
+  "comes-back-short": "the buy was tried without money first, and far too little came back when it was sold again",
+  "burns-too-much": "the buy was tried without money first, and its network fee would have been too high",
+  "rehearsal-unread": "the buy could not be tried without money first, so nothing was bought",
   slippage: "the price moved too far between quote and fill",
   "insufficient-balance": "it did not hold what it tried to spend",
   "curve-graduated": "that launch had already graduated",
@@ -1016,6 +1023,12 @@ const MARKET_REFUSALS: ReadonlySet<string> = new Set([
   // The coin, tested before the buy (sell-lock.ts), not the owner's permissions.
   "sell-locked",
   "sell-unverified",
+  // The same buy, run without money before it is signed (buy-rehearsal.ts).
+  "would-not-land",
+  "cannot-be-sold",
+  "comes-back-short",
+  "burns-too-much",
+  "rehearsal-unread",
 ]);
 
 export function isMarketRefusal(rule: string | null | undefined): boolean {

@@ -13,6 +13,7 @@ import { createPublicClient, defineChain } from "viem";
 process.env.MERRYMEN_HOME = mkdtempSync(path.join(tmpdir(), "merrymen-rpc-first-"));
 delete process.env.MERRYMEN_FLEET_HOME;
 const { chainRead, readFirst, resetGovernorForTest } = await import("./rpc-meter");
+const { BuyRehearsals } = await import("./buy-rehearsal");
 
 const URL_ = "http://127.0.0.1:9/chain";
 const chain = defineChain({ id: 4663, name: "stub", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [URL_] } } });
@@ -53,6 +54,18 @@ describe("reads that go first", () => {
     const took = Date.now() - started;
     assert.ok(took < 2_500, `ten reads took ${took} ms`);
     await scouting;
+  });
+
+  it("A BUY'S REHEARSAL DOES NOT WAIT BEHIND THE SCOUTING EITHER: its clock runs while it stands in our own queue", async () => {
+    const c = client(), one = `0x${"1".repeat(40)}` as const;
+    const scouting = Promise.allSettled(Array.from({ length: 400 }, (_, i) => scout(c, i)));
+    await new Promise((r) => setTimeout(r, 100));
+    const quote = { fee: 3000, amountOut: 1n, gasEstimate: 1n };
+    // Pretend money, so that this chain's nonsense is not shouted into the log.
+    await new BuyRehearsals({ pauseMs: 0 }).rehearse(c as never, { account: one, holder: one, pay: one, token: one, amountIn: 1n, minOut: 1n, buy: [], sale: () => [], quote, pretend: true });
+    await scouting;
+    const tried = requests.findIndex((r) => r[0] === "eth_simulateV1");
+    assert.ok(tried > 0 && tried < requests.length - 3, `asked as number ${tried + 1} of ${requests.length}`);
   });
 
   it("they travel in requests of their own, and what is read afterwards is ordinary again", async () => {

@@ -79,7 +79,9 @@ export type CandidateSkip =
   | "autonomous-budget-unread"
   | "token-paused"
   /** The buy path's simulated sale of it was refused, or could not be shown (sell-lock.ts), and that answer still stands. */
-  | "sell-check-refused";
+  | "sell-check-refused"
+  /** The same of the whole buy, run without money first (buy-rehearsal.ts). */
+  | "rehearsal-refused";
 
 /** Discovery's own screens: the tape screen, the verified slice, and the venue. */
 export type DiscoveryScreen = TrenchScreen | "beyond-discovery-slice" | "pool-not-verified" | "venue-not-supported";
@@ -188,6 +190,13 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   // run (sell-lock.ts): no way out on the venue it would be bought from.
   "sell-locked": "UNSUPPORTED_ROUTE",
   "sell-unverified": "UNSUPPORTED_ROUTE",
+  // The whole buy run without money first (buy-rehearsal.ts): no way in, or none out.
+  "would-not-land": "UNSUPPORTED_ROUTE",
+  "cannot-be-sold": "UNSUPPORTED_ROUTE",
+  "comes-back-short": "UNSUPPORTED_ROUTE",
+  "burns-too-much": "UNSUPPORTED_ROUTE",
+  // Nobody could say, which is not a no.
+  "rehearsal-unread": "RESEARCH_INCOMPLETE",
   "no-quote": "UNSUPPORTED_ROUTE",
   "router-migrated": "UNSUPPORTED_ROUTE",
   "no-curve-adapter": "UNSUPPORTED_ROUTE",
@@ -337,6 +346,7 @@ const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {
   "autonomous-budget-unread": "RESEARCH_INCOMPLETE",
   "token-paused": "PERMISSION_BLOCKED",
   "sell-check-refused": "UNSUPPORTED_ROUTE",
+  "rehearsal-refused": "UNSUPPORTED_ROUTE",
 };
 
 const BLOCK_STAGE: Readonly<Record<TickBlock, FunnelStage>> = {

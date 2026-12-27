@@ -354,7 +354,7 @@ export function chainRead(url: string | undefined, label = "read", limits: { tim
       // the operator's escape hatch, and how a test models a chain that is
       // unreachable everywhere rather than just at one URL. Read when the client
       // is built, like the URL itself; children inherit it from the orchestrator.
-      const off = /^(0|off|false|no)$/i.test(process.env.MERRYMEN_RPC_FAILOVER?.trim() ?? "");
+      const off = failoverOff();
       // viem normalizes URLs before fetching (including a root trailing slash)
       // and moves Basic credentials into a header. Register that same URL.
       const primary = transportUrl(configured);
@@ -392,6 +392,9 @@ export function chainReadRpc(
   const client = createPublicClient({ chain, transport: chainRead(url, limits.label ?? "read", { timeoutMs: limits.timeoutMs }) });
   return (method, params) => client.request({ method, params } as never) as Promise<unknown>;
 }
+
+/** Did the operator keep every read on the configured endpoint? */
+export const failoverOff = (): boolean => /^(0|off|false|no)$/i.test(process.env.MERRYMEN_RPC_FAILOVER?.trim() ?? "");
 
 /** Once for each chain: an address in the settings that cannot be used. */
 const toldUnusable = new Set<string>();
@@ -477,6 +480,9 @@ async function rightChain(ep: Endpoint): Promise<boolean> {
 async function governedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const route = routes.get(url) ?? [url];
+  // A provider may refuse or fail this one method and serve every other: that
+  // is no reason to take what a sale reads away from it.
+  const trial = typeof init?.body === "string" && init.body.includes('"eth_simulateV1"');
   for (let i = 0; i < route.length; i++) {
     const ep = endpointFor(route[i]!);
     const last = i === route.length - 1;
@@ -523,7 +529,7 @@ async function governedFetch(input: string | URL | Request, init?: RequestInit):
       if (last) nobodyServed();
       // viem's own deadline passed: the request is over, wherever it would go.
       if (last || init?.signal?.aborted) throw failure;
-      markDown(ep, i, "error", "unreachable or too slow", route[i + 1]);
+      if (!trial) markDown(ep, i, "error", "unreachable or too slow", route[i + 1]);
       continue;
     }
     if (verdict === "answer" || last) {
@@ -537,7 +543,7 @@ async function governedFetch(input: string | URL | Request, init?: RequestInit):
     // — and lets go of the answer it is not using, or its connection stays
     // tied up until the collector gets round to it.
     discard(res);
-    if (holdFor(verdict) > 0) markDown(ep, i, verdict, verdict === "down" ? downReason(res.status) : `HTTP ${res.status}`, route[i + 1]);
+    if (holdFor(verdict) > 0 && !trial) markDown(ep, i, verdict, verdict === "down" ? downReason(res.status) : `HTTP ${res.status}`, route[i + 1]);
   }
   // The last endpoint returns or throws, unless it is a reserve that is no help.
   nobodyServed();

@@ -946,6 +946,16 @@ owner-approved session. The app displays **Waiting for Solana worker** when an
 enabled strategy has no recent worker heartbeat. Adding this role does not
 provision or start a hosted service.
 
+Before a memecoin is bought with real money, the whole buy is run once without
+money on the node (`eth_simulateV1`), and then the sale of what it brings
+(`worker/src/buy-rehearsal.ts`). What would not land, could not be sold again,
+comes back far too short or burns too much is not bought, and a buy nobody can
+try is not bought either. On by default; `MERRYMEN_BUY_REHEARSAL=0` turns it off.
+Ask the house endpoint once by hand for `eth_simulateV1` before a deploy: where it
+does not offer it, every such buy hangs on the public address, which often
+refuses. The log line `[rehearsal] NOBODY BUYS`, at most once an hour, says that
+real buys are being refused because no node answers.
+
 ### Solana (off in production)
 
 Merging the Solana work deploys nothing and turns nothing on. Production keeps
