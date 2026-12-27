@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
 import { CASH, GRANT_TRENCHER, MERRYMEN_TOKEN, STOCK_TOKENS, TRADEABLE_SYMBOLS, TRADEABLE_V2, type StoredGrant } from "@merrymen/core";
 import { fakeChain } from "@/lib/chain-testing";
 import type { MarketData } from "@/lib/market";
@@ -218,6 +218,12 @@ test("a chain that refuses costs an answer nothing but the names, and the next o
 const settle = async () => { for (let n = 0; n < 50; n += 1) await new Promise((r) => setImmediate(r)); };
 /** For as long as a slow machine needs, and no longer than ten seconds of the real clock. */
 const until = async (so: () => boolean) => { const began = performance.now(); while (!so() && performance.now() - began < 10_000) await new Promise((r) => setImmediate(r)); };
+/** The clock that no test holds still. */
+const really = globalThis.setTimeout;
+/** Moves the held clock on by a thousandth at a time, with real time in between, until it is so: a slow machine takes longer to get there, and the clock must not run ahead of it. Half a held second at the most. */
+const tickUntil = async (t: TestContext, so: () => boolean) => {
+  for (let n = 0; n < 500 && !so(); n += 1) { await new Promise((r) => really(r, 2)); await settle(); if (!so()) t.mock.timers.tick(1); }
+};
 
 test("a chain that does not answer is waited for two seconds, and its name comes to the next one who asks", async (t) => {
   const owner = await somebody();
@@ -230,12 +236,13 @@ test("a chain that does not answer is waited for two seconds, and its name comes
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let done = false;
   const asked = ask(owner, [slow, NVDA]).finally(() => { done = true; });
-  await until(() => begun);
-  await settle();
-  t.mock.timers.tick(1_999);
+  await tickUntil(t, () => begun);
+  assert.equal(begun, true);
+  // Requests wait a fiftieth of a second for each other, so a little less than two seconds are left from here.
+  t.mock.timers.tick(1_900);
   await settle();
   assert.equal(done, false);
-  t.mock.timers.tick(1);
+  t.mock.timers.tick(100);
   await until(() => done);
   assert.equal(done, true);
   const { status, body } = await asked;
@@ -252,12 +259,11 @@ test("a name is asked for while the market is still silent: the two take no long
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let done = false;
   const asked = about(owner, quick).finally(() => { done = true; });
-  await settle();
-  t.mock.timers.tick(100);
-  await settle();
+  // One after the other, nothing would be asked before the market's four seconds are over.
+  await tickUntil(t, () => chain.asked.requests > 0);
   assert.deepEqual([chain.asked.requests, done], [1, false]);
-  t.mock.timers.tick(3_900);
-  await settle();
+  t.mock.timers.tick(4_000);
+  await until(() => done);
   assert.equal(done, true);
   assert.deepEqual((await asked).token, { symbol: "QUICK", decimals: 18 });
 });
