@@ -45,7 +45,7 @@ describe("the ways", () => {
     assert.match(p.hill(), /Which way beats a coin\?/); assert.deepEqual(words(p), ["Talk", "Just now", "Ranking", "The yard"]); assert.equal(p.container.querySelector(".mw-words [aria-selected=true]")!.textContent, "The yard");
     assert.deepEqual(rows(p).map((r) => flat(r.querySelector("b,.mw-row-t"))), ["A program that learned", "After a sharp fall", "Buying nothing", "A coin-flip", "The hunt as it was"]); assert.match(flat(rows(p)[2]), /^Buying nothingthe line to beat\$100$/); assert.equal(rows(p)[2]!.querySelector("button,a"), null);
     assert.match(flat(rows(p)[1]), /^After a sharp fallahead of 990 of 1,000\$138\.02/); assert.match(p.hill(), /Last look .*73 coins could be bought then\./);
-    for (const k of ["learner", "sharp-fall", "coin-flip", "trencher"]) { await press(p, k); assert.ok(p.container.querySelector(".ag-y-in"), k);(p.hill().match(/\bpaper\b/gi)?.length, 1, "that it is all on paper is said once"); }
+    for (const k of ["learner", "sharp-fall", "coin-flip", "trencher"]) { await press(p, k); assert.ok(p.container.querySelector(".ag-y-in"), k); assert.equal(p.hill().match(/\bpaper\b/gi)?.length, 1, "that it is all on paper is said once"); }
     assert.doesNotMatch(p.hill(), /profitab|proven|\bwins?\b|winner|should buy|\b(he|she|his|her)\b|—/i);
   }));
   it("a loss is told exactly as a gain is: the same things in the same places, as large and in the same colour", () => look(yard(way("learner", 150, { luck: { ok: false } }), way("trencher", 50, { luck: { ok: false } })), async (p) => {

@@ -23,7 +23,7 @@ export const coinAddress = (x: unknown): string | null => addressOf(x) ?? solana
 const KEPT = ["address", "symbol", "name", "picture", "price", "priceAt", "change5m", "change1h", "change24h", "usd5m", "usd1h", "usd24h", "buyers1h", "sellers1h", "buyers24h", "sizeUsd", "valueUsd", "madeAt", "holders", "topTen", "facts", "agree"] as const;
 /** What everybody may see of a coin, as it is sent. */
 export type SeenCoin = Pick<CoinNow, (typeof KEPT)[number]> & { chain: CoinChain };
-export interface SeenMarket { at: number; /** How far each chain was read, in seconds. */ readTo: Partial<Record<CoinChain, number>>; coins: SeenCoin[] }
+export interface SeenMarket { at: number; /** How far each chain was read, in seconds. */ readTo: Partial<Record<CoinChain, number>>; coins: SeenCoin[]; /** Is one of them like the new coins that we counted (counted.ts)? Left out: not known. */ counted?: boolean }
 
 /** Six digits say all there is to say about a price; the other ten are only bytes. */
 const lean = (v: unknown): unknown => (typeof v === "number" && !Number.isInteger(v) ? Number(v.toPrecision(6)) : v);

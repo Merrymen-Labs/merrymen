@@ -45,10 +45,10 @@ const LOST_MS = 10 * 60_000;
 const tells = (m: SeenMarket, nowMs: number): boolean => Object.values(m.readTo).some((to) => nowMs - to * 1000 < LOST_MS) && m.coins.some((c) => c.usd1h !== null);
 
 /** Null: there is no finder here, or it does not answer, or it has nothing to say. Then the Market is the one it always was. */
-export function useSeen(): { rows: FoundRow[] | null; nowMs: number; old: ReturnType<typeof oldOf> } | null {
+export function useSeen(): { rows: FoundRow[] | null; nowMs: number; old: ReturnType<typeof oldOf>; counted: boolean } | null {
   const { offered } = useFrame(), { mine } = useOwner(), { got, why, nowMs } = useAsked<SeenMarket>(offered.finder ? "/api/coins" : null), held = mine?.positions;
   const rows = useMemo(() => (got ? rowsOfSeen(got.body, (held ?? []).map((p) => ({ token: p.token, names: [p.symbol, p.displaySymbol] }))) : null), [got, held]), old = oldOf(got, nowMs);
-  return !offered.finder || (got ? !tells(got.body, nowMs) : why) ? null : { rows, nowMs, old };
+  return !offered.finder || (got ? !tells(got.body, nowMs) : why) ? null : { rows, nowMs, old, counted: got?.body.counted === true };
 }
 
 /** One coin. `off`: nothing was asked. */

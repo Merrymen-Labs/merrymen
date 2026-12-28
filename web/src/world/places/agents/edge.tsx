@@ -6,11 +6,11 @@ import { useFrame } from "../../frame/frame";
 import { isCalm, Words } from "../../kit";
 import { useWords } from "../../words";
 import { keepAgentsWord, WORD_HREF, type AgentsWord } from "./last-word";
-import { useYard } from "./useYard";
+import { useAnyYard } from "./useYard";
 import { AGENTS, YARD } from "./words";
 
 export function Edge({ value }: { value: AgentsWord }) {
-  const say = useWords("agents", AGENTS), inYard = useWords("yard", YARD), yard = useYard().state === "on", { go } = useFrame(), room = useGroupChatSupported();
+  const say = useWords("agents", AGENTS), inYard = useWords("yard", YARD), yard = useAnyYard() === true, { go } = useFrame(), room = useGroupChatSupported();
   useEffect(() => { keepAgentsWord(value); }, [value]);
   const items = [...(room === false ? (["now", "ranking"] as const) : (["talk", "now", "ranking"] as const)).map((id) => ({ id: id as AgentsWord, label: say(id) as string })), ...(yard ? [{ id: "yard" as const, label: inYard("word") as string }] : [])];
   const box = useMoving(items.length);

@@ -14,7 +14,7 @@ import type { CoinFactName } from "@merrymen/core";
 import { waysOfSeen, type FoundRow } from "../../logic/coins";
 import { agoInFull, agoWords } from "../../logic/when";
 import { useWords } from "../../words";
-import { ChainMark, type BothWords } from "./both";
+import { ChainMark, Count, type BothWords } from "./both";
 import { Facts } from "./facts";
 import { change, changeSaid, many, price, short, tone } from "./figures";
 import { landOf } from "./land";
@@ -57,6 +57,7 @@ export function Far({ id }: { id: string }) {
         <p className="mw-sr">{land ? say("landSaid", { span: s, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) }) : why}</p>
         {old.filter((x) => x.chain === row.chain).map((x) => <p key={x.chain} className="mk-plainly">{own("old", { chain: own(x.chain), ago: agoInFull(x.atMs, nowMs) })}</p>)}
         <Agree row={row} say={own} />
+        {one.counted ? <Count of={one.counted} say={own} /> : null}
         <Facts row={row} holders={null} nowMs={nowMs} stood={stood} say={say} />
         <Checked seen={{ state, one, nowMs }} say={own} />
         <div className="mk-whose"><div className="mk-address"><Address value={id} label={say("address")} /></div>{row.name && row.name !== row.label ? <p className="mk-small">{say("whole", { name: row.name })}</p> : null}</div>

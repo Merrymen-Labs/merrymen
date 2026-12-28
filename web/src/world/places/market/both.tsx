@@ -9,6 +9,7 @@ import { useFrame } from "../../frame/frame";
 import { Gold, Mist, Say } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { inTurn, type CoinChain, type FoundRow } from "../../logic/coins";
+import type { Counted } from "../../logic/counted";
 import type { Order, Span } from "../../logic/market-rows";
 import { coinHref } from "../../logic/place";
 import { agoInFull, ageWords, lasted } from "../../logic/when";
@@ -43,7 +44,7 @@ function useStill(all: FoundRow[] | null, list: List, order: Order, span: Span, 
 /** Null: no finder here, or it does not answer. `rows` null: its first answer is on the way. */
 export function useBoth(seen: ReturnType<typeof useSeen>, list: string, order: Order, span: Span) {
   const of: List = list === "fresh" ? "fresh" : "trending", { still, key, letIn } = useStill(seen?.rows ?? null, of, order, span, seen?.nowMs ?? 0);
-  return seen && (list === "fresh" || list === "trending") ? { list: of, rows: still?.rows ?? null, came: still?.came ?? [], /** All of these were made since somebody began to look. Else some only rose into the list. */ born: still?.born ?? true, key, letIn, nowMs: seen.nowMs, old: seen.old } : null;
+  return seen && (list === "fresh" || list === "trending") ? { list: of, rows: still?.rows ?? null, came: still?.came ?? [], /** All of these were made since somebody began to look. Else some only rose into the list. */ born: still?.born ?? true, key, letIn, nowMs: seen.nowMs, old: seen.old, counted: seen.counted } : null;
 }
 export type Both = NonNullable<ReturnType<typeof useBoth>>;
 
@@ -59,12 +60,17 @@ export function BothList({ both, order, span, spans, pick, say, foot }: { both: 
   return <>
     {list === "fresh" ? <Say as="h2" size="m">{own("newSay")}</Say> : rows.length ? <Sort say={say} order={order} span={span} spans={spans} pick={pick} /> : <Say as="h2" size="m">{own("none")}</Say>}
     {old.map((o) => <p key={o.chain} className="mk-old">{own("old", { chain: own(o.chain), ago: agoInFull(o.atMs, nowMs) })}</p>)}
+    {list === "fresh" && both.counted && <Count of="new" say={own} />}
     <JustIn came={came} born={born} nowMs={nowMs} say={own} more={say} onPut={both.letIn} />
     {rows.length ? <p className="mk-heads mk-heads-b" aria-hidden="true"><span>{own("colPrice")}</span><span data-why={(list === "trending" && byBuyers) || undefined}>{own("colBuyers")}</span><span data-why={!byBuyers || undefined}>{own("colTraded")}</span></p> : list === "fresh" ? <p className="mk-old">{own("noneNew")}</p> : null}
     <ul ref={box} className="mk-rows">{rows.map((r, i) => <FoundLine key={r.id} row={r} span={over} light={lights[i]! as Light} nowMs={nowMs} say={say} own={own} />)}</ul>
     <div className="mk-foot">{foot}<p>{own(list === "fresh" ? "newBar" : "bar")}{list === "trending" && order !== "newest" ? ` ${own("turns")}` : ""}</p><p>{say("buyersNote")}</p></div>
   </>;
 }
+
+/** What became of the coins that we counted, with when that was and who counted. */
+const COUNTED = { new: "countedNew", hand: "countedHand" } as const;
+export const Count = ({ of, say }: { of: Counted; say: BothWords }) => <p className="mk-counted">{say(COUNTED[of])} <i>{say("countedHow")}</i></p>;
 
 /** Under its name the figures, and room for what is not certain about it. Both are always there, so nothing below ever moves when an answer comes. */
 function FoundLine({ row: r, span, light, nowMs, say, own }: { row: FoundRow; span: Span; light: Light; nowMs: number; say: Words; own: BothWords }) {

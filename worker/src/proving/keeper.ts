@@ -38,13 +38,17 @@ export interface KeeperDeps {
   spawn?: (command: string, args: string[], o: object) => ChildProcess;
 }
 
+type Child = Pick<ChildProcess, "send" | "connected">;
 /** Start it, once. The answer stops it; null when it is off. Never throws. */
-export function startProving(d: KeeperDeps): (() => void) | null {
-  if (!provingOn(d.env)) return null;
+export const startProving = (d: KeeperDeps): (() => void) | null => (provingOn(d.env) ? keep(d, { name: "proving ground", tag: "[proving]", file: CHILD, env: bareEnv(d.env), answer: (child, m) => answer(d.db, child, m) }) : null);
+
+export interface Kept { name: string; tag: string; file: string; env: Record<string, string>; answer: (child: Child, m: unknown) => Promise<void> }
+/** A process of its own, started again whenever it ends. */
+export function keep(d: KeeperDeps, { name, tag, file, env, answer }: Kept): () => void {
   let wait = FIRST_WAIT_MS, stopped = false, timer: NodeJS.Timeout | null = null, proc: ChildProcess | null = null;
   const later = (why: string): void => {
     if (stopped || timer) return;
-    d.log(`proving ground: ${why}; started again in ${Math.round(wait / 60_000)} min`);
+    d.log(`${name}: ${why}; started again in ${Math.round(wait / 60_000)} min`);
     timer = setTimeout(() => { timer = null; run(); }, wait);
     timer.unref();
     wait = Math.min(LONGEST_WAIT_MS, wait * 2);
@@ -53,14 +57,14 @@ export function startProving(d: KeeperDeps): (() => void) | null {
     const began = Date.now();
     let mine: ChildProcess;
     try {
-      mine = (d.spawn ?? spawnProcess)(process.execPath, ["--max-old-space-size=256", "--import", "tsx", CHILD], { cwd: d.cwd, env: bareEnv(d.env), stdio: ["ignore", "pipe", "pipe", "ipc"] });
+      mine = (d.spawn ?? spawnProcess)(process.execPath, ["--max-old-space-size=256", "--import", "tsx", file], { cwd: d.cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     } catch (e) { return later(`it could not be started (${(e as NodeJS.ErrnoException).code ?? "unknown"})`); }
     proc = mine;
     try { if (mine.pid) os.setPriority(mine.pid, 10); } catch { /* A process at the usual priority is no fault. */ }
-    d.relay(mine.stdout, process.stdout, "[proving]");
-    d.relay(mine.stderr, process.stderr, "[proving]");
+    d.relay(mine.stdout, process.stdout, tag);
+    d.relay(mine.stderr, process.stderr, tag);
     let turn: Promise<void> = Promise.resolve();
-    mine.on("message", (m: unknown) => { turn = turn.then(() => answer(d.db, mine, m)); });
+    mine.on("message", (m: unknown) => { turn = turn.then(() => answer(mine, m)); });
     const gone = (why: string) => { if (proc !== mine) return; proc = null; if (Date.now() - began > LONGEST_WAIT_MS) wait = FIRST_WAIT_MS; later(why); };
     mine.on("error", () => gone("it could not be started"));
     mine.on("exit", (code) => gone(`it ended (${code ?? "stopped"})`));
@@ -70,7 +74,7 @@ export function startProving(d: KeeperDeps): (() => void) | null {
 }
 
 /** One message of the child: a page of rows, or something to write down. Whatever goes wrong is its answer, and it ends itself. */
-export async function answer(open: () => Promise<Db>, child: Pick<ChildProcess, "send" | "connected">, m: unknown): Promise<void> {
+export async function answer(open: () => Promise<Db>, child: Child, m: unknown): Promise<void> {
   const { id, asked, after, save } = (m ?? {}) as { id?: number; asked?: Asked; after?: (string | number)[]; save?: Batch };
   if (typeof id !== "number") return;
   let said: { id: number; rows?: unknown[]; error?: string };

@@ -260,6 +260,7 @@ import { makeMcpBackground } from "./mcp/background";
 import { finderOn, startCoinFile } from "./coin-file";
 import { startFastLane } from "./fast-lane";
 import { startProving } from "./proving/keeper";
+import { startRecord } from "./proving/record/keeper";
 import { childProcessBrokerPort, createDirectBroker, serveBrokerRequests } from "./fomo/broker";
 import { answerReadingsPerDay, attachFlowBroker, flowFor, flowRuntimeNow as flowRuntimeFor, type FlowRuntime } from "./orchestrator-flow";
 import { FLOW_BROKER_ENV } from "./flow-broker";
@@ -13334,6 +13335,8 @@ let groupChatKnobs: GroupChatEnv | null = null;
 let mcpBackground: (() => void) | null = null;
 /** The proving ground's process, started on the first reconcile pass when MERRYMEN_PROVING=1 (worker/src/proving/keeper.ts). */
 let proving: (() => void) | null = null;
+/** The three public records, the same way, when MERRYMEN_RECORD=1 (worker/src/proving/record/keeper.ts). */
+let record: (() => void) | null = null;
 /** The coin finder's list for the agents, on a clock of its own from the first reconcile pass when MERRYMEN_FINDER=1 (worker/src/coin-file.ts). */
 let coinFile: (() => void) | null = null;
 /** The fast look at held coins, on a clock of its own beside it (worker/src/fast-lane.ts). */
@@ -15001,6 +15004,7 @@ export async function runOrchestrator(): Promise<void> {
       // THE PROVING GROUND: ways of trading tried on paper, in a process of its
       // own that is handed no key and no agent. Started once, never awaited.
       proving ??= startProving({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log, cwd: ROOT, relay: relayChildOutput });
+      record ??= startRecord({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log, cwd: ROOT, relay: relayChildOutput });
       // THE COINS THE FINDER SEES, as one file the agents read. Started once, never awaited.
       coinFile ??= startCoinFile({ env: process.env, home: merrymenHome(), db: () => makePgDb(process.env.DATABASE_URL!), log });
       // A held coin that moves is told to whoever holds it here, within seconds. Started once, never awaited.

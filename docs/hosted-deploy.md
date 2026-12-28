@@ -283,6 +283,33 @@ that anybody can read, and the web service needs nothing set for it.
 | `MERRYMEN_PROVING` | orchestrator | off | `1` starts it |
 | `MERRYMEN_PROVING_RPC` | orchestrator | a free public address | where it reads the chain. Not the agents' address: its questions would count against theirs |
 
+### The three records (off by default)
+
+Three rules on pretend money at the perps venue's real order books, written down
+line by line for anybody to read: the average of 600 ways of trading coins and
+indexes, the jump on company results, and a day rule kept to compare. All rules
+are in `worker/src/proving/record/rules.ts`, and their fingerprint is in the
+first line of each record. **A changed rule needs a new number** in that file;
+with other rules under the same number the program does not go on.
+
+It runs in a process of its own of about 130 MB, and 350 MB for the moment in
+which `patient` is worked out, every four hours. It is handed no key, no
+database address and no agent, and sends no order. It reads the venue (at most 11
+questions a minute), Binance's public prices, Yahoo and the SEC; a round for which
+one of them is silent is written down as missed. Before its first round `patient`
+reads the hours since its rules were made, `day` the last 32 days, about 15
+minutes. Lines go into `record_lines`, which refuses to change or delete one. Of
+two keepers during a deploy one is turned away and comes back after five minutes.
+`GET /api/proving/record` is what everybody reads, and
+`GET /api/proving/record/lines?record=patient&number=1&after=0` gives every line as
+it was written, 500 at a time: the SHA-256 of a line is the `prev` of the next, and
+that of the last one is the fingerprint on the page. The web service needs nothing
+set for either.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_RECORD` | orchestrator | off | `1` starts it. Off again, the records stop where they are and stay readable |
+
 ### The Bitquery lane (optional; off without its key)
 
 DEX flow for a coin over 5, 15 and 60 minutes, the venue split, the largest

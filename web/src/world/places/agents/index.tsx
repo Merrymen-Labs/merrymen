@@ -12,15 +12,15 @@ import { WORD_HREF } from "./last-word";
 import { Now } from "./now";
 import { Ranking } from "./ranking";
 import { Talk } from "./talk";
-import { useAskYard, useYard } from "./useYard";
+import { useAnyYard, useAskYard } from "./useYard";
 import { YardPage } from "./yard";
 
 export default function Agents() {
-  const { here, go } = useFrame(), room = useGroupChatSupported(), noRoom = here.page === "talk" && !room, yard = useYard(), noYard = here.page === "yard" && (yard.state === "off" || yard.state === "unread");
+  const { here, go } = useFrame(), room = useGroupChatSupported(), noRoom = here.page === "talk" && !room, noYard = useAnyYard() === false && here.page === "yard";
   useAskYard();
   // An install with one agent has no room to talk in. The fire then opens on what they just did.
   useEffect(() => { if (noRoom) go(WORD_HREF.now, { replace: true }); }, [noRoom, go]);
   useEffect(() => { if (noYard) go(WORD_HREF.ranking, { replace: true }); }, [noYard, go]);
-  if (here.page === "yard" && !noYard) return <YardPage yard={yard.state === "on" ? yard.yard : null} />;
+  if (here.page === "yard" && !noYard) return <YardPage />;
   return here.page === "now" ? <Now /> : here.page === "ranking" || noYard ? <Ranking /> : here.page === "agent" && here.id ? <Agent key={here.id} slug={here.id} /> : <Talk />;
 }

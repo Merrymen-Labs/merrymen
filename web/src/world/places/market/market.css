@@ -17,6 +17,7 @@
 .mk-sort .mw-say { text-align: start; }
 .mk-how:not(:empty) { padding: 12px 0 2px; }
 .mk-how .mw-pegs { gap: 4px 8px; }
+.mk-counted { margin: 12px 0 18px; font-size: 16px; line-height: 1.42; color: var(--soft); text-wrap: pretty; } .mk-counted i { font-style: normal; font-size: 15px; color: var(--quiet); }
 .mk-old { margin: 4px 0 0; font-size: 16px; line-height: 1.35; font-weight: 600; color: var(--soft); }
 .mk-or { margin: 12px 0 0; font-size: 17px; line-height: 1.5; color: var(--soft); }
 .mk-part { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 0 0; font: 800 calc(24px / var(--big-k)) / 1.15 var(--big); color: var(--on); } .mk-part > .mw-gold { flex: none; font: 650 16px/1.2 var(--say); }

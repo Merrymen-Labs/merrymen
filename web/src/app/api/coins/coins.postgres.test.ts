@@ -111,3 +111,12 @@ test("what agents can buy a coin through: a pool with its money, nothing at all,
   assert.equal((await page(at(1))).way, null); assert.ok(!("way" in (await page(at(2))))); assert.deepEqual((await page(at(6))).way, { sizeUsd: 6 }); assert.ok(!("way" in (await page(BONK))));
   delete process.env.MERRYMEN_FINDER; try { assert.equal((await waysInOf([at(1)])).size, 0); } finally { process.env.MERRYMEN_FINDER = "1"; }
 });
+
+test("which of the counted coins one on Solana is like comes from the exchange of its pool and its age, and the list says it only of a coin that stands in it", { skip }, async () => {
+  const NEW = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", OLD = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", busy = { chain: SOL, shown: true, price: 1, priceAt: NOW, usd1h: 5e6, buys1h: 400, sells1h: 200, buyers1h: 300, sizeUsd: 1e6 };
+  const ids = await S.saveCoins(db, [NEW, OLD].map((address) => ({ chain: SOL, address, symbol: "X", firstSeen: NOW }))), young = ids.get(NEW)!, old = ids.get(OLD)!, pool = (address: string, coinId: number, venue: string) => S.savePools(db, [{ chain: SOL, address, coinId, venue, fee: null, hook: null, quote: "SOL", coinFirst: true, spacing: null, goal: null, madeAt: NOW }]);
+  const of = async (id: string) => { await later(); return (await read<SeenOne>(await one(id))).body.counted; }, inList = async () => { await later(); return (await all()).body.counted; };
+  await S.saveNow(db, [{ ...busy, coinId: old, madeAt: NOW - 3 * 86_400 }]); assert.equal(await inList(), false); assert.equal(await of(OLD), null, "no pool is known"); await pool("poolold", old, "pumpswap"); assert.equal(await of(OLD), null, "too old to be like the new ones");
+  await S.saveNow(db, [{ ...busy, coinId: young, madeAt: NOW - 40 * 60 }]); assert.equal(await inList(), false); await pool("poolnew", young, "raydium"); assert.equal(await inList(), false); assert.equal(await of(NEW), null);
+  await pool("poolnew2", young, "pumpswap"); await db.prepare("UPDATE pool SET size_at = ? WHERE address = 'poolnew2'").run(NOW); assert.equal(await inList(), true); assert.equal(await of(NEW), "hand"); assert.equal(await of(FROG), undefined, "nothing is said about Robinhood Chain");
+});

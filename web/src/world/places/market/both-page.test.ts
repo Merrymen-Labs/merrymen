@@ -156,4 +156,16 @@ describe("a coin on Solana", () => {
     await visit(`/t/${BONK}`, server(null), (p) => assert.ok(p.hill().includes(say("unseen")))); forgetSeen();
     await visit(`/t/${BONK}`, server(null, null), (p) => { assert.ok(p.hill().includes(say("unread"))); assert.ok(!p.hill().includes(say("unseen"))); });
   });
+  it("what became of the coins that we counted is said only where this one is like them, with when it was counted", async () => {
+    for (const [counted, line] of [["new", "countedNew"], ["hand", "countedHand"]] as const) { await visit(`/t/${BONK}`, server(null, one({ counted })), (p) => { assert.ok(p.hill().includes(say(line)), line); assert.ok(p.hill().includes(say("countedHow"))); }); forgetSeen(); }
+    for (const o of [{ counted: null }, {}]) { await visit(`/t/${BONK}`, server(null, one(o)), (p) => assert.equal(p.container.querySelector(".mk-counted"), null)); forgetSeen(); }
+  });
+});
+
+describe("the list of what just came in", () => {
+  it("says once what becomes of most of them, where one of them is like those that were counted, and points at none", async () => {
+    const both = [coin(), bonk()], said = (p: Page) => [...p.container.querySelectorAll(".mk-counted")].map((e) => e.textContent);
+    await visit("/markets#new", server(list(both, { counted: true })), (p) => { assert.deepEqual(said(p), [`${say("countedNew")} ${say("countedHow")}`]); assert.equal(p.container.querySelector(".mk-rows .mk-counted"), null); }); forgetSeen();
+    for (const [at, o] of [["/markets#new", { counted: false }], ["/markets#new", {}], ["/markets", { counted: true }]] as const) { await visit(at, server(list(both, o)), (p) => assert.deepEqual(said(p), [], at)); forgetSeen(); }
+  });
 });

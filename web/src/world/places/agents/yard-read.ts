@@ -14,11 +14,11 @@ export interface Way { key: WayKey; days: number | null; trades: number | null; 
 export interface Yard { at: number | null; start: number; flippers: number | null; coins: number | null; need: { days: number | null; trades: number | null; ahead: number | null; sure: number | null; every: number | null }; /** The best first, and whoever has no figure last. */ ways: Way[] }
 export type Read = { state: "off" } | { state: "unread" } | { state: "on"; yard: Yard };
 
-type Bag = Record<string, unknown>;
-const bag = (x: unknown): Bag => (x && typeof x === "object" && !Array.isArray(x) ? (x as Bag) : {});
-const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
-const some = (x: unknown): number | null => { const n = num(x); return n !== null && n >= 0 ? n : null; };
-const whole = (x: unknown): number | null => { const n = some(x); return n !== null && Number.isInteger(n) ? n : null; };
+export type Bag = Record<string, unknown>;
+export const bag = (x: unknown): Bag => (x && typeof x === "object" && !Array.isArray(x) ? (x as Bag) : {});
+export const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+export const some = (x: unknown): number | null => { const n = num(x); return n !== null && n >= 0 ? n : null; };
+export const whole = (x: unknown): number | null => { const n = some(x); return n !== null && Number.isInteger(n) ? n : null; };
 const holds = (x: unknown): Holds => (typeof x === "boolean" ? x : null);
 /** "2026-09-01" as the noon of that day: whoever reads it west or east of here reads the same day. */
 export function dayMs(x: unknown): number | null { const m = typeof x === "string" ? /^(\d{4})-(\d\d)-(\d\d)$/.exec(x) : null; if (!m) return null; const ms = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, 12); return new Date(ms).toISOString().slice(0, 10) === x ? ms : null; }

@@ -17,6 +17,11 @@ export const BOTH = {
   turns: "The two chains take turns, so that neither hides the other.",
   old: "{chain} was last read {ago}. Its prices are from then.",
 
+  // what became of the coins that we counted (logic/counted.ts): never said as if one without a sentence were better
+  countedNew: "Most new coins on Solana end within hours. Of 100 that were traded busily in their first half hour, about 45 were lost 40 minutes later and about 90 after six hours.",
+  countedHand: "As far as we can see, somebody set its pool up by hand, without the launch curve of pump.fun. Of 100 new coins like that, 97 were lost after six hours.",
+  countedHow: "Lost: nobody bought it back, or for less than half. Our own count, 1 to 21 September 2026.",
+
   // the page of a coin on Solana
   reading: "I'm looking for it.", unread: "This coin could not be read just now. We go on asking.",
   unseen: "We have not seen this coin.", unseenWhy: "Look at the address again, letter by letter. On Solana a small letter and a capital are two different ones.",

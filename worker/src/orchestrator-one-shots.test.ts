@@ -50,6 +50,7 @@ describe("every orchestrator one-shot is counted from the commit that adds it", 
     "startFlatPrice", // every pass, a standing feature behind MERRYMEN_PLAN: it reads what was paid for each agent, and is null while that is unset (plan/pass.ts)
     "startFomoPass", // every pass, a standing feature behind its own opt-in (MERRYMEN_FOMO_ENABLED, docs/fomo.md): research only, it places no order
     "startProving", // once, a standing feature behind MERRYMEN_PROVING: ways of trading on paper, in a process of its own (proving/keeper.ts)
+    "startRecord", // once, a standing feature behind MERRYMEN_RECORD: three rules on pretend money, written down for everybody (proving/record/keeper.ts)
     "startCoinFile", // once, a standing feature behind MERRYMEN_FINDER: the coin finder's list as one file for the agents, read only (coin-file.ts)
     "startFastLane", // once, behind MERRYMEN_FINDER as well: a held coin that moved is told to the agent that holds it, a hint and never an order (fast-lane.ts)
     // MERRYMEN_RESUME_PREVIEW / _APPROVE / _REVOKE: the staged rollout's own admission controls (ledger-resume.ts,
