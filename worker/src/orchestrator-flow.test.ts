@@ -379,9 +379,9 @@ describe("the orchestrator's wiring", () => {
     assert.match(spawnChild, /attachFomoBroker\(tenant, proc\);[\s\S]{0,300}attachFlowBroker\(flowRuntimeNow\(\)\.service, tenant, proc, smartAccount, log\);/);
   });
 
-  it("does not open an IPC channel of its own: the spawn's stdio is still Fomo's decision", () => {
+  it("does not open an IPC channel of its own: the spawn's stdio is the same for every Spot worker", () => {
     // A Perps worker's spawn opens none at all: it asks nothing of either broker.
-    assert.match(SRC, /stdio: perpsSlot \|\| fomoBootNow\(\)\.off \? \["ignore", "pipe", "pipe"\] : \["ignore", "pipe", "pipe", "ipc"\]/);
+    assert.match(SRC, /stdio: perpsSlot \? \["ignore", "pipe", "pipe"\] : \["ignore", "pipe", "pipe", "ipc"\]/);
   });
 
   it("says the lane's switches at boot, right after Fomo's", () => {

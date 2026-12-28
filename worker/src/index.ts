@@ -422,6 +422,7 @@ import { gatewayTokenForDiscovery } from "./venues/bitquery";
 import { finderOn, finderPools } from "./coin-file";
 import { createFastLane } from "./fast-lane";
 import { processFlowPort } from "./flow-broker";
+import { tellSupervisorOfNews } from "./ledger-news";
 import { DISCOVERY_SCREEN, fetchGeckoPools, readTokenPools, type ScreenLimits, type GeckoPool } from "./venues/geckoterminal";
 import { createMemecoinScout, nullScout } from "./strategist/memecoin-scout";
 import { readCurvePrices } from "./venues/curve-prices";
@@ -1057,6 +1058,7 @@ async function main() {
   const fomoPort = processBrokerPort();
   // Self-hosted, the install's own key decides too (read at boot: adding one takes a restart).
   const fomoOff = childFomoOff(isHostedMode(), fomoPort, process.env, cfg.fomoApiKey ?? null);
+  tellSupervisorOfNews(isHostedMode());
   const fomoChild = new FomoChild({
     broker: () => fomoBroker,
     off: () => fomoOff,

@@ -206,16 +206,11 @@ const LOG_TABLES = [
  */
 const DECISION_LOOKBACK_SEC = 300;
 
-/**
- * How far back a trade's resolution is still worth chasing.
- *
- * A UserOp that has not resolved in six hours is not late, it is stranded, and
- * that is inflight-reconcile.ts's problem rather than the mirror's.
- */
-const RESYNC_WINDOW_SEC = 6 * 3600;
+/** Trades of one account that wait for their outcome, looked up per pass, the newest first. Only a book gone wrong has so many. */
+const WAITING_LIMIT = 2_000;
 
-/** Rows examined per resync pass. Bounded so a long outage cannot stall a tick. */
-const RESYNC_LIMIT = 200;
+/** The tables whose new row is news to the owner. A valuation is written every tick and is not, and the state of a class position or of the agent is nothing the owner's book shows (/api/feed). */
+const NEWS_TABLES: ReadonlySet<string> = new Set(["trades", "events", "posts", "flows"]);
 
 /**
  * Where each tenant's copy has got to.
@@ -295,6 +290,8 @@ export interface MirrorReport {
   hasMore?: boolean;
   /** Set when the child's ledger could not be opened at all. */
   skipped?: string;
+  /** Something its owner sees is on the shared side now that was not before: a trade or its outcome, an event, a post, a decision, a holding. */
+  news?: boolean;
 }
 
 /** The `copied` keys that count rows read and deliberately NOT inserted. */
@@ -720,6 +717,7 @@ export async function mirrorTenant(args: {
   const failed: Record<string, string> = {};
   const restarted: Record<string, { was: number }> = {};
   let hasMore = false;
+  let news = false;
   let budgetSettlementColumn: boolean | undefined;
   const hasBudgetSettlement = async () => {
     if (budgetSettlementColumn !== undefined) return budgetSettlementColumn;
@@ -775,7 +773,7 @@ export async function mirrorTenant(args: {
         .prepare(`SELECT last_id, last_stamp FROM mirror_state WHERE tenant = ? AND table_name = ?`)
         .get(tenant, table)) as { last_id: number; last_stamp: number | null } | undefined;
       let from = Number(mark?.last_id ?? 0);
-      const witnessed =
+      let witnessed =
         mark?.last_stamp === null || mark?.last_stamp === undefined ? null : Number(mark.last_stamp);
 
       // ── THE CURSOR OUTLIVES THE LEDGER IT POINTS INTO ──────────────────────
@@ -884,6 +882,7 @@ export async function mirrorTenant(args: {
                  ON CONFLICT (tenant, table_name) DO UPDATE SET last_stamp = excluded.last_stamp`,
               )
               .run(tenant, table, from, at.s, nowSec);
+            witnessed = at.s === null ? null : Number(at.s);
           }
         }
       }
@@ -1026,19 +1025,27 @@ export async function mirrorTenant(args: {
         // THE WITNESS MOVES WITH THE WATERMARK, in the same transaction and for
         // the same reason: a cursor whose stamp belongs to a different row is
         // exactly the state this column exists to make impossible.
-        await db
+        //
+        // ONLY FROM WHERE THIS COPY BEGAN. The lease keeps two supervisors off
+        // one book, but if they ever copy it at once, the one that commits
+        // second waits here for the first, finds the mark somewhere else, and
+        // takes its rows back: most of these tables have no key that would.
+        const { changes } = await db
           .prepare(
             `INSERT INTO mirror_state (tenant, table_name, last_id, last_stamp, updated_at)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (tenant, table_name) DO UPDATE SET last_id = excluded.last_id,
-               last_stamp = excluded.last_stamp, updated_at = excluded.updated_at`,
+               last_stamp = excluded.last_stamp, updated_at = excluded.updated_at
+             WHERE mirror_state.last_id = ? AND COALESCE(mirror_state.last_stamp, -1) = ?`,
           )
-          .run(tenant, table, highest, rows[rows.length - 1]![stamp] ?? null, nowSec);
+          .run(tenant, table, highest, rows[rows.length - 1]![stamp] ?? null, nowSec, Number(mark?.last_id ?? 0), witnessed ?? -1);
+        if (!changes) throw new Error("another copy of this book was there first");
       });
       // Rows that ARRIVED, and beside them the ones deliberately not copied —
       // printed by the orchestrator like every other key here, so a redeploy's
       // re-recorded ops show up as what they are rather than as a quiet pass.
       copied[table] = rows.length - alreadyHeld;
+      if (NEWS_TABLES.has(table) && rows.length > alreadyHeld) news = true;
       if (alreadyHeld > 0) copied[`${table}_already_mirrored`] = alreadyHeld;
     } catch (e) {
       // One table failing is one table's worth of lag, not a reason to abandon
@@ -1067,9 +1074,17 @@ export async function mirrorTenant(args: {
   // That guard is the whole correctness argument — it is the same key and the
   // same condition addTrade uses at the source, so this pass can only ever
   // convert a submitted row into its resolution, never rewrite a settled one.
-  // It also makes the pass idempotent for free: once a row is resolved the
-  // UPDATE matches nothing, so re-reading the same window costs one bounded
-  // SELECT and N no-op updates.
+  // It also makes the pass idempotent for free: a row that is resolved is not
+  // asked for again.
+  //
+  // ASKED FROM THE SIDE THAT WAITS. It used to read the child's newest 200
+  // settled trades of the last six hours and try each of them against the
+  // shared tape, on every pass: an outcome that came later than that, or behind
+  // 200 others, was never looked at again, and the trade stood as "sent" for
+  // good. The shared tape knows which trades of this account still wait
+  // (trades_waiting in store.ts), they are few, and each is one seek in the
+  // child's own index, however old it is. So one that stood still under the old
+  // rule is settled too, and a book from before any of this needs no new column.
   //
   // THE SAME SPELLINGS AS THE DUPLICATE SEEK ABOVE. That seek now refuses a
   // copy spelt the other way on every pass, so this UPDATE is the only road
@@ -1088,17 +1103,30 @@ export async function mirrorTenant(args: {
   try {
     const hasSettlement = await hasBudgetSettlement();
     const hasFee = await hasTradeFee();
-    const resolved = (await child
-      .prepare(
-        `SELECT agent_id, user_op_hash, tx_hash, status, reject_rule, decision_id,
-                fill_side, fill_qty_raw, fill_price_usd, realized_pnl_usdg, basis_source,
-                gas_wei, sponsored_gas_wei, gas_usdg, gas_units, fill_cash_usdg, fill_symbol${hasFee ? ", trade_fee_usdg" : ""}${hasSettlement ? ", budget_settled_at" : ""}
-           FROM trades
-          WHERE user_op_hash IS NOT NULL AND status <> 'submitted'
-            AND (created_at > ?${hasSettlement ? " OR budget_settled_at > ?" : ""})
-          ORDER BY id DESC LIMIT ?`,
-      )
-      .all(nowSec - RESYNC_WINDOW_SEC, ...(hasSettlement ? [nowSec - RESYNC_WINDOW_SEC] : []), RESYNC_LIMIT)) as Record<string, unknown>[];
+    const accounts = (await child.prepare("SELECT DISTINCT agent_id FROM trades").all()) as { agent_id: string }[];
+    const outcome = child.prepare(
+      `SELECT agent_id, user_op_hash, tx_hash, status, reject_rule, decision_id,
+              fill_side, fill_qty_raw, fill_price_usd, realized_pnl_usdg, basis_source,
+              gas_wei, sponsored_gas_wei, gas_usdg, gas_units, fill_cash_usdg, fill_symbol${hasFee ? ", trade_fee_usdg" : ""}${hasSettlement ? ", budget_settled_at" : ""}
+         FROM trades
+        WHERE agent_id IN (?, ?, ?) AND user_op_hash IN (?, ?) AND status <> 'submitted'
+        ORDER BY id DESC LIMIT 1`,
+    );
+    const resolved: Record<string, unknown>[] = [];
+    for (const account of accounts) {
+      const waiting = (await shared
+        .prepare(
+          `SELECT agent_id, user_op_hash FROM trades
+            WHERE agent_id IN (?, ?, ?) AND status = 'submitted' AND user_op_hash IS NOT NULL
+            ORDER BY id DESC LIMIT ?`,
+        )
+        .all(...spellingsOf(account).slice(0, 3), WAITING_LIMIT)) as Record<string, unknown>[];
+      for (const w of waiting) {
+        const row = (await outcome.get(...spellingsOf(w))) as Record<string, unknown> | undefined;
+        // Under the key it waits by, so the UPDATE below meets it whichever way the child spells it.
+        if (row) resolved.push({ ...row, agent_id: w.agent_id, user_op_hash: w.user_op_hash });
+      }
+    }
     if (resolved.length) {
       let n = 0;
       await shared.tx(async (db) => {
@@ -1136,7 +1164,10 @@ export async function mirrorTenant(args: {
       });
       // Only when something actually moved — otherwise every pass would report
       // work on a fleet that has nothing left to resolve.
-      if (n > 0) copied.trades_resolved = n;
+      if (n > 0) {
+        copied.trades_resolved = n;
+        news = true;
+      }
     }
   } catch (e) {
     failed.trades_resolved = e instanceof Error ? e.message : String(e);
@@ -1163,6 +1194,10 @@ export async function mirrorTenant(args: {
       .prepare(`SELECT last_id FROM mirror_state WHERE tenant = ? AND table_name = ?`)
       .get(tenant, "decisions")) as { last_id: number } | undefined;
     const since = Math.max(0, (dmark?.last_id ?? 0) - DECISION_LOOKBACK_SEC);
+    // A full batch BESIDE what is looked at again: a child that wrote more than
+    // a batch within the lookback would fill every pass with the same rows.
+    const again = (await child.prepare("SELECT COUNT(*) AS n FROM decisions WHERE at >= ? AND at <= ?").get(since, dmark?.last_id ?? 0)) as { n: number };
+    const limit = batch + Number(again.n);
     // THE MARK COLUMNS ARE READ WHEN THE CHILD HAS THEM. This handle is
     // read-only, so the mirror cannot migrate a child ledger; one opened
     // before its own worker has run the ALTER would fail a SELECT naming
@@ -1181,7 +1216,7 @@ export async function mirrorTenant(args: {
                   ${marks ? "mark_usd, mcap_usd," : ""} at
            FROM decisions WHERE at >= ? ORDER BY at ASC LIMIT ?`,
         )
-        .all(since, batch) as Promise<Record<string, unknown>[]>;
+        .all(since, limit) as Promise<Record<string, unknown>[]>;
     const rows = await read(true).catch((e: unknown) => {
       if (missingMarkColumn(e)) return read(false);
       throw e;
@@ -1213,12 +1248,13 @@ export async function mirrorTenant(args: {
            ON CONFLICT (id) DO NOTHING`,
         );
         for (const r of rows) {
-          await ins.run(
+          const { changes } = await ins.run(
             r.id, r.agent_id, r.source, r.strategy ?? null, r.provider ?? null, r.model ?? null,
             r.symbol ?? null, r.action ?? null, r.size_usdg ?? null, r.reason ?? null,
             r.dropped_rule ?? null, r.signals_json ?? null, r.hold_kind ?? null, r.evidence_json ?? null,
             r.provenance ?? null, r.display_name ?? null, r.mark_usd ?? null, r.mcap_usd ?? null, r.at,
           );
+          if (changes > 0) news = true;
         }
         // Same transaction as the rows, for the same reason the log tables do
         // it: a crash between the two re-reads a window that is already there,
@@ -1233,6 +1269,7 @@ export async function mirrorTenant(args: {
           .run(tenant, "decisions", highest, nowSec);
       });
       copied.decisions = rows.length;
+      if (rows.length === limit) hasMore = true;
     }
   } catch (e) {
     failed.decisions = e instanceof Error ? e.message : String(e);
@@ -1536,16 +1573,15 @@ export async function mirrorTenant(args: {
         // NOT INDEXED, ON PURPOSE. No index serves lower(agent_id) on these
         // four tables, so each delete reads the whole table; they hold a few
         // rows per agent, and at today's fleet that is well under a
-        // millisecond. An index would have to be installed by applyLedgerSchema,
-        // which runs on this file's own fifteen-second clock, and CREATE INDEX
-        // IF NOT EXISTS takes a ShareLock on its table before it finds the
-        // index already there: every cycle, on the four tables every tenant's
-        // pass writes, queued behind any open writer and queueing every writer
-        // behind it (mcp/schema.ts describes the same hazard).
+        // millisecond.
+        const holding = (p: Record<string, unknown>) => `${String(p.symbol)} ${String(p.raw_balance)}`;
+        const before: Record<string, unknown>[] = [];
         for (const a of agents) {
           if (rebuiltChild && positions.length === 0) continue;
-          await db.prepare(`DELETE FROM positions WHERE lower(agent_id) = lower(?)`).run(a.smart_account);
+          before.push(...((await db.prepare(`DELETE FROM positions WHERE lower(agent_id) = lower(?) RETURNING symbol, raw_balance`).all(a.smart_account)) as Record<string, unknown>[]));
         }
+        // News is another holding or another amount of it, never a new price.
+        if (before.map(holding).sort().join() !== positions.map(holding).sort().join()) news = true;
         const ins = db.prepare(
           `INSERT INTO positions (agent_id, symbol, token, raw_balance, ui_multiplier, price_usd,
                                   price_stale, price_source, value_usdg, updated_at)
@@ -1766,6 +1802,7 @@ export async function mirrorTenant(args: {
     tenant,
     copied,
     ...(hasMore ? { hasMore } : {}),
+    ...(news ? { news } : {}),
     ...(Object.keys(restarted).length ? { restarted } : {}),
     ...(Object.keys(failed).length ? { failed } : {}),
   };

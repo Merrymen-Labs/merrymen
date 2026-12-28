@@ -26,6 +26,7 @@ import { chatTape } from "@/terminal/chat-thread";
 import { liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
 import { useShellClocks } from "@/terminal/live-clocks";
 import { readList } from "@/terminal/coins-read";
+import type { NewsResponse } from "@/app/api/news/route";
 import { terminalWallet } from "@/terminal/perps-navigation";
 import { closeTarget, exploreViewOf, pathForScreen, screenForPath } from "@/terminal/nav";
 import { adoptDraft } from "@/merryman/wardrobe-store";
@@ -258,6 +259,10 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
           setAccountFailed(true);
           throw error;
         }
+      },
+      readNews: async () => {
+        const session = confirmedSession.current;
+        return session?.hosted && session.address ? requestJson<NewsResponse>("/api/news", { signal: AbortSignal.timeout(4_000) }) : null; // one that a sleeping phone lost must not be waited for
       },
       hidden: () => document.hidden,
     };

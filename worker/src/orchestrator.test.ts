@@ -187,7 +187,7 @@ describe("the ledger mirror follows the lease", () => {
   it("SKIPS A TENANT THIS REPLICA DOES NOT HOLD", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
-    assert.match(src, /const lease = leases\.get\(tenant\.toLowerCase\(\)\);\s*\n\s*if \(!lease \|\| !lease\.healthy\(\)\) continue;/);
+    assert.match(src, /const lease = leases\.get\(tenant\.toLowerCase\(\)\);\s*\n\s*if \(!lease \|\| !lease\.healthy\(\)\) return;/);
   });
 
   it("and it decides BEFORE opening the child's database", async () => {
@@ -195,13 +195,14 @@ describe("the ledger mirror follows the lease", () => {
     // handle, so the guard has to sit above it rather than beside the copy.
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
-    const guard = src.indexOf("if (!lease || !lease.healthy()) continue;");
-    // THE MIRROR'S open, specifically. `openChildLedger` has more than one call
-    // site now — `seedBasisForChild` opens the same database before spawn — so
-    // taking the first occurrence in the file would silently start measuring a
-    // different guard than this test is about.
-    const open = src.indexOf("const handle = openChildLedger(childHome(tenant));", guard);
-    assert.ok(guard > 0 && open > guard, "the lease check must precede the open");
+    const at = (what: string, from: string): number => src.indexOf(what, src.indexOf(from));
+    const guard = at("if (!lease || !lease.healthy()) return;", "async function mirrorLedgers(");
+    assert.ok(guard > 0 && at("await copyBook(tenant, worker, shared)", "async function mirrorLedgers(") > guard, "the lease check must precede the copy, which opens the book");
+    // And on an agent's own word, the only other way in.
+    const word = at("!leases.get(tenant)?.healthy()", "function hurryCopy(");
+    assert.ok(word > 0 && at("await copyBook(tenant, worker, planned.shared)", "function hurryCopy(") > word);
+    assert.equal(src.split("copyBook(").length - 1, 3, "its declaration and these two");
+    assert.match(src, /attachFlowBroker\([^\n]+\n\s*proc\.on\("message", \(word\) => \{ if \(word === LEDGER_NEWS\) hurryCopy\(tenant, proc\); \}\);/, "whose word it is, the channel says");
   });
 
   it("and an unhealthy lease counts as not held", async () => {

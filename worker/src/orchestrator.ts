@@ -180,6 +180,8 @@ import { replayLines, scoreDecision, type Observation, type PricedDecision } fro
 import { custodyAddressesOf } from "./custody";
 import { scanFleetCapital } from "./chain-capital";
 import { getFollowStore, MAX_FOLLOWS } from "./follow-store";
+import { BookMarks, OWNER_NEWS_DDL, OwnerLanes, tellOwner } from "./ledger-copies";
+import { LEDGER_NEWS, NEWS_EVERY_MS } from "./ledger-news";
 import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant, openChildLedger } from "./ledger-mirror";
 import { LedgerNotContinuous, assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
 import { LEDGER_IMPORT_PENDING_FILE, refusedWhy, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed, type LedgerRefusal } from "./ledger-import";
@@ -1206,7 +1208,7 @@ export { botWillPoll };
  * tenant's home and the hosted flag. Inheriting (rather than allowlisting) keeps
  * the OS essentials and the injected house keys; the strip is what makes it safe.
  */
-export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBroker?: boolean } = {}): NodeJS.ProcessEnv {
+export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBroker?: boolean; fomoOff?: boolean } = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const k of CHILD_SECRET_STRIP) delete env[k];
   const key = parseWorkerKey(tenant.toLowerCase());
@@ -1286,6 +1288,7 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
   // not a fleet-wide choice an operator's variable could make for it. Who may
   // actually ask is still decided per request, by the research allowlist.
   // Never a Perps worker's: it asks nothing about tokens.
+  if (opts.fomoOff) env.MERRYMEN_FOMO_ENABLED = "0"; // the channel is there without it too, and nobody answers Fomo on it
   delete env[FLOW_BROKER_ENV];
   if (opts.flowBroker && key?.purpose !== "perps") env[FLOW_BROKER_ENV] = "1";
   // THE FLAT PRICE IS THE HOUSE'S (plan/settings.ts): a worker gets one word about its own agent, in its home, and
@@ -1751,10 +1754,30 @@ function trackExitingChild(tenant: string, proc: ChildProcess): void {
   proc.once("error", () => { if (proc.pid === undefined) exited(); });
 }
 
-/** Release and forget a tenant's lease. Best-effort; safe if none is held. */
+/** Leases that go as soon as the copy under them has come to its end. */
+const lettingGo = new WeakSet<TenantLease>();
+/**
+ * Release and forget a tenant's lease. Best-effort; safe if none is held.
+ *
+ * NOT WHILE THIS PROCESS STILL COPIES THAT OWNER'S BOOK: whoever takes the
+ * lease copies the same book from the same mark. It goes when the copy ends,
+ * unless something of this owner's has been started here again meanwhile. A
+ * lease that is lost already protects nothing and is only forgotten.
+ */
 async function releaseLease(tenant: string): Promise<void> {
   const lease = leases.get(tenant);
-  if (!lease) return;
+  if (!lease || lettingGo.has(lease)) return;
+  const going = lease.healthy() ? copiesInHand(tenant) : [];
+  if (going.length) {
+    lettingGo.add(lease);
+    const gone = Promise.all(going).then(async () => {
+      lettingGo.delete(lease);
+      if (leases.get(tenant) === lease && !children.has(tenant) && !holders.has(tenant) && !spawning.has(tenant) && !restartPending.has(tenant)) await releaseLease(tenant);
+    });
+    // Nobody waits for a copy here, but one that has just ended is not "later".
+    await Promise.race([gone, new Promise((r) => setImmediate(r))]);
+    return;
+  }
   leases.delete(tenant);
   try {
     await lease.release();
@@ -3661,6 +3684,26 @@ function mirrorSerially<T>(tenant: string, pass: () => Promise<T>): Promise<T> {
   });
   return run;
 }
+/** One owner's turn at a time and eight side by side, on the round and on an agent's word (ledger-copies.ts). */
+const lanes = new OwnerLanes();
+/** What is still being copied, or waits to be, for this owner. */
+function copiesInHand(tenant: string): Promise<void>[] {
+  const key = tenant.toLowerCase();
+  return [lanes.inHand(key), mirrorTails.get(key)].filter((p) => p !== undefined);
+}
+/**
+ * A WORKER THAT HAS JUST GONE MAY LEAVE A COPY OF ITS BOOK UNDER WAY, and while
+ * it runs its marker stands in the home. That is no copy that was cut off, so
+ * whoever is about to judge the home waits for its end first, for seconds at
+ * most. No new one begins once the worker is gone.
+ */
+async function copyDone(tenant: string): Promise<void> {
+  const going = copiesInHand(tenant);
+  if (!going.length) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([Promise.all(going), new Promise<void>((r) => { timer = setTimeout(r, 5_000); })]);
+  clearTimeout(timer);
+}
 
 /**
  * COPY WHAT THE LAST CHILD BOOKED BEFORE THE ANCHOR IS DERIVED FROM IT.
@@ -3689,12 +3732,18 @@ const LEDGER_SOURCE_BLOCK = "ledger-source-blocked.json";
 // in this supervisor. Keep the deployment for recovery if durable storage fails.
 const blockedLedgerHomes = new Set<string>();
 const removedLedgerPending = new Map<string, TenantLease>();
-const receiptSchemaReady = new WeakSet<Db>();
+const receiptSchemaReady = new WeakMap<Db, Promise<unknown>>();
 async function receiptSourceAllowsWrite(shared: Db, tenant: string): Promise<void> {
-  if (!receiptSchemaReady.has(shared)) {
-    await ensureReceiptAttestationSchema(shared);
-    receiptSchemaReady.add(shared);
+  // ONE FOR EVERYBODY WHO WAITS FOR IT. Eight owners are copied side by side,
+  // and two CREATE TABLE IF NOT EXISTS of the same table at the same moment end
+  // in an error for one of them, which would stand that owner's worker down.
+  let ready = receiptSchemaReady.get(shared);
+  if (!ready) {
+    ready = ensureReceiptAttestationSchema(shared);
+    receiptSchemaReady.set(shared, ready);
+    ready.catch(() => receiptSchemaReady.delete(shared));
   }
+  await ready;
   await assertNoPendingReceiptAttestation(shared, tenant);
 }
 
@@ -3885,7 +3934,10 @@ class CopyNotStarted extends Error {
   }
 }
 
-async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home = childHome(tenant), stillOwned?: () => boolean, drainPass = false) {
+/** Postgres: no such table, no such column. */
+const tableGone = (e: unknown): boolean => ["42P01", "42703"].includes(String((e as { code?: unknown } | null)?.code));
+
+async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home = childHome(tenant), stillOwned?: (copied?: boolean) => boolean, drainPass = false) {
   return mirrorSerially(tenant, async () => {
     if (copiesClosed && !drainPass) throw new Error("The fleet is being called home; no new ledger copy starts before the next owner's.");
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror no longer owns the current worker and lease.");
@@ -3898,9 +3950,10 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
       // shared position on the second pass, once its rewind evidence is gone.
       witnesses = await assertLedgerSourceContinuity(child, shared, tenant);
     } catch (e) {
-      // Only a database that did not answer. An answer that refuses, and
-      // anything nobody can name, stands the worker down as before.
-      if (isTransientDbError(e)) throw new CopyNotStarted("the shared database did not answer", e);
+      // Only a database that did not answer, or that was put back without a
+      // table it had. An answer that refuses, and anything nobody can name,
+      // stands the worker down as before.
+      if (isTransientDbError(e) || tableGone(e)) throw new CopyNotStarted("the shared database did not answer", e);
       throw e;
     }
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its continuity proof.");
@@ -3943,7 +3996,7 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
       throw new CopyNotStarted("its marker cannot be written", e);
     }
     const report = await mirrorTenant({ tenant, child, shared, ...(account ? { account } : {}) });
-    if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its copy; retain the recovery barrier.");
+    if (stillOwned && !stillOwned(true)) throw new Error("Ledger mirror ownership changed during its copy; retain the recovery barrier.");
     if (report.restarted && Object.keys(report.restarted).length) {
       // Do not clear the pending marker. A new supervisor must refuse too,
       // even though this first pass has already rewritten mirror_state.
@@ -5229,6 +5282,7 @@ async function spawnChild(tenant: `0x${string}`, restarts = 0): Promise<void> {
       log(`${tenant}: a Telegram kill is pending — not spawning`);
       return;
     }
+    await copyDone(tenant);
     // Check the fleet root before writing a tenant key or any bootstrap file.
     try { persistentFleetHome(); }
     catch {
@@ -5525,24 +5579,27 @@ async function spawnChild(tenant: `0x${string}`, restarts = 0): Promise<void> {
         [`--max-old-space-size=${CHILD_MAX_OLD_SPACE_MB}`, "--import", "tsx", WORKER_ENTRY],
         // Groups held off when the restore above could not put them back.
         //
-        // AN IPC CHANNEL, for one thing only: the child's Fomo questions
-        // (fomo/broker.ts). A child holds neither the provider key nor the
-        // shared database, so it asks this process, which answers AS THE TENANT
-        // IT SPAWNED THIS CHILD FOR — the channel itself is the identity, and
-        // nothing the child sends can name another tenant. stdin stays closed
-        // and stdout/stderr stay piped to the log exactly as before. With the
-        // Fomo pass off there is nobody to answer, and no channel: the child
-        // then says "unavailable" at once instead of waiting out a timeout.
+        // AN IPC CHANNEL: the child's word that its book has something new
+        // (ledger-news.ts), and its Fomo questions (fomo/broker.ts). A child
+        // holds neither the provider key nor the shared database, so it asks
+        // this process, which answers AS THE TENANT IT SPAWNED THIS CHILD FOR —
+        // the channel itself is the identity, and nothing the child sends can
+        // name another tenant. stdin stays closed and stdout/stderr stay piped
+        // to the log exactly as before. With the Fomo pass off there is nobody
+        // to answer, and the child is told so (childEnv fomoOff): it then says
+        // "unavailable" at once instead of waiting out a timeout.
         {
           cwd: ROOT,
           env: childEnv(tenant, {
             tgGroupsOff: tgGroupsHeld.has(tenant.toLowerCase()),
             // The flow broker below is attached exactly when both hold.
             flowBroker: !perpsSlot && !fomoBootNow().off && flowRuntimeNow().service !== null,
+            fomoOff: fomoBootNow().off,
           }),
           // NO CHANNEL FOR A PERPS WORKER: it asks nothing of Fomo or the flow
-          // lane, so nobody is attached to answer it, and none is opened.
-          stdio: perpsSlot || fomoBootNow().off ? ["ignore", "pipe", "pipe"] : ["ignore", "pipe", "pipe", "ipc"],
+          // lane, so nobody is attached to answer it, and none is opened. Its
+          // book is copied on the round.
+          stdio: perpsSlot ? ["ignore", "pipe", "pipe"] : ["ignore", "pipe", "pipe", "ipc"],
         },
       );
     } catch (error) {
@@ -5591,6 +5648,7 @@ async function spawnChild(tenant: `0x${string}`, restarts = 0): Promise<void> {
       // And its flow questions on the same channel, as decision evidence, when
       // the Bitquery lane is on and its account is on the research allowlist.
       attachFlowBroker(flowRuntimeNow().service, tenant, proc, smartAccount, log);
+      proc.on("message", (word) => { if (word === LEDGER_NEWS) hurryCopy(tenant, proc); });
     }
     // A Perps worker says so in every line it relays: its owner's Spot worker
     // shares the same first eight characters.
@@ -6586,6 +6644,8 @@ async function retiredWorkerPass(
   tenant: string, lease: TenantLease, mirrorLedger: boolean, held: boolean, drainPass = false,
 ): Promise<"saved" | "more" | "retained"> {
   if (retirementMirrorForTest && mirrorLedger) return (await retirementMirrorForTest(tenant)) ? "saved" : "retained";
+  // Its last copy and the last save of its memory, if they are still going: what is saved here has to be the newer one.
+  await copyDone(tenant);
   const file = path.join(childHome(tenant), "merrymen.db");
   const url = process.env.DATABASE_URL;
   // A file-only deployment keeps this home as its ledger. There is no shared
@@ -6612,8 +6672,8 @@ async function retiredWorkerPass(
       // ONCE PER DRAIN, not once per home: the shared schema is the same for
       // every tenant, and applying it is a few dozen statements, each a round
       // trip to Postgres — over a fleet of homes, seconds of a budget the
-      // final pass is short of. Retirement still applies it every time.
-      if (!drainPass || !drainLedgerSchemaReady) {
+      // final pass is short of. Retirement applies it unless the round has.
+      if (planned?.shared !== shared && (!drainPass || !drainLedgerSchemaReady)) {
         await applyLedgerSchema(shared);
         await shared.exec(translateSchema(MIRROR_STATE_DDL));
         try { await shared.exec("ALTER TABLE mirror_state ADD COLUMN last_stamp INTEGER"); } catch { /* already present */ }
@@ -6622,6 +6682,7 @@ async function retiredWorkerPass(
       if (leases.get(tenant) !== lease || !lease.healthy()) return "retained";
       const r = await mirrorGuardedLedger(tenant, handle.db, shared, childHome(tenant),
         () => leases.get(tenant) === lease && lease.healthy(), drainPass);
+      await tellOwnerOf(tenant, r, shared); // what came with the stop; it holds up nothing
       if (r.failed) {
         log(`[alert] ${tenant}: ${whose} final mirror stalled — ${Object.entries(r.failed).map(([table, why]) => `${table}: ${why}`).join(" | ")}; retaining its lease and home`);
         return "retained";
@@ -8114,6 +8175,7 @@ export async function reconcile(mayStart = true): Promise<void> {
     //
     // AND A COPY CUT OFF BY THE LAST SUPERVISOR'S END, OR BY ITS WORKER'S, is
     // compared first: proven whole, the agent goes on (interruptedCopySettled).
+    await copyDone(lc);
     if (ledgerSourceBlocked(childHome(lc), false) && !resumePendingTenants.has(lc) && !(await interruptedCopySettled(lc))) continue;
     /**
      * A TENANT THE RESTART POLICY GAVE UP ON IS NOT A TENANT THAT ISN'T RUNNING.
@@ -12643,8 +12705,11 @@ async function mirrorRunningLedger(tenant: string, child: Db, shared: Db) {
   const lease = leases.get(tenant);
   if (!worker) throw new Error("No current worker owns this ledger mirror.");
   try {
+    // The worker may go while its book is copied. The copy is whole all the
+    // same: the lease was held throughout, and nobody else here copies this
+    // owner or starts over its home before it is done (mirrorSerially, copyDone).
     return await mirrorGuardedLedger(tenant, child, shared, childHome(tenant),
-      () => children.get(tenant) === worker && !!lease && leases.get(tenant) === lease && lease.healthy());
+      (copied) => (copied || children.get(tenant) === worker) && !!lease && leases.get(tenant) === lease && lease.healthy());
   } catch (error) {
     // NOTHING BEGAN, SO NOTHING IS UNCERTAIN (CopyNotStarted). A Postgres that
     // restarts or a disk that is full is no reason to stop an agent that may
@@ -12685,11 +12750,168 @@ export function mirrorLedgersForTest(): Promise<void> { return mirrorLedgers(); 
  * them early.
  */
 let mirrorLoopsInHand = 0;
+/** Whose turn of the round is still going, and since when. */
+const turnsInHand = new Map<string, number>();
+/** How long a round waits for the slowest. */
+const PASS_WAIT_MS = 15_000;
+/**
+ * THE TABLES ARE PLANNED ONCE for this database, and again after a fault of
+ * it. Planning asks some hundred questions and locks what every copy writes.
+ */
+let planned: { shared: Db; at: number; groups: boolean; memory: boolean } | null = null;
+
+const bookMarks = new BookMarks();
+/** The last whole copy of each worker's book, and what the book looked like just before it (ledger-copies.ts BookMarks). */
+const copiedBooks = new Map<string, { worker: Child; shared: Db; mark: string; at: number }>();
+/** A book that has not changed is copied again after this long at the latest, and not everybody's in the same round: the copy is also what asks whether it still may be. */
+const COPY_ANYWAY_MS = 60_000;
+/** The workers whose owner has been told of all that is up. Any other's is told with its next copy, whatever is in it: rows go up without one too (finalMirrorBeforeAnchor). */
+const toldWorkers = new WeakSet<ChildProcess>();
 
 /** What each agent costs us (cost-meter.ts), carried up beside its ledger and said once a day. */
 const fleetCosts = new FleetCosts(meterPosition(), (line) => log(line));
 /** Where buys are lost, every agent and the fleet (buy-day.ts). */
 const fleetBuys = new FleetBuys((line) => log(line));
+
+/**
+ * COPY ONE RUNNING WORKER'S BOOK, on the round or on its word. The caller has
+ * seen its lease; the copy asks for it again. True when the shared side holds
+ * the book as it is.
+ *
+ * A BOOK THAT HAS NOT CHANGED since its last whole copy is passed over: the
+ * mark is taken before the copy, so a row written meanwhile makes the next one
+ * differ. Whatever was left undone (a table that failed, more rows than one
+ * batch, an owner not told) is no whole copy.
+ */
+async function copyBook(tenant: string, worker: Child, shared: Db): Promise<boolean> {
+  const home = childHome(tenant), mark = bookMarks.of(home), last = copiedBooks.get(tenant);
+  if (mark !== null && last?.mark === mark && last.worker === worker && last.shared === shared
+    && Date.now() - last.at < COPY_ANYWAY_MS && !ledgerSourceBlocked(home)) return true;
+  copiedBooks.delete(tenant);
+  // CLOSED IN THE finally BELOW. One descriptor per tenant per pass, on a
+  // fifteen-second clock, is twenty-two leaked handles a quarter-minute for
+  // as long as the service runs.
+  const handle = openChildLedger(childHome(tenant));
+  if (!handle) { unavailableLiveLedger(tenant); return false; }
+  let confirmed = false;
+  try {
+    const r = await mirrorRunningLedger(tenant, handle.db, shared);
+    confirmed = true;
+    const told = await tellOwnerOf(tenant, r, shared, worker.proc);
+    await fleetCosts.carry(tenant, handle.db, shared);
+    await fleetBuys.carry(tenant, handle.db, shared);
+    // Read while the handle is open, on the mirror's clock. The news desk
+    // asks about what the fleet holds before what it merely may buy, and this
+    // is the only place the orchestrator can see the difference.
+    tenantHeldSymbols.set(tenant.toLowerCase(), await heldEquitySymbols(handle.db));
+    // The coin side of the same reading, and the only place it is available:
+    // a Trencher's universe is discovered inside the child and lives in this
+    // sqlite, which nothing outside this function opens.
+    tenantCoinAddresses.set(tenant.toLowerCase(), await coinAddressesFor(handle.db));
+    // HELD ONLY, for the Fomo pass: a coin a tenant owns is a reason to watch
+    // its traders at position-protection priority, and a candidate is not.
+    // Not read at all while the pass is off (fomoSetup) and nobody looks at held coins (fast-lane.ts).
+    if (!fomoBootNow().off || finderOn(process.env)) {
+      const heldCoins = await heldCoinAddressesFor(handle.db);
+      if (heldCoins) tenantHeldCoins.set(tenant.toLowerCase(), heldCoins);
+      else tenantHeldCoins.delete(tenant.toLowerCase());
+    }
+    // A FAILED TABLE IS LOUDER THAN A QUIET ONE.
+    //
+    // This used to print only when n > 0, which made a stalled table and an
+    // idle fleet look identical — and mirrorTenant's per-table catch means a
+    // stall is permanent and silent. So the failures print unconditionally,
+    // for the same reason fleetHealth prints unconditionally: an operator who
+    // learns to read silence as health cannot see a wedged mirror.
+    // A REWIND MEANS ROWS WERE LOST BEFORE IT. Printed separately from the
+    // counts because it is not routine: it says this tenant's child ledger
+    // was rebuilt under a watermark that outlived it, and everything the
+    // append-only tables held before that point is gone with the old file.
+    //
+    // ONCE PER REWIND, NOT ONCE PER PASS. A rebuilt child whose table is
+    // still EMPTY leaves the watermark where it was (there is no row to move
+    // it to), so the same rewind is detected again on every 15s pass until the
+    // child writes that many rows — a paper agent idle over a weekend never
+    // does. Measured 2026-09-27 03:00: 61+ tenants each printing this every
+    // pass, burying the one line that says rows were lost. The detection and
+    // what it guards (a rebuilt child must not delete the shared cost basis
+    // it has merely forgotten) are unchanged; only the repetition goes.
+    const rewind = r.restarted
+      ? Object.entries(r.restarted).map(([k, v]) => `${k} (was ${v.was})`).join(", ")
+      : null;
+    if (rewind && lastRewindLogged.get(tenant) !== rewind) {
+      log(`ledger mirror: ${tenant} CURSOR REWOUND — the child ledger was rebuilt beneath it: ${rewind}`);
+    }
+    if (rewind) lastRewindLogged.set(tenant, rewind);
+    else lastRewindLogged.delete(tenant);
+    if (r.failed) {
+      const why = Object.entries(r.failed)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(" | ");
+      log(`ledger mirror: ${tenant} STALLED — ${why}`);
+      // Perhaps a column or a table is missing up there. Planned again, but not for the sake of one row on every round.
+      if (planned && Date.now() - planned.at > 10 * 60_000) planned = null;
+    }
+    // What arrived, and apart from it what was deliberately not copied; see
+    // mirrorCountsLine for why the two are never summed.
+    const counts = mirrorCountsLine(tenant, r);
+    if (counts) log(counts);
+    if (mark !== null && told && !r.failed && !r.hasMore) copiedBooks.set(tenant, { worker, shared, mark, at: Date.now() - Math.random() * COPY_ANYWAY_MS / 2 });
+  } catch (e) {
+    toldWorkers.delete(worker.proc);
+    if (e instanceof CopyNotStarted && (isTransientDbError(e.cause) || tableGone(e.cause))) {
+      planned = null;
+      receiptSchemaReady.delete(shared);
+    }
+    // One line an hour, not one a pass: it is every agent's at once.
+    if (e instanceof CopyNotStarted) sayTenantAlert(`mirror:${tenant}`, `[alert] ${tenant}: its ledger is not being copied — ${e.message}; it trades on from its own book, and the copy is tried again every pass`);
+    else log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    handle.close();
+  }
+  return confirmed;
+}
+
+/**
+ * THE APP ASKS ONE ROW WHETHER THERE IS ANYTHING NEWER (ledger-copies.ts). It
+ * is written behind the copy, so whoever sees it finds the news. If this
+ * process ends between the two, its successor's first copy says it. A Perps
+ * worker has a page and a clock of its own.
+ */
+async function tellOwnerOf(tenant: string, r: { news?: boolean }, shared: Db, worker?: ChildProcess): Promise<boolean> {
+  if (isPerpsWorkerKey(tenant) || (!r.news && (!worker || toldWorkers.has(worker)))) return true;
+  if (worker) toldWorkers.delete(worker);
+  try {
+    await tellOwner(shared, tenant);
+    if (worker) toldWorkers.add(worker);
+    return true;
+  } catch {
+    return false; // owed, and paid with the next copy
+  }
+}
+
+/** An agent said that its book has something new (ledger-news.ts). Before this process's first round the tables may not be there: that round copies everybody. */
+function hurryCopy(tenant: string, proc: ChildProcess): void {
+  const mine = (): Child | null => {
+    const worker = children.get(tenant);
+    return !stopping && worker?.proc === proc ? worker : null;
+  };
+  if (!mine()) return;
+  lanes.hurry(tenant, async () => {
+    const worker = mine();
+    if (!worker || !planned || haltRequested() || !leases.get(tenant)?.healthy()) return;
+    mirrorLoopsInHand += 1;
+    try {
+      await copyBook(tenant, worker, planned.shared);
+    } catch (e) {
+      itsOwnFault(tenant, "its ledger copy", e);
+    } finally {
+      mirrorLoopsInHand -= 1;
+    }
+  }, NEWS_EVERY_MS);
+}
+/** Test seam: what the channel of a worker's process does with its word. */
+export { hurryCopy as hurryCopyForTest };
 
 async function mirrorLedgers(): Promise<void> {
   const url = process.env.DATABASE_URL;
@@ -12707,64 +12929,69 @@ async function mirrorLedgers(): Promise<void> {
     // it to the shared database — children have DATABASE_URL stripped, so their
     // initStore() opens sqlite — which meant every migration that landed in the
     // child schema silently broke the mirror's INSERT for that table until
-    // somebody ran the DDL by hand. Idempotent, and it runs on the mirror's own
-    // clock, so a fresh deploy heals itself.
-    await applyLedgerSchema(shared);
-    await shared.exec(translateSchema(MIRROR_STATE_DDL));
-    // `CREATE TABLE IF NOT EXISTS` adds no column to a table that already
-    // exists, and every live deployment already has this one — so without the
-    // ALTER the new witness column would exist only on a database nobody has.
-    // Swallowed the way every other migration here is: it throws on the second
-    // pass and on every pass after it.
-    try {
-      await shared.exec(`ALTER TABLE mirror_state ADD COLUMN last_stamp INTEGER`);
-    } catch {
-      /* already there */
+    // somebody ran the DDL by hand. Idempotent, and it runs on this process's
+    // first round and after a fault (planned), so a fresh deploy heals itself.
+    if (planned?.shared !== shared) {
+      planned = null;
+      await applyLedgerSchema(shared);
+      await shared.exec(translateSchema(MIRROR_STATE_DDL));
+      // `CREATE TABLE IF NOT EXISTS` adds no column to a table that already
+      // exists, and every live deployment already has this one — so without the
+      // ALTER the new witness column would exist only on a database nobody has.
+      // Swallowed the way every other migration here is: it throws from the
+      // second time on.
+      try {
+        await shared.exec(`ALTER TABLE mirror_state ADD COLUMN last_stamp INTEGER`);
+      } catch {
+        /* already there */
+      }
+      // Same reasoning: the one process that can reach this database creates
+      // what it writes, so a fresh deploy heals itself rather than needing DDL
+      // run by hand. The table, then which hold the owner was told about
+      // (sendHoldNotice), then whether the bot is heard and whether the tenant
+      // trades (publishChildTelegram), with TELEGRAM_LIVENESS_DDL's columns. A
+      // failed ALTER is not thrown (ensureTelegramSchema), as mirror_state's
+      // is not.
+      await ensureTelegramSchema(shared);
+      // The command receipt, for the same reason: this process writes it
+      // (landResults), so this process creates it.
+      try {
+        await shared.exec(COMMAND_RECEIPT_DDL);
+      } catch {
+        /* already there */
+      }
+      await shared.exec(translateSchema(OWNER_NEWS_DDL));
+      planned = { shared, at: Date.now(), groups: false, memory: false };
     }
-    // Same clock, same reasoning: the one process that can reach this database
-    // creates what it writes, so a fresh deploy heals itself rather than
-    // needing DDL run by hand. The table, then which hold the owner was told
-    // about (sendHoldNotice), then whether the bot is heard and whether the
-    // tenant trades (publishChildTelegram), with TELEGRAM_LIVENESS_DDL's
-    // columns. Every pass, like the ALTER above: exec runs them through
-    // translateSchema, so on Postgres each is ADD COLUMN IF NOT EXISTS and
-    // costs nothing once the column is there. A failed ALTER is not thrown
-    // (ensureTelegramSchema), as mirror_state's is not.
-    await ensureTelegramSchema(shared);
-    // The command receipt, on the same clock and for the same reason: this
-    // process writes it (landResults), so this process creates it.
+    const plan = planned; // a copy that meets a fault meanwhile takes `planned` away
+    // Telegram group memory. Its own try: a failure here skips only the group
+    // ferry this pass, never the ledger mirror, and is tried again on the next.
     try {
-      await shared.exec(COMMAND_RECEIPT_DDL);
-    } catch {
-      /* already there */
-    }
-    // Telegram group memory, on the same clock for the same reason. Its own
-    // try: a failure here skips only the group ferry this pass, never the
-    // ledger mirror.
-    try {
-      await ensureTgGroupsSchema(shared, liveMirrorStoreForTest?.dialect ?? "postgres");
+      if (!plan.groups) await ensureTgGroupsSchema(shared, liveMirrorStoreForTest?.dialect ?? "postgres");
+      plan.groups = true;
       tgGroupsDekThisPass = liveMirrorStoreForTest ? liveMirrorStoreForTest.dek : tgGroupsDek();
     } catch (e) {
       log(`tg-groups: schema unavailable, not ferried this pass — ${e instanceof Error ? e.message : String(e)}`);
     }
     try {
-      await ensurePersonalMemorySchema(shared, liveMirrorStoreForTest?.dialect ?? "postgres");
+      if (!plan.memory) await ensurePersonalMemorySchema(shared, liveMirrorStoreForTest?.dialect ?? "postgres");
+      plan.memory = true;
       personalMemoryDekThisPass = liveMirrorStoreForTest ? liveMirrorStoreForTest.dek : tgGroupsDek();
     } catch {
       log("personal-memory: schema unavailable, not ferried this pass");
     }
   } catch (e) {
+    planned = null;
     log(`ledger mirror: shared db unavailable — ${e instanceof Error ? e.message : String(e)}`);
     return;
   }
-  mirrorLoopsInHand += 1;
-  for (const tenant of [...children.keys()]) try {
+  const turn = async (tenant: string): Promise<void> => {
     steps.moved();
-    // CALLED HOME: no further tenant. The drain settles the one in hand and
+    // CALLED HOME: no further tenant. The drain settles those in hand and
     // gives every home its final pass once its child has exited.
-    if (stopping) break;
+    if (stopping) return;
     const worker = children.get(tenant);
-    if (!worker) continue;
+    if (!worker) return;
     let sourceConfirmed = false;
     // ONLY THE REPLICA THAT HOLDS THE LEASE MAY MIRROR, and this is not a
     // tidiness rule — it is the difference between copying a ledger and
@@ -12787,87 +13014,23 @@ async function mirrorLedgers(): Promise<void> {
     // A lease we do not hold, or hold unhealthily, means the authoritative child
     // is elsewhere. Say nothing rather than say something wrong.
     const lease = leases.get(tenant.toLowerCase());
-    if (!lease || !lease.healthy()) continue;
-    // CLOSED IN THE finally BELOW. One descriptor per tenant per pass, on a
-    // fifteen-second clock, is twenty-two leaked handles a quarter-minute for
-    // as long as the service runs.
-    const handle = openChildLedger(childHome(tenant));
-    if (handle) {
+    if (!lease || !lease.healthy()) return;
+    if (await copyBook(tenant, worker, shared)) {
+      sourceConfirmed = true;
+      // The link code and any chat the owner just linked. Not part of the
+      // ledger — it is a file, not a table — but it needs the same ferry and
+      // the same lease: only the replica that owns this child may speak for it.
+      // Whether or not the book has changed: it says too whether the bot is heard.
       try {
-        const r = await mirrorRunningLedger(tenant, handle.db, shared);
-        sourceConfirmed = true;
-        await fleetCosts.carry(tenant, handle.db, shared);
-        await fleetBuys.carry(tenant, handle.db, shared);
-        // The link code and any chat the owner just linked. Not part of the
-        // ledger — it is a file, not a table — but it needs the same ferry and
-        // the same lease: only the replica that owns this child may speak for it.
         await publishChildTelegram(tenant as `0x${string}`, shared, "trading");
-        // Read while the handle is open, on the mirror's clock. The news desk
-        // asks about what the fleet holds before what it merely may buy, and this
-        // is the only place the orchestrator can see the difference.
-        tenantHeldSymbols.set(tenant.toLowerCase(), await heldEquitySymbols(handle.db));
-        // The coin side of the same reading, and the only place it is available:
-        // a Trencher's universe is discovered inside the child and lives in this
-        // sqlite, which nothing outside this loop opens.
-        tenantCoinAddresses.set(tenant.toLowerCase(), await coinAddressesFor(handle.db));
-        // HELD ONLY, for the Fomo pass: a coin a tenant owns is a reason to watch
-        // its traders at position-protection priority, and a candidate is not.
-        // Not read at all while the pass is off (fomoSetup) and nobody looks at held coins (fast-lane.ts).
-        if (!fomoBootNow().off || finderOn(process.env)) {
-          const heldCoins = await heldCoinAddressesFor(handle.db);
-          if (heldCoins) tenantHeldCoins.set(tenant.toLowerCase(), heldCoins);
-          else tenantHeldCoins.delete(tenant.toLowerCase());
-        }
-        // A FAILED TABLE IS LOUDER THAN A QUIET ONE.
-        //
-        // This used to print only when n > 0, which made a stalled table and an
-        // idle fleet look identical — and mirrorTenant's per-table catch means a
-        // stall is permanent and silent. So the failures print unconditionally,
-        // for the same reason fleetHealth prints unconditionally: an operator who
-        // learns to read silence as health cannot see a wedged mirror.
-        // A REWIND MEANS ROWS WERE LOST BEFORE IT. Printed separately from the
-        // counts because it is not routine: it says this tenant's child ledger
-        // was rebuilt under a watermark that outlived it, and everything the
-        // append-only tables held before that point is gone with the old file.
-        //
-        // ONCE PER REWIND, NOT ONCE PER PASS. A rebuilt child whose table is
-        // still EMPTY leaves the watermark where it was (there is no row to move
-        // it to), so the same rewind is detected again on every 15s pass until the
-        // child writes that many rows — a paper agent idle over a weekend never
-        // does. Measured 2026-09-27 03:00: 61+ tenants each printing this every
-        // pass, burying the one line that says rows were lost. The detection and
-        // what it guards (a rebuilt child must not delete the shared cost basis
-        // it has merely forgotten) are unchanged; only the repetition goes.
-        const rewind = r.restarted
-          ? Object.entries(r.restarted).map(([k, v]) => `${k} (was ${v.was})`).join(", ")
-          : null;
-        if (rewind && lastRewindLogged.get(tenant) !== rewind) {
-          log(`ledger mirror: ${tenant} CURSOR REWOUND — the child ledger was rebuilt beneath it: ${rewind}`);
-        }
-        if (rewind) lastRewindLogged.set(tenant, rewind);
-        else lastRewindLogged.delete(tenant);
-        if (r.failed) {
-          const why = Object.entries(r.failed)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(" | ");
-          log(`ledger mirror: ${tenant} STALLED — ${why}`);
-        }
-        // What arrived, and apart from it what was deliberately not copied; see
-        // mirrorCountsLine for why the two are never summed.
-        const counts = mirrorCountsLine(tenant, r);
-        if (counts) log(counts);
       } catch (e) {
-        // One line an hour, not one a pass: it is every agent's at once.
-        if (e instanceof CopyNotStarted) sayTenantAlert(`mirror:${tenant}`, `[alert] ${tenant}: its ledger is not being copied — ${e.message}; it trades on from its own book, and the copy is tried again every pass`);
-        else log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
-      } finally {
-        handle.close();
+        log(`ledger mirror: ${tenant}: its bot's state failed — ${e instanceof Error ? e.message : String(e)}`);
       }
-    } else unavailableLiveLedger(tenant);
-    if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) continue;
+    }
+    if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) return;
     // A PERPS WORKER STOPS HERE: it has no groups and no bot (slice 6a's bot
     // seat), follows nobody and learns nothing public (docs/perps.md rule 17).
-    if (isPerpsWorkerKey(tenant)) continue;
+    if (isPerpsWorkerKey(tenant)) return;
     // THE CHILD'S TELEGRAM GROUPS, beside the telegram link and under the same
     // lease: only the replica that owns this child may speak for it, and a
     // stale home left here by a child now running elsewhere must never
@@ -12892,12 +13055,12 @@ async function mirrorLedgers(): Promise<void> {
     } else if (tgGroupsDekThisPass) {
       await forgetStoredTgGroups({ tenant, home: childHome(tenant), shared, dek: tgGroupsDekThisPass, seen: tgGroupsSeen, log });
     }
-    if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) continue;
+    if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) return;
     if (personalMemoryDekThisPass) {
       const options = { tenant, home: childHome(tenant), shared, dek: personalMemoryDekThisPass, log };
       const published = mayPublishMemory() ? await publishPersonalMemory({ ...options, seen: personalMemorySeen }) : "absent";
       if (published !== "published" && published !== "unchanged") {
-        if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) continue;
+        if (leases.get(tenant.toLowerCase()) !== lease || !lease.healthy()) return;
         await forgetStoredPersonalMemory(options);
       }
     }
@@ -12924,9 +13087,34 @@ async function mirrorLedgers(): Promise<void> {
       // Optional derived evidence expires quickly; never disrupt the mirror.
       log(`own-learning: ${tenant} could not refresh its outcome evidence`);
     }
-  } catch (e) {
-    itsOwnFault(tenant, "its ledger copy", e);
-  }
+  };
+  // SIDE BY SIDE, AND NOBODY WAITS FOR ONE THAT IS SLOW. An owner whose last
+  // turn is still going is not given another; the pass ends without it, and it
+  // comes to its end by itself.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all([...children.keys()].map(async (tenant) => {
+      const since = turnsInHand.get(tenant);
+      if (since !== undefined) {
+        if (Date.now() - since > 5 * 60_000) sayTenantAlert(`turn:${tenant}`, `[alert] ${tenant}: its ledger copy has been under way for minutes; the others go on without it`);
+        return;
+      }
+      turnsInHand.set(tenant, Date.now());
+      mirrorLoopsInHand += 1;
+      try {
+        await lanes.run(tenant, () => turn(tenant));
+      } catch (e) {
+        itsOwnFault(tenant, "its ledger copy", e);
+      } finally {
+        mirrorLoopsInHand -= 1;
+        turnsInHand.delete(tenant);
+      }
+    })),
+    new Promise<void>((r) => { timer = setTimeout(r, PASS_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
+  bookMarks.tidy();
+  mirrorLoopsInHand += 1;
 
   // HELD TENANTS: THEIR TELEGRAM, AND NOTHING ELSE. The link code the hold
   // process minted or rotated, and any chat linked through it, promoted into
@@ -14006,9 +14194,10 @@ export async function honourFleetHalt(): Promise<void> {
   // feed's socket, until the halt lifts (refreshPerpsFeed).
   stopFomoPass();
   pausePerpsFeed();
-  // A lease kept for a hold process that has not exited (below) is waited
-  // for, like its process, and not a reason to say all this again.
-  const kept = (t: string) => !!holders.get(t)?.leaving || retiringExpired.has(t);
+  // A lease kept for a hold process that has not exited (below), or for a copy
+  // that has not ended (releaseLease), is waited for, like its process, and
+  // not a reason to say all this again.
+  const kept = (t: string) => !!holders.get(t)?.leaving || retiringExpired.has(t) || lettingGo.has(leases.get(t)!);
   if (children.size > 0 || [...holders.values()].some((h) => !h.stoodDown) || [...leases.keys()].some((t) => !kept(t))) {
     log("FLEET_HALT present — standing every child down and releasing leases");
     standDownEveryProcess();

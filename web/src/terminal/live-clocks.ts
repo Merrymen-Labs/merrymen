@@ -38,7 +38,9 @@ import {
   THESES_EVERY_MS,
   THESES_HIDDEN_EVERY_MS,
   bannerOf,
+  nextReadIn,
   startClocks,
+  startRefreshLoop,
   type Banner,
   type ClockSpec,
   type ClockView,
@@ -58,6 +60,8 @@ export interface LiveClockDeps {
   update(change: (prev: LiveSources) => LiveSources): void;
   /** Session and grants. Throws (a RequestError) when either could not be read. */
   readAccount(): Promise<void>;
+  /** The number of the owner's last news (/api/news). Null when nobody is signed in or nobody counts. Absent: never asked. */
+  readNews?(): Promise<{ seq: number | null } | null>;
   /** Is the tab hidden right now? */
   hidden(): boolean;
   /** The wall clock, in ms. The session-change schedule is measured on it. */
@@ -101,7 +105,16 @@ export type LiveClockKey = (typeof LIVE_CLOCK_KEYS)[number];
  */
 export const ACCOUNT_READS = ["account", "feed"] as const satisfies readonly LiveClockKey[];
 
-export function liveClocks(d: LiveClockDeps): (ClockSpec & { key: LiveClockKey })[] {
+/** The owner's book as this page has it: up to which news, when it was read, whether it is being read right now, and whether that was asked for only because of news. */
+export interface BookHere {
+  seq: number | null;
+  readAt: number;
+  reading: boolean;
+  forNews: boolean;
+}
+const noBook = (): BookHere => ({ seq: null, readAt: -Infinity, reading: false, forNews: false });
+
+export function liveClocks(d: LiveClockDeps, book: BookHere = noBook()): (ClockSpec & { key: LiveClockKey })[] {
   const now = () => (d.now ? d.now() : Date.now());
   /**
    * THE SESSION CHANGES, BESIDE THE MARKET READ AND NOT INSIDE IT.
@@ -203,15 +216,26 @@ export function liveClocks(d: LiveClockDeps): (ClockSpec & { key: LiveClockKey }
       // outage and is not retried on the outage backoff. It says what it could
       // not read on its own surface — which is also why a failure REPLACES the
       // last answer here instead of keeping it: nothing on screen would say a
-      // kept book was old.
+      // kept book was old. Except for one read between two rounds because there
+      // was news (startNews), while the book that stands is no older than a
+      // round lets it get anyway.
       key: "feed",
       half: "account",
       everyMs: ACCOUNT_EVERY_MS,
       paused: d.hidden,
       outageLine: false,
       pass: async () => {
-        const raw = await d.fetchRead("feed");
-        d.update((prev) => withRead(prev, "feed", raw, false));
+        const keep = book.forNews && now() - book.readAt < ACCOUNT_EVERY_MS;
+        book.forNews = false;
+        book.reading = true;
+        try {
+          const raw = await d.fetchRead("feed");
+          d.update((prev) => withRead(prev, "feed", raw, keep));
+          const { body, read } = parseRead<{ newsSeq?: number | null }>(raw);
+          if (read === "ok") { book.seq = body?.newsSeq ?? null; book.readAt = now(); }
+        } finally {
+          book.reading = false;
+        }
         return true;
       },
     },
@@ -314,6 +338,38 @@ export function tokenMissingOf(
   };
 }
 
+/** How often an open page asks whether its owner's book has anything newer. */
+export const NEWS_EVERY_MS = 3_000;
+
+/**
+ * THE OWNER'S BOOK, WITHIN SECONDS OF WHAT HAPPENED. The book itself is asked
+ * for once a minute (the "feed" clock, which stays as it is). This asks one
+ * number every three seconds while the page is seen and says `fresh` while it
+ * is above the number in the book that is HERE. A book that did not come, or
+ * came late and is from before the news, is so asked for again, on the same
+ * steps as every other read that fails.
+ */
+export function startNews(d: { read: NonNullable<LiveClockDeps["readNews"]>; hidden(): boolean; book: BookHere; fresh(): void; timers?: LoopTimers }): ReturnType<typeof startRefreshLoop> {
+  const now = () => (d.timers ? d.timers.now() : Date.now());
+  let had: number | null = null, asked = 0, dueAt = 0;
+  return startRefreshLoop({
+    everyMs: NEWS_EVERY_MS,
+    paused: d.hidden,
+    timers: d.timers,
+    report() {},
+    pass: async () => {
+      const news = await d.read();
+      const { book } = d;
+      if (book.seq !== had) [had, asked, dueAt] = [book.seq, 0, 0];
+      if (!news || news.seq === null || (book.seq !== null && book.seq >= news.seq) || book.reading || now() < dueAt) return true;
+      dueAt = now() + nextReadIn(++asked, ACCOUNT_EVERY_MS);
+      book.forNews = true;
+      d.fresh();
+      return true;
+    },
+  });
+}
+
 /** What the shell does with its clocks — see useShellClocks. */
 export interface ShellClocksHandle {
   /** What the shell draws from the clocks, published only when it changes. */
@@ -373,34 +429,47 @@ export function useShellClocks(
     // starts from one: a sign-out's banner must not outlive the clocks it
     // described.
     setShell(QUIET_SHELL);
-    const deps = latest.current.depsFor(() => alive);
+    const deps = latest.current.depsFor(() => alive), book = noBook();
     const running = startClocks(
       liveClocks({
         ...deps,
         update: (change) => {
           if (alive) deps.update(change);
         },
-      }),
+      }, book),
       watchShellClocks((next) => {
         if (alive) setShell(next);
       }),
       latest.current.timers,
     );
     clocks.current = running;
+    const news = deps.readNews && startNews({ read: deps.readNews, hidden: deps.hidden, book, fresh: () => { if (alive) running.retryNow("feed"); }, timers: latest.current.timers });
     const stop = () => {
       alive = false;
       running.stop();
+      news?.stop();
       if (clocks.current === running) clocks.current = null;
     };
     stopCurrent.current = stop;
     const onVisible = () => {
-      if (!document.hidden) running.wake();
+      if (document.hidden) return;
+      running.wake();
+      news?.wake();
+    };
+    // The clocks that failed meanwhile have the longest wait before them, and the network is back now.
+    const onOnline = () => {
+      if (document.hidden) return;
+      book.forNews = true;
+      running.retryNow("feed");
+      news?.retryNow();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
     return () => {
       stop();
       if (stopCurrent.current === stop) stopCurrent.current = null;
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
     };
   }, [epoch]);
   const refreshReads = (...keys: LiveClockKey[]) => {

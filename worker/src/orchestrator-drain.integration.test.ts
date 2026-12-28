@@ -480,7 +480,7 @@ it("A SPAWN STUCK BEFORE THE STOP IS NOT WAITED FOR: the drain goes on at once, 
  * is on disk: a copy between its marker and its ownership check. `seen` is
  * every argument a statement through it was given, lowercased.
  */
-function heldAtMarker(home: string): { db: Db; atMarker: Promise<void>; open: () => void; seen: string[] } {
+function heldAtMarker(home: string, everybody = false): { db: Db; atMarker: Promise<void>; open: () => void; seen: string[] } {
   let reached!: () => void, open!: () => void;
   const atMarker = new Promise<void>((resolve) => (reached = resolve));
   const gate = new Promise<void>((resolve) => (open = resolve));
@@ -488,7 +488,7 @@ function heldAtMarker(home: string): { db: Db; atMarker: Promise<void>; open: ()
   let held = false;
   const hold = async (args: unknown[]) => {
     seen.push(...args.map((a) => String(a).toLowerCase()));
-    if (!held && existsSync(marker(home))) { held = true; reached(); await gate; }
+    if ((everybody || !held) && existsSync(marker(home))) { held = true; reached(); await gate; }
   };
   const db: Db = {
     exec: (sql) => shared.exec(sql), tx: (fn) => shared.tx(fn),
@@ -674,25 +674,33 @@ it("THE SHARED LEDGER SCHEMA IS APPLIED ONCE PER DRAIN, not once per home: a few
   assert.equal(schemaRuns, 2);
 });
 
-it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: the one in hand finishes, the next is left to its final pass", async () => {
+it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: those in hand finish, the next is left to its final pass", async () => {
   // Spec step 1. B's child is still alive while the pass would read it, and
   // its copy and memory publish from then could land after the final pass's.
-  // Held tenant C has the second loop's turn after every child's.
+  // Held tenant C has the second loop's turn after every child's. A and seven
+  // more take the eight lanes, so B is the next.
   const a = address(0xec1), aAccount = address(0xec2), b = address(0xed1), bAccount = address(0xed2), c = address(0xe01), cAccount = address(0xe02);
   const aBook = await book(a, aAccount);
   await book(b, bAccount);
   mkdirSync(childHome(c), { recursive: true });
   const aProc = new FakeProc(81_071), bProc = new FakeProc(81_072), cProc = new FakeProc(81_073);
-  watched = [aProc, bProc, cProc];
   adoptChildForTest(a, aAccount, aProc, lease(a, { n: 0 }));
+  const besideA: FakeProc[] = [];
+  for (let i = 0; i < 7; i++) {
+    const tenant = address(0xeb10 + i), account = address(0xeb20 + i), proc = new FakeProc(81_171 + i);
+    await book(tenant, account);
+    adoptChildForTest(tenant, account, proc, lease(tenant, { n: 0 }));
+    besideA.push(proc);
+  }
+  watched = [aProc, ...besideA, bProc, cProc];
   adoptChildForTest(b, bAccount, bProc, lease(b, { n: 0 }));
   await adoptHolderForTest(c, cAccount, cProc as unknown as ChildProcess);
-  const held = heldAtMarker(aBook.home);
+  const held = heldAtMarker(aBook.home, true);
   setLiveMirrorStoreForTest({ shared: held.db, dek, dialect: "sqlite" });
   const pass = mirrorLedgersForTest();
   await held.atMarker;
   const untouched = (...ids: string[]) => ids.every((id) => !held.seen.includes(id));
-  assert.ok(untouched(b, bAccount, c, cAccount), "the pass is on A, and has reached neither B nor C");
+  assert.ok(untouched(b, bAccount, c, cAccount), "the pass is on A and the seven beside it, and has reached neither B nor C");
 
   const drained = drainFleetForTest("SIGTERM", { budgetMs: 15_000, limits: LIMITS, exit });
   // Called home with A in hand: A's copy may finish, nothing after it starts.
@@ -706,7 +714,7 @@ it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: the one in hand 
   assert.equal(await sharedTrades(bAccount), 1, "and B's book went up through its final pass alone");
   assert.equal(existsSync(marker(aBook.home)), false);
   const r = receipt();
-  assert.deepEqual(r.finalPass, { homes: 3, saved: 3, retained: 0, skipped: 0, outOfTime: 0 });
+  assert.deepEqual(r.finalPass, { homes: 10, saved: 10, retained: 0, skipped: 0, outOfTime: 0 });
   assert.equal(r.clean, true, JSON.stringify(r));
 });
 

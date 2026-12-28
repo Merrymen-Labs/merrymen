@@ -422,6 +422,12 @@ No page waits longer than two seconds for one of these answers. What could not b
 - `readAgoS`, only where the answer is late: a newer reading could not be had, and this is the last good one, so many seconds old, sixty at most. Say "as it was half a minute ago", or nothing, but not "now".
 - `equity` is the last day and one point before it, enough for the worth now and the change since yesterday. A longer curve is on the agent's own page.
 
+**`GET /api/news`** says whether there is anything newer than that. An open page asks it every three seconds and reads the book again while `seq` is above the `newsSeq` of the book it has (`useShellClocks` does it; nobody else has to): at once, then after 5, 15 and 60 seconds.
+
+- `seq` only grows. It is counted up when a trade, its outcome, an event, a post, a decision, a deposit or a holding has come up from the agent, never for a new price.
+- Compare it with the book you have, never with the last `seq` you saw: a book that was late or could not be read has not got the news in it.
+- `seq: null`: nobody counts here (signed out, or an own machine). Never "nothing new".
+
 **When the database says nothing at all**, each of these is given up after a second and a half of silence, with `Retry-After`. One that is only busy is waited for, eight seconds at most (the trades as a file: thirty).
 
 - An owner's own: 503 `trades-unread`, `why-unread`, `eligible-unread`, `look-unread`, `settings-unread` (with `ownerFacing: true`: its sentence may be shown as it is). Unread settings are never the defaults: do not draw the form with them.

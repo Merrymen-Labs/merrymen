@@ -28,6 +28,8 @@ export const PAPER_CHECKPOINT_ALTERS: readonly string[] = ["ALTER TABLE paper_ch
 
 /** The databases whose checkpoint migration this process has run, or is running. */
 const altered = new WeakMap<Db, Promise<void>>();
+/** The CREATE under way, for everybody who asks meanwhile. */
+const creating = new WeakMap<Db, Promise<void>>();
 /** When each database's migration last failed: not tried again for PERP_JSON_RETRY_MS. */
 const alterFailedAt = new WeakMap<Db, number>();
 /** And why: the last failure's SQLSTATE (failureCode), for the error a paper perp book's checkpoint carries. */
@@ -62,7 +64,11 @@ const PERP_JSON_RETRY_MS = 60_000;
  * True once the column is there.
  */
 export async function ensurePaperCheckpointSchema(db: Db): Promise<boolean> {
-  await db.exec(PAPER_CHECKPOINT_SCHEMA);
+  // Owners are copied side by side, and two of these at the same moment, before
+  // the table is there, end in an error for one of them.
+  let making = creating.get(db);
+  if (!making) creating.set(db, (making = db.exec(PAPER_CHECKPOINT_SCHEMA).finally(() => creating.delete(db))));
+  await making;
   let done = altered.get(db);
   if (!done) {
     const failedAt = alterFailedAt.get(db);

@@ -211,6 +211,9 @@ describe("held tenants reach only the loops they belong in", () => {
       // never children or a financial ledger; the lifecycle suite drives it.
       "reconcilePerpsBotSeats",
       "refreshGrantForChild",
+      // A lease that waited for the end of a copy asks whether the owner has a
+      // process here again, and then stays. No held tenant is visited.
+      "releaseLease",
       "reportFleetSource",
       // The explicit failure-only reporter refuses any local holder; it never
       // starts, visits or services one (entry-path tests exercise that refusal).

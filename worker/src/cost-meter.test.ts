@@ -339,7 +339,7 @@ describe("where it is wired", () => {
   });
   it("the supervisor carries the days up beside the ledger, and says them", () => {
     const src = code("./orchestrator.ts");
-    assert.match(src, /await mirrorRunningLedger\(tenant, handle\.db, shared\);\n\s*sourceConfirmed = true;\n\s*await fleetCosts\.carry\(tenant, handle\.db, shared\);/);
+    assert.match(src, /await mirrorRunningLedger\(tenant, handle\.db, shared\);\n\s*confirmed = true;\n\s*const told = .*\n\s*await fleetCosts\.carry\(tenant, handle\.db, shared\);/);
     assert.match(src, /await fleetCosts\.sayYesterday\(shared\);/);
     assert.equal(src.split("await fleetCosts.carry(tenant, handle.db, shared);").length - 1, 2, "on the round, and with the last copy before a home goes");
   });

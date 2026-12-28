@@ -1532,7 +1532,7 @@ describe("the orchestrator ferries it where the contract says", () => {
 
   test("publish: in the mirror pass, below the lease gate, with the process's own DEK", () => {
     const mirror = body("async function mirrorLedgers(");
-    const gate = mirror.indexOf("if (!lease || !lease.healthy()) continue;");
+    const gate = mirror.indexOf("if (!lease || !lease.healthy()) return;");
     const call = mirror.indexOf("await publishTgGroups({");
     assert.ok(gate > 0, "the mirror's lease gate");
     assert.ok(call > gate, "only for a tenant whose lease this replica holds healthily");
@@ -1589,7 +1589,7 @@ describe("the orchestrator ferries it where the contract says", () => {
 
   test("forget requests: a held child's row is patched, and so is one whose file was not published, under the same lease", () => {
     const mirror = body("async function mirrorLedgers(");
-    const gate = mirror.indexOf("if (!lease || !lease.healthy()) continue;");
+    const gate = mirror.indexOf("if (!lease || !lease.healthy()) return;");
     const publish = mirror.indexOf("const published = await publishTgGroups({");
     const unpublished = mirror.indexOf('if (published !== "published" && published !== "unchanged") {', publish);
     const patchAfter = mirror.indexOf("await forgetStoredTgGroups({", unpublished);

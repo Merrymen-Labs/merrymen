@@ -24,6 +24,7 @@ import { sharedAnswers } from "@/lib/shared-answer";
 import { ownJson } from "@/lib/shared-json";
 import { budget, whileItAnswers, within } from "@/lib/within";
 import type { Db } from "../../../../../worker/src/db";
+import { newsOf } from "../../../../../worker/src/ledger-copies";
 
 /**
  * Where identity is read from on this deploy — see lib/feed-identity.ts for
@@ -196,6 +197,8 @@ export interface FeedResponse {
    * reading could not be had, and this is the last good one.
    */
   readAgoS?: number;
+  /** The number of the last news that is surely in here. /api/news says a higher one when there is more. Null where nobody counts. */
+  newsSeq?: number | null;
 }
 
 /** A book with nothing in it, and nothing said about what was not looked at. */
@@ -349,8 +352,10 @@ async function readFeed(db: Db | null, tenant: `0x${string}` | null, hostedAccou
   // the lot — so two agents' equity curves interleaved and the dashboard's
   // P&L spanned both.
   const account = tenant ? hostedAccount : await onlyAgent(db);
+  // Before everything else: what is counted while the rest is being read may be missing from it.
+  const newsSeq = tenant ? await orNotYet(newsOf(db, tenant), null) : null;
   // Nobody has an agent here yet: there is nothing to read, and that is a fact.
-  if (!account) return { source: "sqlite", ...whose(tenant), ...NOTHING, landed: 0, agent: await identityOf(null, tenant) };
+  if (!account) return { source: "sqlite", ...whose(tenant), ...NOTHING, landed: 0, agent: await identityOf(null, tenant), newsSeq };
 
   const nowSec = Math.floor(Date.now() / 1000);
   // The whole row, so that a column an older worker never wrote is missing from
@@ -414,6 +419,7 @@ async function readFeed(db: Db | null, tenant: `0x${string}` | null, hostedAccou
     // when somebody counted.
     landed: tape.landed,
     contributionsKnown: known === null || known === undefined ? null : Number(known) === 1,
+    newsSeq,
   };
 }
 

@@ -21,6 +21,7 @@ import type { EnergyCounters, LastGood } from "./energy";
 import { energyDayUnrestored } from "./energy-seed";
 import { initialCapitalHistoryEmpty, realMoneyOnRecord } from "./initial-capital-history";
 import { BUDGET_SEED_SCHEMA, budgetUnrestored } from "./budget-seed";
+import { written } from "./ledger-news";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import type { StoredGrant } from "../../packages/core/src/index";
@@ -1568,6 +1569,9 @@ const LEDGER_READ_INDEXES = [
   // index above serves; web/src/lib/newest-mark.ts.)
   "CREATE INDEX IF NOT EXISTS events_agent_normalized ON events (LOWER(agent_id), created_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS decisions_agent_normalized ON decisions (LOWER(agent_id), at DESC)",
+  // The few trades of an account that still wait for their outcome, which every
+  // copy of its book asks for (ledger-mirror.ts, "trades that resolved AFTER").
+  "CREATE INDEX IF NOT EXISTS trades_waiting ON trades (agent_id) WHERE status = 'submitted'",
 ];
 
 /**
@@ -4030,6 +4034,7 @@ export async function addPost(agentId: string, decisionId: string, body: string)
         "INSERT INTO posts (agent_id, decision_id, body) VALUES (?, ?, ?) ON CONFLICT (decision_id) DO NOTHING",
       )
       .run(agentId, decisionId, body);
+    written.say();
     return true;
   } catch (e) {
     console.error("[store] post insert failed:", e);
@@ -4141,6 +4146,7 @@ export async function addEvent(
     await getDb()
       .prepare("INSERT INTO events (agent_id, level, message) VALUES (?, ?, ?)")
       .run(agentId, level, redactUrls(message));
+    written.say();
   } catch (e) {
     console.error("[store] event insert failed:", e);
   }
@@ -4369,6 +4375,7 @@ export async function addTrade(row: TradeRow): Promise<boolean> {
     };
     if (!moved) {
       await writeRow(getDb());
+      written.say();
       return true;
     }
     await journaled(
@@ -4403,6 +4410,7 @@ export async function addTrade(row: TradeRow): Promise<boolean> {
       },
       writeRow,
     );
+    written.say();
     return true;
   } catch (e) {
     console.error("[store] trade insert failed:", e);
@@ -4651,8 +4659,11 @@ export async function setPositions(
          value_usdg = excluded.value_usdg, updated_at = excluded.updated_at`,
     );
     const kept = new Set(keep);
+    const before = new Map(((await db.prepare("SELECT symbol, raw_balance FROM positions WHERE agent_id = ?").all(agentId)) as { symbol: string; raw_balance: string }[]).map((r) => [r.symbol, r.raw_balance]));
+    let moved = false;
     for (const p of positions) {
       if (kept.has(p.symbol)) continue;
+      if (before.get(p.symbol) !== p.rawBalance.toString()) moved = true;
       await upsert.run(
         agentId,
         p.symbol,
@@ -4667,13 +4678,15 @@ export async function setPositions(
     }
     const held = [...new Set([...positions.map((p) => p.symbol), ...kept])];
     const placeholders = held.map(() => "?").join(",");
-    await db
+    const { changes } = await db
       .prepare(
         held.length
           ? `DELETE FROM positions WHERE agent_id = ? AND symbol NOT IN (${placeholders})`
           : "DELETE FROM positions WHERE agent_id = ?",
       )
       .run(agentId, ...held);
+    // This is called every tick, and a new price alone goes up with the round.
+    if (moved || changes > 0) written.say();
   } catch (e) {
     console.error("[store] positions update failed:", e);
   }
