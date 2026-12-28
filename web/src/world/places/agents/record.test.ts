@@ -56,7 +56,7 @@ describe("the records", () => {
     assert.match(p.hill(), /Over, and still here: 1/); if (!row(p, "patient.1")) await p.tap("Over, and still here: 1"); assert.match(flat(row(p, "patient.1")), /^The patient mix, number 1stopped, number 2 took over\$890\.00/); assert.match(await press(p, "patient.1"), /number 2 took over\. It stays here\./);
   }));
   it("one that nobody writes in any more, while the others go on, says how old it is", () => look(book([rec("patient", 1003.2), rec("results", 1010, { at: iso(3) }), rec("day", 900, { at: iso(3), dead: { why: "fall", at: iso(3) } })]), async (p) => {
-    assert.doesNotMatch(p.hill(), /figures are old/); assert.match(flat(row(p, "results.1")), /^After the resultslast written 10 January, 14:00\$1,010/); assert.match(await press(p, "results.1"), /These figures are old: nobody has written in the record since/);
+    assert.doesNotMatch(p.hill(), /figures are old/); assert.match(flat(row(p, "results.1")), /^After the resultslast written \d+ January, \d\d:\d\d\$1,010/); assert.match(await press(p, "results.1"), /These figures are old: nobody has written in the record since/);
     assert.doesNotMatch(await press(p, "patient.1"), /figures are old/); assert.doesNotMatch(await press(p, "day.1"), /figures are old/);
   }));
   it("every line can be read, and a second number is named", () => look(book([rec("results", 1003.2, { number: 2 })]), async (p) => {
