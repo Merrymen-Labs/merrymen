@@ -11,6 +11,7 @@ import { useNow } from "../../frame/now";
 import { useNews } from "../../frame/show";
 import { Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { moreOrLess, spentToday } from "../../logic/owner-feed";
+import { keptSlip } from "../../logic/left-out";
 import { planNote, planOf, RESTS_SAID } from "../../logic/plan";
 import { useSpoken, useWords } from "../../words";
 import { HOME } from "../home/words";
@@ -21,7 +22,8 @@ import { amount, clock, day, when } from "./figures";
 import { Limits } from "./limits";
 import { More } from "./more";
 import { beltOf, dayOf, ethText, pocketsOf, wallOf } from "./pockets";
-import { wasSent } from "./sent";
+import { useGoing } from "./going";
+import { sentSince, tookLately, wasSent } from "./sent";
 import { standOf } from "./stand";
 import type { Who } from "./who";
 import { MONEY } from "./words";
@@ -30,8 +32,9 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const say = useWords("money", MONEY), home = useWords("home", HOME), spoken = useSpoken(), f = useFrame(), o = useOwner(), { s, feed, nowMs, simulated, checked } = useNow(), { moved, seen } = useNews();
   const status = o.account?.status, name = useAgentName(), had = who === "own" || who === "check" || who === "stopped";
   const { dollars, wei } = pocketsOf(status), belt = beltOf(o.perDay, dayOf(status), spentToday(feed, nowMs)), wall = wallOf(status, nowMs), stand = who === "own" ? standOf(s.kind) : null, quiet = workerSilentSince(status);
-  const worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
+  const worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, sent: sentSince(status?.grant?.smartAccount, feed?.countedMs), simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
 
+  const going = useGoing(), took = tookLately(status?.grant?.smartAccount, nowMs), tries = keptSlip(status?.grant?.smartAccount)?.tries ?? [], sum = tries.length === 1 ? amount(Number(tries[0]!.usd6) / 1e6) : say("ptSum");
   // What somebody sent away from here a moment ago is no riddle to them.
   const mineOut = moved?.way === "out" && wasSent(moved, status?.grant?.smartAccount); useEffect(() => { if (mineOut) seen("left"); }, [mineOut]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -61,6 +64,8 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
           {stand ? <div className="mny-stand"><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why lines={2}>{home(stand.why)}</Why>{stand.act && <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate>{stand.act === "fewer" && <Gold small href="/settings#token">{home("fewer")}</Gold>}</Boards>}</div> : null}
           {!stand && o.autonomy.rule === "sells-only" && <div className="mny-stand"><Say size="m">{home("sellsOnly")}</Say></div>}
           {!stand && empty && <Say size="m">{say("empty")}</Say>}
+          {(going === "way" || going === "unheard" || going === "none") && <Line art="box">{say(going === "way" ? "ptGoing" : going === "none" ? "ptGoingNot" : "ptUnheard", { usd: sum })} <Gold small href="/withdraw">{say("ptGoingLook")}</Gold></Line>}
+          {took && <Line art="box">{say("ptTookAt", { usd: amount(took.usd), time: clock(took.atMs) })}</Line>}
           <Boards><Plate small href="/deposit">{say("add")}</Plate><Plate small href="/withdraw">{say("out")}</Plate></Boards>
           {moved?.way === "in" && <Line art="coin">{home.with("nCame", { usd: <b>{amount(moved.usd)}</b> })}</Line>}
           {noFee && <Line art="lamp">{say("noFee")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line>}

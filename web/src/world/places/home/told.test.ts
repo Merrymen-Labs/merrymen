@@ -26,6 +26,7 @@ const lines = linesOf(sayOf(HOME), sayOf(REFUSED), sayOf(SHOW)), item = (kind: I
 test("the big number is his worth, with what it moved since the money came in", () => {
   assert.deepEqual(worthOf(facts()), { usd: 21.4, under: { kind: "moved", way: "more", usd: 3.1 } });
   assert.deepEqual(worthOf(facts({ moved: { usdg: -2, way: "less" } as unknown as MoreOrLess })), { usd: 21.4, under: { kind: "moved", way: "less", usd: 2 } });
+  assert.deepEqual(worthOf(facts({ sent: 4 })), { usd: 17.4, under: { kind: "moved", way: "more", usd: 3.1 } }, "what they took out is off the worth, and changes no result");
   assert.deepEqual(worthOf(facts({ moved: { usdg: null, why: "unread" } as unknown as MoreOrLess })), { usd: 21.4, under: { kind: "hold" } });
 });
 test("practice money is never the big number: that one is the real cash, or a dash", () => {

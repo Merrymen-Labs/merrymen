@@ -2001,6 +2001,8 @@ The rules under "For all of them" hold here too. These hooks sign, send and stop
 | Stop all of mine | [`useStopAll`](#usestopall-stop-all-of-mine) |
 | ETH or SOL into the account | [`useConvert`](#useconvert-eth-or-sol-in) |
 | "Watching for it." and "is in" | [`useArrivalWatch`, `useArrival`](#usearrivalwatch-and-usearrival-is-it-in) |
+| The address for money from another network, and what came | [`useDeposits`](#usedeposits-from-another-network) |
+| A part of the money, taken out | [`usePart`](#usepart-a-part-taken-out) |
 | an address to copy, a wallet kept here | [`useCopyAddress`, `useCopy`, `useSavedWalletRow`](#usecopyaddress-usecopy-usesavedwalletrow) |
 | $MERRYMEN in another wallet | [`useHolderLink`](#useholderlink-merrymen-in-another-wallet) |
 | "Your permission is from before the last change" | `resignPromptApplies` from `@/terminal/resign-prompt-state`; Home's note asks it (`places/home/notes.tsx`) |
@@ -2314,7 +2316,7 @@ It ends Spot, Perps and Solana of this login, and on a site for many their memor
 
 ### `useConvert`: ETH or SOL in
 
-Mount it only while `converts` of `useArrivalWatch` is true, one mount for each way, each with its own `key` (`"eth"`, `"sol"`). It signs nothing: it shows Relay's price and hands over a link.
+Mount it only while `converts` of `useArrivalWatch` is true, one mount for each way, each with its own `key` (`"eth"`, `"sol"`). It signs nothing: it shows Relay's price and hands over a link. Our server asks for the price (`/api/deposits/price`); where it has no key or no answer, the page asks Relay itself, which works until 23 February 2027. When neither answers there is no price.
 
 `useConvert({ sources, agent, balances, gasSponsored, defaultFrom, onLeave })`: ETH is `sources={ETH_SOURCES}` and `defaultFrom={session.address ?? ""}`; SOL is `sources={["sol-solana"]}` and `defaultFrom=""`. `agent` is the permission's account; `balances` and `gasSponsored` are from `account.status`; `onLeave` is `startWatch`.
 
@@ -2325,7 +2327,7 @@ Mount it only while `converts` of `useArrivalWatch` is true, one mount for each 
 | `amountText`, `setAmountText`, `amountInvalid`, `tooMuch`, `intoReserve`, `reserve` | | The amount as typed. "Enter an amount like 0.05."; more than that wallet holds; less than its next fee stays |
 | `fromText`, `setFromText`, `balanceText`, `reserveText` | | The wallet it comes from, only for Max, and the two lines about it |
 | `onMax`, `maxBlocked`, `maxBusy`, `maxError` | | Max |
-| `priced` | quote or null | `amountIn`, `amountInUsd`, `expectedOut` ("about"), `minOut` ("at least, or Relay refunds you"), `route`, `fees[]`, `slippageBps`, `impactPercent`, `etaSeconds`. `usd(text)` writes Relay's dollars |
+| `priced` | quote or null | `amountIn`, `amountInUsd`, `expectedOut` ("about"), `minOut` ("at least, or Relay refunds you"), `route`, `fees[]` (`kind` for the words), `slippageBps`, `impactPercent`, `etaSeconds`. `usd(text)` writes Relay's dollars |
 | `current` | | In `"error"`: `current.reason`, and Try again: `priceAgain` |
 | `gasAsk` | `{ why, amount, direct, href } \| null` | It has no ETH for fees, or we could not read it: `why`, then with `direct` "Also send about {amount} ETH straight to the same address on Robinhood Chain." (`amount` null: about $2 of ETH), else a second link `href` |
 | `relayHref`, `leave` | `string \| null`, `() => void` | Where they sign |
@@ -2335,6 +2337,21 @@ Mount it only while `converts` of `useArrivalWatch` is true, one mount for each 
 Before the link: about, at least, the fees, the slippage cap; that they sign on relay.link with their own wallet and must compare the recipient, **with our whole address beside it**; that Relay prices again there, and Max Slippage has to be set to the cap. Then `<a href={relayHref} target="_blank" rel="noopener noreferrer" onClick={leave}>`: one press does both. Leaving is not "in".
 
 ---
+
+### `usePart`: a part taken out
+
+`usePart({ account, wallet, onLeft })`. `wallet` is `null` where nobody here can sign. `seen` is the last look (`look()` asks again), `press(usd6, to, paid)` signs once, `done()` puts an end away.
+
+- `at.kind`: `way`, `arrived`, `none` and `unheard` are four different things to say. Only `arrived` means that money left, and `onLeft` is called for it.
+- Never sign outside of it with the owner's key at place `0`: the slip in this browser and the place in line are what keep two windows from sending twice.
+
+### `useDeposits`: from another network
+
+`useDeposits({ agent, network, on })`, once for the whole of Add money. `network` is the one whose address is open, or `null` for the list alone; `on` is false where nothing is to be asked. It reads `/api/deposits` when it opens and every 15 seconds beside an address, every minute otherwise, and never for a page nobody looks at.
+
+- `off`: `true` where the server has no key (or `on` is false), and then money comes in as `USDG` on Robinhood Chain; `null` until that is known. Never take `null` for `true`.
+- `address`, `refundTo`, `terms`: of `network` and of `agent` only. An address for Base, Arbitrum, Ethereum and BNB Smart Chain is made by itself; Solana waits for `make(refundTo)`.
+- `rows`: what was sent. `here` is only what the server saw on our own chain. `lost`: the last look did not come through, and `rows` are the ones from before. Where the answer is about another account, the address goes from the page at once.
 
 ### `useArrivalWatch` and `useArrival`: is it in
 

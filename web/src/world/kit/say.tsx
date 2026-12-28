@@ -38,7 +38,7 @@ const CLOSE = /[฀-๿⺀-鿿가-힯＀-￯]/;
 type Piece = { word: boolean; node: ReactNode; made: boolean };
 function pieces(node: ReactNode): Piece[] {
   return Children.toArray(node).flatMap((c): Piece[] => {
-    if (typeof c === "string" || typeof c === "number") return String(c).split(/(\s+)/).filter(Boolean).map((w) => ({ word: !!w.trim(), node: w, made: false }));
+    if (typeof c === "string" || typeof c === "number") return String(c).split(/([^\S\u00a0\u202f]+)/).filter(Boolean).map((w) => ({ word: !!w.trim(), node: w, made: false }));
     if (isValidElement<{ children?: ReactNode }>(c) && c.type === Fragment) return pieces(c.props.children);
     return [{ word: true, node: c, made: true }];
   });

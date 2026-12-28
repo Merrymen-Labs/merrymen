@@ -9,6 +9,8 @@ import { after, before, mock, test } from "node:test";
 import { openTestInstall, OWNER_A, type TestInstall } from "@/lib/route-testing";
 import * as session from "./auth/session/route";
 import * as circle from "./circle/route";
+import * as deposits from "./deposits/route";
+import * as depositPrice from "./deposits/price/route";
 import * as follow from "./follow/route";
 import * as holder from "./holder/route";
 import * as ceiling from "./orders/ceiling/route";
@@ -25,12 +27,12 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 type Handlers = Partial<Record<Method, (req: Request) => Promise<Response>>>;
 /** Each route, and what an owner asks it that it answers with 200. */
 const ROUTES: [string, Handlers, string][] = [
-  ["auth/session", session, ""], ["circle", circle, ""], ["follow", follow, ""], ["holder", holder, `?holder=0x${"4d".repeat(20)}`], ["news", news, ""], ["orders", orders, ""], ["orders/ceiling", ceiling, ""],
+  ["auth/session", session, ""], ["circle", circle, ""], ["deposits", deposits, ""], ["deposits/price", depositPrice, "?source=eth-base&amount=1"], ["follow", follow, ""], ["holder", holder, `?holder=0x${"4d".repeat(20)}`], ["news", news, ""], ["orders", orders, ""], ["orders/ceiling", ceiling, ""],
   ["scoreboard", scoreboard, ""], ["settings", settings, ""], ["settings", settings, "?wallet=perps"], ["telegram", telegram, ""], ["tier", tier, ""], ["tour", tour, ""], ["x-proof", xProof, "?handle=merrymen"],
 ];
 let it: TestInstall;
 before(async () => {
-  it = await openTestInstall(["MERRYMEN_PERPS"]); it.hosted(true);
+  it = await openTestInstall(["MERRYMEN_PERPS", "MERRYMEN_RELAY_KEY"]); it.hosted(true);
   mock.method(console, "warn", () => {}); mock.method(console, "error", () => {}); mock.method(globalThis, "fetch", async () => { throw new Error("no network in this test"); });
 });
 after(() => { mock.restoreAll(); it.close(); });

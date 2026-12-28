@@ -105,3 +105,9 @@ test("an address is shown whole and copied whole, and a copy that failed is not 
     Object.defineProperty(d.dom.window.navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { got = t; } } }); await d.click("Copy"); await wait(5); assert.equal(got, at); assert.match(d.container.textContent!, /Copied/); assert.equal(nameOf(d.container.querySelector("button")!), "Copy: My account");
   } finally { await d.close(); }
 });
+
+test("a sum is not torn from its sign where a language writes the sign behind it", async () => {
+  const d = testDom(), sum = "3,40\u00a0$"; try {
+    await d.render(h(Fragment, null, h(Say, { children: ["Take ", sum, " out"] }), h(Why, { children: ["Up to ", sum, " can go."] }))); assert.deepEqual([...d.container.querySelectorAll(".mw-say .mw-w")].map((w) => w.textContent), ["Take", sum, "out"]); assert.ok(d.container.querySelector(".mw-why")!.textContent!.includes(sum));
+  } finally { await d.close(); }
+});

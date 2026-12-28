@@ -25,6 +25,8 @@ export interface WorthFacts {
   /** The live worth: practice money when `simulated`. */
   equity: number | null;
   simulated: boolean;
+  /** Dollars that left after that worth was counted. */
+  sent?: number;
   /** Dollars that are really in the account, read from the chain. */
   realCash: number | null;
   /** Core's own words for the practice money. */
@@ -55,5 +57,5 @@ export function worthOf(f: WorthFacts): Worth | null {
   if (f.simulated) return { usd: f.realCash, under: { kind: "practice", label: f.paperLabel, paper: f.equity } };
   if (countedNoMore(f.kind) && last?.equityUsdg != null) return recorded();
   if (f.equity === null) return f.kind === "unreached" ? null : last?.equityUsdg == null && f.realCash !== null ? { usd: f.realCash, under: { kind: "cash" } } : recorded();
-  return { usd: f.equity, under: f.moved.usdg === null ? { kind: "hold" } : { kind: "moved", way: f.moved.way, usd: Math.abs(f.moved.usdg) } };
+  return { usd: Math.max(0, f.equity - (f.sent ?? 0)), under: f.moved.usdg === null ? { kind: "hold" } : { kind: "moved", way: f.moved.way, usd: Math.abs(f.moved.usdg) } };
 }

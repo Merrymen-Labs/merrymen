@@ -15,7 +15,7 @@ import { BOX, GRANT, ME, open, settle, type Standing } from "./stand-in";
 
 type Page = Awaited<ReturnType<typeof open>>; const OTHER = "0x2222222222222222222222222222222222222222", FOURS = TO.slice(2).match(/.{4}/g)!;
 const out = async (s: Standing, look: (p: Page) => void | Promise<void>, o: Parameters<typeof open>[2] & { wallet?: string | null; /** The sign-in service has not said yet what is here. */ late?: boolean; at?: string } = {}) => {
-  engine.reset(); if (set) { set(); set = null; } privy.set({ wallet: o.wallet === undefined ? ME : o.wallet, walletsReady: !o.late }); const p = await open(o.at ?? "/withdraw", s, o); await settle(8); try { await look(p); } finally { await p.done(); }
+  engine.reset(); if (set) { set(); set = null; } privy.set({ wallet: o.wallet === undefined ? ME : o.wallet, walletsReady: !o.late }); const p = await open(o.at ?? "/withdraw#all", s, o); await settle(8); try { await look(p); } finally { await p.done(); }
 };
 /** What the engine shall do in the next test, said after it was reset. */
 let set: (() => void) | null = null; const when = (fn: () => void) => { set = fn; };

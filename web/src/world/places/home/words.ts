@@ -47,7 +47,7 @@ export const HOME = {
 
   nHeld: "I'm not trading right now: my records couldn't be put back after a server update. Nothing was traded or lost, and there is nothing for you to sign.",
   nUnreached: "I can't reach Merrymen.", nUnreadMine: "I couldn't read your account.", nUnreadMarket: "I couldn't read the market.", nUnreadBoth: "I couldn't read everything.", nAgain: "I try again in {n} s.", nAgainNow: "I'm trying again now.", nOld: "What you see was read at {time}.",
-  nLeft: "I noticed at {time} that {usd} left the account. If that wasn't you, {stop} and look now.", nLeftStop: "stop me",
+  nLeft: "I noticed at {time} that {usd} left the account. If that wasn't you, {stop} and look now.", nLeftStop: "stop me", nTook: "You took {usd} out at {time}.",
   nSent: "{coin}: sent, waiting on the chain.",
   nAnswer: "I answered you.", nNoAnswer: "I couldn't answer you just now.", nOrder: "There is news of your order.", nAnswerRead: "Read it", nAnswerWhy: "See why",
   nEnding: "My permission ends in {n} days. {renew}", nEnding1: "My permission ends tomorrow. {renew}", nEnding0: "My permission ends today. {renew}",

@@ -50,6 +50,9 @@ const knownServerModules = new Set([
   // Whether the house pays for a withdrawal, and how often: a server's table, for
   // the relay, /api/grants and the chat. The browser asks the relay's own route.
   path.join(SRC, "lib", "sponsored-withdrawal-store.ts"),
+  // Whose deposits, and Relay's key: the session and the grant store, for the
+  // routes under /api/deposits. The browser asks those routes.
+  path.join(SRC, "lib", "deposits-whose.ts"),
   // Begins the coin list on a new server, for /api/health and /api/version.
   path.join(SRC, "lib", "begin-list.ts"),
   // Async server-page wrapper: next/headers cookies and the hosted gate are

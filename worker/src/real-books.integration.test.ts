@@ -63,7 +63,7 @@ import { readAccountBalances } from ${from("./snapshot.ts")};
 import { readPositions } from ${from("./positions.ts")};
 import {
   bookUnloggedFlow, classPositions, getAgentEpoch, getAgentFinancials, hasFlowForTx, hasOpenBasis, inferredFlowSinceChainLog,
-  knownFlowKeys, landedOpsBetween, lastChainLogBlock, keepCashLook, lastKnownCashReading, listSubmittedOps, ownCashMovedSince, ownReadingFor, receiptsFromOf, recentTradeTxHashes, tradeOpsInTx,
+  knownFlowKeys, landedOpsBetween, lastChainLogBlock, keepCashLook, keptCashLook, lastKnownCashReading, listSubmittedOps, ownCashMovedSince, ownReadingFor, receiptsFromOf, recentTradeTxHashes, tradeOpsInTx,
 } from ${from("./store.ts")};
 const usdg = (n) => BigInt(Math.round(n * 1e6));
 const usdgNum = (n) => Number(n) / 1e6;
@@ -134,6 +134,7 @@ ${cut("          lastCashUsdg -= intent.amountUsdg;", "railAccount.sawBook(true,
   };
 }
 `;
+const { breakerTripped, drawdownOf } = await import("./strategies/types");
 writeFileSync(path.join(HOME, "lifted.mts"), LIFTED);
 const { worker } = (await import(pathToFileURL(path.join(HOME, "lifted.mts")).href)) as { worker: (o: Record<string, unknown>) => any };
 
@@ -1056,6 +1057,118 @@ describe("money its owner moves beside the agent's own trade", () => {
 });
 
 // ── which account, and what it holds ─────────────────────────────────────────
+
+describe("money its owner takes out while an order of the agent's is still out", () => {
+  const LIMIT = 1_000;
+  /** Sent, and nobody knows yet what became of it. */
+  const out = async (a: Awaited<ReturnType<typeof running>>, kind = "swap") => {
+    const hash = tx();
+    await store.addTrade({ agent_id: a.on.id, kind, target: "0x0000000000000000000000000000000000000001", amount_usdg: 25, status: "submitted", user_op_hash: hash } as never);
+    stamp("trades", "created_at", a.on.id);
+    const createdAt = Math.floor(clock / 1000);
+    return {
+      end: (status: string) => { db.prepare("UPDATE trades SET status = ? WHERE user_op_hash = ?").run(status, hash); },
+      /** What the resolver leaves for the next look. */
+      lands: (cash: number) => { db.prepare("UPDATE trades SET status = 'landed' WHERE user_op_hash = ?").run(hash); a.p.settled({ userOpHash: hash, createdAt, usdgDelta6: usd(cash) }); },
+    };
+  };
+  const braked = (a: Awaited<ReturnType<typeof running>>) =>
+    breakerTripped({ drawdown: drawdownOf({ peakUsdg: a.p.peak(), equityUsdg: a.on.cash + a.on.shares / 10n ** 10n, equityKnown: true, maxDrawdownBps: LIMIT }) });
+
+  it("is out of the peak in the same check, and the brake reads no fall; booked once, however the order ends", async () => {
+    for (const hosted of [false, true]) for (const end of ["dropped", "reverted", "lands"]) for (const again of [false, true]) {
+      const why = `${hosted ? "hosted" : "self-hosted"}, ${end}${again ? ", restarted" : ""}`, a = await running(hosted), op = await out(a);
+      a.on.owner(-40);
+      await a.tick();
+      assert.deepEqual([await a.money(), braked(a)], [{ put: 60, peak: 60, fees: [] }, false], why);
+      if (again) await a.restart();
+      await a.ticks(2);
+      assert.deepEqual([await a.money(), braked(a)], [{ put: 60, peak: 60, fees: [] }, false], `${why}, still out`);
+      if (end === "lands") { a.on.cash -= usd(25); a.on.shares += 25n * 10n ** 16n; await store.setBasis(a.on.id, "live", "NVDA", { qtyRaw: a.on.shares, costUsdg: usd(25) }); op.lands(-25); } else op.end(end);
+      await a.ticks(2);
+      assert.deepEqual([await a.money(), a.p.accounting.contributionsKnown, a.unreceipted()], [{ put: 60, peak: 60, fees: [] }, true, 1], `${why}, over: only the opening balance has no receipt`);
+    }
+  });
+
+  it("taken out while no worker ran: the first check books it, although the order is still out, and the brake reads no fall", async () => {
+    for (const hosted of [false, true]) for (const end of ["dropped", "lands"]) for (const again of [false, true]) {
+      const why = `${hosted ? "hosted" : "self-hosted"}, ${end}${again ? ", restarted twice" : ""}`, a = await running(hosted), op = await out(a);
+      await a.stopped(1 / 24, -40);
+      await a.restart();
+      await a.tick();
+      assert.deepEqual([await a.money(), braked(a)], [{ put: 60, peak: 60, fees: [] }, false], why);
+      if (again) await a.restart();
+      await a.ticks(2);
+      assert.deepEqual([await a.money(), braked(a)], [{ put: 60, peak: 60, fees: [] }, false], `${why}, still out`);
+      if (end === "lands") { a.on.cash -= usd(25); a.on.shares += 25n * 10n ** 16n; await store.setBasis(a.on.id, "live", "NVDA", { qtyRaw: a.on.shares, costUsdg: usd(25) }); op.lands(-25); } else op.end(end);
+      await a.ticks(2);
+      assert.deepEqual([await a.money(), a.p.accounting.contributionsKnown], [{ put: 60, peak: 60, fees: [] }, true], `${why}, over`);
+    }
+  });
+
+  it("a chain that does not answer over many checks costs the first look nothing: it is booked as soon as it says", async () => {
+    for (const hosted of [false, true]) {
+      const a = await running(hosted), op = await out(a);
+      await a.stopped(1 / 24, -40);
+      await a.restart();
+      CHAIN.silent = 99;
+      await a.ticks(8);
+      assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] });
+      CHAIN.silent = 0;
+      op.end("dropped");
+      await a.ticks(2);
+      assert.deepEqual([await a.money(), a.p.accounting.contributionsKnown], [{ put: 60, peak: 60, fees: [] }, true], hosted ? "hosted" : "self-hosted");
+    }
+  });
+
+  it("a second part and a deposit after it are each on the books once", async () => {
+    const a = await running(false), op = await out(a);
+    a.on.owner(-40);
+    await a.tick();
+    a.on.owner(-10);
+    await a.tick();
+    assert.equal(a.p.peak(), usd(50));
+    a.on.owner(30);
+    await a.tick();
+    assert.equal((await a.money()).fees.length, 0);
+    op.end("dropped");
+    await a.ticks(2);
+    assert.deepEqual(await a.money(), { put: 80, peak: 80, fees: [] });
+  });
+
+  it("a real loss beside it still trips the brake", async () => {
+    const a = await running(false);
+    await a.tick({ inside: () => a.buy(50) });
+    await a.tick();
+    await out(a);
+    a.on.owner(-40);
+    a.price(50);
+    await a.tick();
+    assert.equal(a.p.peak(), usd(60));
+    const worth = a.on.cash + usd(25);
+    assert.equal(breakerTripped({ drawdown: drawdownOf({ peakUsdg: a.p.peak(), equityUsdg: worth, equityKnown: true, maxDrawdownBps: LIMIT }) }), true);
+  });
+
+  it("a payment home of the agent's own that is still out is left to whoever settles it", async () => {
+    const a = await running(false);
+    await out(a, "transfer");
+    a.on.owner(-40);
+    await a.tick();
+    assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] });
+  });
+
+  it("a chain that does not say books nothing, and is asked again", async () => {
+    const a = await running(false);
+    await out(a);
+    a.on.owner(-40);
+    CHAIN.silent = 9;
+    await a.tick();
+    assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] });
+    CHAIN.silent = 0;
+    await a.tick();
+    assert.deepEqual(await a.money(), { put: 60, peak: 60, fees: [] });
+  });
+});
 
 describe("an install signed over to another account", () => {
   it("the second account's cash is not compared with the first one's", async () => {

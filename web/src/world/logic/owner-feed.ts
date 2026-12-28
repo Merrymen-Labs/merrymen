@@ -88,6 +88,8 @@ export interface OwnerFeed {
   tenant: string | null;
   /** What a return is measured at: a worth and the deposits booked by then. Null when nothing was measured yet. */
   measured: { equityUsdg: number; netContributionsUsdg: number | null; atMs: number | null } | null;
+  /** When the worth that is shown was counted. That may be later than what a return is measured at: while an order is open the books count, and measure nothing. */
+  countedMs: number | null;
   /** All that was put in, less all that was taken out. Null when that is not on record. */
   netContributionsUsdg: number | null;
   /** Are the deposits known? Null: never assessed. */
@@ -189,6 +191,7 @@ export function readOwnerFeed(body: unknown): OwnerFeed | null {
   return {
     tenant: words(body.tenant),
     measured: measuredOf(body.measured),
+    countedMs: timeOf(rowsOf(body.equity).at(-1)?.at),
     netContributionsUsdg: figure(body.netContributionsUsdg),
     contributionsKnown: typeof body.contributionsKnown === "boolean" ? body.contributionsKnown : null,
     contributionsWithheld: body.contributionsWithheld === "review" || body.contributionsWithheld === "unread" ? body.contributionsWithheld : null,

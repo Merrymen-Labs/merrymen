@@ -6,13 +6,16 @@
 import { useState } from "react";
 import { usd } from "@/lib/format";
 import { DEPOSIT_SOURCES, ETH_SOURCES, formatAmount, type SourceId } from "@/lib/deposit-math";
-import { etaText, type DepositQuote } from "@/lib/relay-deposit";
+import type { DepositQuote } from "@/lib/relay-deposit";
 import { useOwner } from "../../frame/frame";
 import { Address, Fold, Gold, Mist, Paper, Pegs, Plate, Quill, Say, Trouble, Why } from "../../kit";
 import { useConvert } from "../../logic/useConvert";
 import { useWords } from "../../words";
 import { Back, Boards, Golds, Line } from "./bits";
+import { lasts } from "./figures";
 import { MONEY } from "./words";
+
+const FEE = { relay: "feeRelay", app: "feeApp", network: "feeNetwork" } as const;
 
 const SOL: readonly SourceId[] = ["sol-solana"];
 /** What Relay delivers, in whole cents and never more than it said. */
@@ -44,7 +47,7 @@ export function Convert({ coin, agent, name, onLeave }: { coin: "eth" | "sol"; a
     {priced && c.relayHref && <>
       <Paper className="mny-code mny-deal" seed={11} live="polite" label={say("deal")}>
         <p className="mny-deal-n">{say.with("arrives", { usd: <b key="usd">{cents(priced.expectedOut)}</b> })}</p>
-        <p>{say("least", { usd: cents(priced.minOut) })} {say("usually", { eta: etaText(priced.etaSeconds) })}</p>
+        <p>{say("least", { usd: cents(priced.minOut) })} {say("usually", { eta: lasts(say, priced.etaSeconds) })}</p>
         <Address value={agent} label={say("addressOf", { name })} copy={false} />
         <p>{say("compare")} {say("slip", { n: String(source.slippageBps / 100) })}</p>
       </Paper>
@@ -53,10 +56,10 @@ export function Convert({ coin, agent, name, onLeave }: { coin: "eth" | "sol"; a
       <Why quiet>{say("relayIs")}</Why>
       <Fold label={say("costs")}><ul className="mny-costs">
         <li><span>{say("youSend")}</span><b>{say("amountOn", { n: formatAmount(priced.amountIn, source.decimals), coin: what, network: source.network })}</b></li>
-        {priced.fees.map((x) => <li key={x.label}><span>{x.label}</span><b>{formatAmount(x.amount, x.decimals, 6)} {x.symbol}</b></li>)}
+        {priced.fees.map((x) => <li key={x.kind}><span>{say(FEE[x.kind], { network: source.network })}</span><b>{formatAmount(x.amount, x.decimals, 6)} {x.symbol}</b></li>)}
         <li><span>{say("slipCap")}</span><b>{priced.slippageBps / 100}%</b></li>
         {priced.impactPercent !== null && <li><span>{say("impact")}</span><b>{priced.impactPercent}%</b></li>}
-        <li><span>{say("route")}</span><b>{priced.route}</b></li>
+        <li><span>{say("route")}</span><b>{what} ({source.network}) → USDG (Robinhood Chain)</b></li>
       </ul><p className="mny-side"><Gold small onPress={c.priceAgain}>{say("askAgain")}</Gold></p></Fold>
     </>}
     {golds}

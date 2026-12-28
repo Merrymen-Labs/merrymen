@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { usePrivy, useWallets } from "@privy-io/react-auth";
+import { CASH, grantTrencher } from "@merrymen/core";
 import { privyEnabled } from "@/lib/privy-client";
 import { usePrivyOwner, type PrivyOwner } from "@/terminal/usePrivyOwner";
 import { useFrame, useOwner } from "../../frame/frame";
@@ -14,6 +15,8 @@ import { OnHill } from "../../frame/hill";
 import { useQuiet } from "../../frame/show";
 import { Mist } from "../../kit";
 import { ownerKeyHere } from "../../logic/fundingNotices";
+import { leaving } from "../../logic/left-out";
+import { usePart } from "../../logic/usePart";
 import { useRecover } from "../../logic/useRecover";
 import { knownAccount } from "../../logic/who-signs";
 import { useWords } from "../../words";
@@ -26,9 +29,12 @@ import { useCoinNames } from "./names";
 import { Gone, NotSent, Signing, Still, Unsure } from "./out-after";
 import { InIt } from "./out-bag";
 import { Door } from "./out-door";
+import { ALL, TakePart } from "./out-part";
 import { SayBack, Whither, type Whose } from "./out-say";
 import { pocketsOf } from "./pockets";
+import { useLeft } from "./going";
 import { rememberSent } from "./sent";
+import { useSignedIn } from "../first/signed-in";
 import type { Who } from "./who";
 import { MONEY } from "./words";
 
@@ -42,12 +48,12 @@ export function Out({ who }: { who: Who }) {
   return <OnHill label={say("out")} className="mny">{!opened.current ? <Mist>{say("reading")}</Mist> : privyEnabled() ? <WithPrivy key={mount} {...all} /> : <TakeOut key={mount} {...all} privyOwner={null} ready />}</OnHill>;
 }
 type Its = { who: Who; byKey: boolean; /** The key that was handed over, with its network. */ handed: Handed | null; onKey: (on: boolean) => void; /** From the beginning, with nothing kept. */ onAnew: () => void; /** From the bow until somebody has read how it ended. */ onHold: (on: boolean) => void };
-function WithPrivy(p: Its) { const { ready } = usePrivy(), { ready: wallets } = useWallets(); return <TakeOut {...p} privyOwner={usePrivyOwner()} ready={ready && wallets} />; }
+function WithPrivy(p: Its) { const { ready } = usePrivy(), { ready: wallets } = useWallets(), way = useSignedIn(); return <TakeOut {...p} privyOwner={usePrivyOwner()} ready={ready && wallets} lent={way !== null} />; }
 
-type View = "door" | "bag" | "where" | "say" | "signing" | "gone" | "still" | "unsure" | "failed";
-const BAG = "/withdraw", WHERE = "/withdraw#where", SAY = "/withdraw#say";
+type View = "door" | "part" | "bag" | "where" | "say" | "signing" | "gone" | "still" | "unsure" | "failed";
+const BAG = ALL, WHERE = "/withdraw#where", SAY = "/withdraw#say";
 
-function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready }: Its & { privyOwner: PrivyOwner | null; ready: boolean }) {
+function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready, lent = false }: Its & { privyOwner: PrivyOwner | null; ready: boolean; /** The wallet of this sign-in came with an email or X, and cannot pass coins on. */ lent?: boolean }) {
   const say = useWords("money", MONEY), f = useFrame(), o = useOwner(), name = useAgentName(), session = o.account?.session ?? null, visitor = !session?.address && session?.hosted !== false, { world } = f, at = f.here.open;
   const [looked, setLooked] = useState<string[]>([]), [whose, setWhose] = useState<Whose>({ kind: null, told: false }), [chosen, setChosen] = useState(false), [entering, setEntering] = useState(false), endedAt = useRef(0);
 
@@ -76,12 +82,19 @@ function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready 
   const things = [...r.balances as { symbol: string; address?: string }[], ...[...r.classHoldings, ...r.newCoins].map((h) => ({ symbol: h.symbol, address: h.token })), ...r.otherVaults.flatMap((v) => v.holdings.map((h) => ({ symbol: h.symbol, address: h.token })))];
   const nameOf = useCoinNames(things.map((t) => ({ label: t.symbol, address: t.address })), r.activeChain), bag = bagOf(r, vault, nameOf), trades = who === "own" && r.smartAccount?.toLowerCase() === o.account?.status.grant?.smartAccount.toLowerCase();
 
+  // ── a part of it: the dollars of an agent that goes on, signed by whoever is here. One that was sent is asked after before anything else is read ──
+  const grant = who === "own" && !byKey ? o.account?.status.grant ?? null : null, mineToo = grant?.chainId === 4663 ? (grant.smartAccount as `0x${string}`) : null;
+  const key = (r.hand?.hand === "key" ? r.ownerKey.trim() || (o.account ? ownerKeyHere(o.account) : "") : "") as `0x${string}` | "", signs = mineToo && trades && r.known && r.clientSide && r.activeChain === 4663;
+  const cash = r.balances.some((b) => (b as { address?: string }).address?.toLowerCase() === CASH.USDG.toLowerCase()), way = leaving(mineToo), begins = !!signs && (!!r.privyOwner || !!key) && cash && (!at || at === "read") && way !== "all" && way !== "private";
+  const part = usePart({ account: mineToo, wallet: !begins ? null : r.privyOwner && r.hand?.hand === "sign-in" ? { smartAccount: mineToo, chainId: 4663, ownerAccount: r.privyOwner.account } : key ? { smartAccount: mineToo, chainId: 4663, ownerKey: key } : null, onLeft: useLeft(mineToo) });
+  const parted = part.at.kind !== "idle";
+
   const res = r.result, gone = !!res?.txHash, may = r.known && !r.needsGas && !(r.empty && !bag.eth) && !r.blind && r.canSubmit;
-  const view: View = entering ? "door" : signing ? "signing" : res ? (gone ? "gone" : "still") : r.unsure ? "unsure" : asked === "asked" ? "say" : tried && r.error ? "failed" : !r.known ? "door" : at === "where" && chosen && may ? "where" : "bag";
-  useFromTop(view); useQuiet(view === "say" || signing || gone, "money goes out"); useStay(signing, say("imSigning"));
+  const view: View = parted && at !== "all" ? "part" : entering ? "door" : signing ? "signing" : res ? (gone ? "gone" : "still") : r.unsure ? "unsure" : asked === "asked" ? "say" : tried && r.error ? "failed" : !r.known ? "door" : begins ? "part" : at === "where" && chosen && may ? "where" : "bag";
+  useFromTop(view); useQuiet(view === "say" || signing || gone || parted, "money goes out"); useStay(signing || part.at.kind === "busy", say("imSigning"));
 
   // What left is remembered as theirs, and the account is read once more. One step back from here is out, not back into the questions.
-  useEffect(() => { if (!res?.txHash) return; endedAt.current ||= Date.now(); rememberSent(res.smartAccount, res.balances, endedAt.current); o.refreshAccount(); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!res?.txHash) return; endedAt.current ||= Date.now(); rememberSent(res.smartAccount, res.balances, endedAt.current, "all"); o.refreshAccount(); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   const left = useRef(at); useEffect(() => { if (!gone) left.current = at; else if (left.current !== at) f.go("/money", { replace: true }); }, [gone, at, f]);
 
   // ── the picture: the bag is packed with what goes, what stays lies beside it, and while it is signed there is a lamp and no movement ──
@@ -89,9 +102,9 @@ function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready 
   useEffect(() => { world.go("money", spot); }, [world, spot, who]); useEffect(() => { world.data("bag", packed ? JSON.parse(packed) : null); return () => world.data("bag", null); }, [world, packed]);
 
   const dust = (pocketsOf(o.account?.status).wei ?? 0n) > 0n && !byKey, sellFirst = trades ? () => { o.setChatDraft(say("launchAskText")); f.go("/agent"); } : null, chain = r.chainExplorer && r.smartAccount ? `${r.chainExplorer}/address/${r.smartAccount}` : null;
-  const key = (r.hand?.hand === "key" ? r.ownerKey.trim() || (o.account ? ownerKeyHere(o.account) : "") : "") as `0x${string}` | "";
   switch (view) {
     case "door": return <Door r={r} ready={ready} byKey={byKey} handed={handed} visitor={visitor} onKey={onKey} entering={entering} onEntering={setEntering} />;
+    case "part": return <TakePart part={part} reads={at === "read"} name={name} mine={(lent ? null : session?.address) ?? r.feePaidTo?.[0] ?? null} linked={lent} paidTo={r.feePaidTo ?? []} account={mineToo!} coins={[...things.map((t) => t.address), ...(grant?.grantTokens ?? [])]} vaults={[r.classVault, r.newCoinVault?.vault, ...r.classVaults.map((v) => v.vault), grant && grantTrencher(grant)?.vault]} rest={bag.goes.some((t) => !/^USDG$/i.test(t.label)) || bag.vault.length + bag.fresh.length + bag.later.length + bag.dry.length > 0 || bag.launch.state === "holds"} explorer={r.chainExplorer} onSell={trades ? (draft) => { o.setChatDraft(draft); f.go("/agent"); } : null} />;
     case "bag": return <Privately account={r.smartAccount} chainId={r.activeChain} ownerKey={key || undefined} privyOwner={r.privyOwner} open={at === "private"}>{(on, below) => <InIt r={r} bag={bag} name={name} nameOf={nameOf} paysHere={o.account?.status.withdrawalPaid === true} dust={dust} whole={byKey || r.fromSignIn || r.fromKey} onWhere={() => { setChosen(true); setTried(false); f.go(WHERE); }} onAsk={sellFirst} onAgain={again} onLook={r.clientSide && r.canLook ? (a) => setLooked((l) => [...l, a]) : null} looked={looked} onKey={() => onKey(true)} byKey={byKey} on={on} below={below} />}</Privately>;
     case "where": return <Whither r={r} whose={whose} onWhose={setWhose} onBack={f.back} />;
     case "say": return <SayBack r={r} bag={bag} name={name} nameOf={nameOf} onYes={() => reply(true)} onNo={() => { reply(false); f.back(); }} />;

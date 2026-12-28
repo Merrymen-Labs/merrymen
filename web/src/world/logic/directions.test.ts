@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
+import { isNetwork } from "@/lib/deposit-networks";
 import { SETTINGS_CATALOG } from "@merrymen/core";
 import { PLACE_IN_THE_APP } from "../../../../worker/src/setting-places";
 import { askOf } from "../places/first/ask/address";
@@ -79,8 +80,8 @@ const PARTS: Record<string, { in: string; words: readonly string[] }> = {
   "agents/talk": { in: "places/agents/talk.tsx", words: ["all", "who", "mine"] },
   "money/": { in: "places/money/index.tsx", words: ["energy", "more", "merrymen", "other-wallet"] },
   "home/chart": { in: "places/home/chart.tsx", words: ["sides"] },
-  "money/in": { in: "places/money/add.tsx", words: ["usdg", "ether", "eth", "from-eth", "from-sol", "none-yet"] },
-  "money/out": { in: "places/money/out.tsx", words: ["private", "where", "say"] },
+  "money/in": { in: "places/money/add.tsx", words: ["send", "own", "usdg", "ether", "eth", "from-eth", "from-sol", "none-yet"] },
+  "money/out": { in: "places/money/out.tsx", words: ["private", "where", "say", "all", "read"] },
   "money/permission": { in: "places/money/permission.tsx", words: ["resign", "renew", "limits"] },
   "money/account": { in: "places/money/account.tsx", words: ["keys", "old-wallet"] },
   "money/perps": { in: "places/money/huts/perps/hut.tsx", words: ["market", "stop-all", "numbers", "more", "activity", "permission", "no-deposit"] },
@@ -99,7 +100,7 @@ function lost(address: string): string | null {
   if (here.place === "home" && here.page === "" && !["/", "/home", "/app"].includes(path)) return hash ? `nothing there opens at ${hash}` : null;
   if (!here.open) return null;
   const at = `${here.place}/${here.page}`, o = openOf(here.open);
-  const opens = at === "settings/" ? o.ask || o.line !== null || o.thing !== "me" || here.open === "me" : at === "home/create" ? askedOf(here.open) !== null || askOf(here.open) !== undefined : at === "money/account" && PARTS["money/"]!.words.slice(2).includes(here.open) ? true : PARTS[at]?.words.includes(here.open);
+  const opens = at === "settings/" ? o.ask || o.line !== null || o.thing !== "me" || here.open === "me" : at === "home/create" ? askedOf(here.open) !== null || askOf(here.open) !== undefined : at === "money/account" && PARTS["money/"]!.words.slice(2).includes(here.open) ? true : at === "money/in" && here.open.startsWith("send-") ? here.open === "send-x" || isNetwork(here.open.slice(5)) : PARTS[at]?.words.includes(here.open);
   return opens ? null : `nothing there opens at #${here.open}`;
 }
 /** What is wrong with an address of the website, or null. */
@@ -134,7 +135,7 @@ test("a # is known here only as long as the page's own file reads it", () => {
 
 test("an address that leads nowhere is found, and so is a part no page opens", () => {
   for (const good of ["/", "/home#trade-7", "/home#start", "/grant?chain=4663#resign", "/grant#permission-security", "/settings#trencher-mode", "/settings?x=x#proposal", "/create#ask-lose", "/create#number", "/t/0xabc", "/a/x", "/you#merrymen", "/withdraw?wallet=perps", "/create?for=perps", "/lookup", "/connect/setup/x", "/connect/app#request", "/limits"]) assert.equal(lost(good), null, good);
-  for (const bad of ["/wallet", "/explore", "/desk", "/grant/new", "/grant#security", "/settings#custom-tokens", "/settings#advanced", "/home#wallet", "/markets#trending-now", "/perps#desk", "/perps?wallet=solana", "/create#wallet", "/you#withdraw", "/connect/app#x"]) assert.ok(lost(bad), bad);
+  for (const bad of ["/deposit#send-moon", "/wallet", "/explore", "/desk", "/grant/new", "/grant#security", "/settings#custom-tokens", "/settings#advanced", "/home#wallet", "/markets#trending-now", "/perps#desk", "/perps?wallet=solana", "/create#wallet", "/you#withdraw", "/connect/app#x"]) assert.ok(lost(bad), bad);
   assert.deepEqual(addressesIn({ text: "open https://app.merrymen.dev/grant#resign, or go to /settings#telegram. See https://example.org/a/b#c and docs/x.md#y", link: false }), ["/grant#resign", "/settings#telegram"]);
   for (const good of ["/", "/docs#wallet", "/#install", "/#features", "/privacy"]) assert.equal(lostOnSite(good), null, good);
   for (const bad of ["/grant", "/settings#telegram", "/docs#wallets", "/#nowhere"]) assert.ok(lostOnSite(bad), bad);

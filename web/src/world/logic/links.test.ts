@@ -30,7 +30,7 @@ for (const [to, from] of [...led].sort()) test(`${to} is a page of ours`, () => 
   if (!mine) { const dir = join(APP, ...path.split("/").filter(Boolean).map((s) => (s === "x" ? "[id]" : s))); assert.ok(existsSync(join(dir, "page.tsx")) || existsSync(join(dir, "route.ts")) || /^\/(t|a)$/.test(path), `${to}, from ${from.join(", ")}: no page at ${relative(WORLD, dir)}`); return; }
   const here = hereOf(url.pathname, url.hash, url.search, { solana: true, perps: true });
   assert.ok(path === "/" || path === "/home" || path === "/app" || here.place !== "home" || here.page !== "", `${to} falls back to Home`);
-  if (!open || open.includes("x") && /^(x|ask-x|from-x|trade-x|wish-x)$/.test(open)) return;
+  if (!open || open.includes("x") && /^(x|ask-x|from-x|trade-x|wish-x|send-x)$/.test(open)) return;
   if (here.open === null) return; // a hill of its own
   if (here.place === "settings") { const at = openOf(here.open); assert.ok(at.line !== null || at.ask || (THING_IDS as readonly string[]).includes(here.open) || here.open in OLD, `${to}, from ${from.join(", ")}: Settings knows no ${here.open}`); return; }
   if (here.page === "create" && askOf(here.open) !== undefined) { assert.ok(here.open === "ask" || pageOf(askOf(here.open)) !== null, `${to}, from ${from.join(", ")}: the book has no such page`); return; }

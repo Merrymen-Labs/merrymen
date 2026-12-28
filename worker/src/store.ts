@@ -2769,6 +2769,18 @@ export async function keepCashLook(agentId: string, look: CashLook): Promise<boo
   }
 }
 
+/** The reading that stands kept, or null: none is, or nobody could say. */
+export async function keptCashLook(agentId: string): Promise<CashLook | null> {
+  try {
+    const row = (await getDb()
+      .prepare("SELECT cash_usdg6, read_at, receipts_from FROM cash_looks WHERE agent_id = ? AND epoch = ?")
+      .get(agentId, await epochOf(agentId))) as { cash_usdg6: string; read_at: number; receipts_from: number | null } | undefined;
+    return row ? { cashUsdg6: BigInt(row.cash_usdg6), readAt: Number(row.read_at), receiptsFrom: row.receipts_from === null ? null : BigInt(row.receipts_from) } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What `bookCapitalFlow` did. Every arm is a decision; a database error throws instead. */
 export type CapitalBooking =
   /** The row was inserted and both peaks moved with it, in one transaction. */

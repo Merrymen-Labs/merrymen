@@ -16,10 +16,13 @@ const relay = (url: string, init?: RequestInit) => { if (!url.includes("relay.li
   return Response.json({ fees: { gas: { currency: c, amount: "21000000000000", amountUsd: "0.04" } }, details: { recipient: b.recipient, currencyIn: { currency: c, amount: b.amount, amountUsd: String(usd) }, currencyOut: { currency: { chainId: 4663, address: b.destinationCurrency, symbol: "USDG", decimals: 6 }, amount: String(out), minimumAmount: String(Math.floor(out * 0.995)) }, totalImpact: { percent: "-0.1" }, slippageTolerance: { total: b.slippageTolerance }, timeEstimate: 8 } }); };
 
 describe("what somebody has", () => {
-  it("is asked with three coins, and nothing is asked of anybody else", () => add("/deposit", {}, (p) => { has(p, "What do you have?", "USDG", "ETH", "SOL", "None just now"); assert.equal(p.find(/^USDG/)?.getAttribute("href"), "/deposit#usdg"); assert.equal(p.sent.length, 0); }));
-  it("a first time is asked in a first time's words", () => add("/deposit", { status: cash(0), equity: 0, feed: { measured: null, landed: 0 } }, (p) => has(p, "Do you have crypto already?", "No, none yet")));
-  it("dollars without a fee: the fee goes first", () => add("/deposit", { status: cash(11.4, "0") }, (p) => { has(p, "I have dollars, but no ETH for the network fee.", "Or more dollars:"); assert.equal(p.find("Add a little ETH")?.getAttribute("href"), "/deposit#ether"); }));
-  it("on the test network only test dollars, and no way through Relay", () => add("/deposit", { status: { grant: { smartAccount: BOX, chainId: 46630, expiresAt: NOW / 1000 + 864000, grantedAt: NOW / 1000, caps: {} } } }, (p) => { has(p, "Test money is not money."); assert.equal(p.find(/^ETH/), null); assert.equal(p.find(/^SOL/), null); }));
+  it("one line and two ways, and nobody is asked but our own server for what came", () => add("/deposit", {}, (p) => {
+    has(p, "Send dollars or coins here. They arrive as dollars.", "I have no crypto yet"); assert.equal(p.find("From a wallet or an exchange")?.getAttribute("href"), "/deposit#send"); assert.equal(p.find("From my own wallet")?.getAttribute("href"), "/deposit#own"); assert.deepEqual(p.sent.map((s) => `${s.method} ${s.url}`), ["GET /api/deposits"]);
+  }));
+  it("from my own wallet: ETH or SOL, the way it was", () => add("/deposit#own", {}, (p) => { has(p, "What do you have?", "ETH and SOL turn into dollars on the way."); assert.equal(p.find(/^ETH/)?.getAttribute("href"), "/deposit#from-eth"); assert.equal(p.find(/^SOL/)?.getAttribute("href"), "/deposit#from-sol"); assert.equal(p.sent.length, 0); }));
+  it("dollars without a fee: one sentence and the way to it", () => add("/deposit", { status: cash(11.4, "0") }, (p) => { has(p, "I have dollars, but no ETH for the network fee."); assert.equal(p.find("Add a little ETH")?.getAttribute("href"), "/deposit#ether"); }));
+  it("where Merrymen pays for everything, nobody is sent for ETH", async () => { for (const at of ["/deposit", "/deposit#usdg", "/deposit#own"]) await add(at, { status: { ...cash(11.4, "0"), gasSponsored: true, withdrawalPaid: true } }, (p) => { assert.equal(p.find("Add a little ETH"), null); assert.equal(p.find("ETH for fees"), null); hasNot(p, "network fee", "a little ETH"); }); });
+  it("on the test network only test dollars, and no way through Relay", () => add("/deposit", { status: { grant: { smartAccount: BOX, chainId: 46630, expiresAt: NOW / 1000 + 864000, grantedAt: NOW / 1000, caps: {} } } }, (p) => { has(p, "Test money is not money."); assert.equal(p.find("From my own wallet"), null); assert.equal(p.sent.length, 0); }));
 });
 describe("the address", () => {
   it("stands whole and in fours, with the coin, the network and what goes wrong elsewhere", () => add("/deposit#usdg", {}, (p) => {
@@ -44,14 +47,14 @@ describe("money that came", () => {
     p.later(30_000); await p.become({ status: cash(36.2), feed: { trades: [{ ...bought(9, 24.8, -20_000), fill_side: "sell" }] } }); has(p, "more cash than before", "I traded meanwhile, so I can't say how much of it you sent."); hasNot(p, "just came in", "It is in the chest.");
   }));
   it("a balance nobody could read is our gap and not an empty chest", () => add("/deposit#usdg", {}, async (p) => { await p.become({ status: { balances: null } }); has(p, "I can't read the balance just now.", "That is our gap, not your money."); }));
-  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $6 of ETH, for the road."); assert.ok(p.find("Add a little ETH")); }));
+  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $6 of ETH, for the road: every trade pays its small fee in it."); assert.ok(p.find("Add a little ETH")); }));
 });
 describe("ETH through Relay", () => {
   it("one question, then what arrives at least, the whole address and where it is signed", () => add("/deposit#from-eth", {}, async (p) => {
     has(p, "Where is your ETH?"); assert.equal(p.container.querySelector("input"), null, "nobody is given a network they did not name"); await p.tap("Base"); has(p, "How much ETH from Base?"); assert.equal(p.sent.length, 0);
     await p.write("ETH", "0.05"); await wait(600); has(p, "About $100.00 arrives.", "At least $99.50, or Relay pays you back.", ...fours, "Compare the whole of it with this one.", "Merrymen never holds or moves this money.");
     const go = p.find("Go to Relay to sign") as HTMLAnchorElement, to = new URL(go.href); assert.equal(to.host, "relay.link"); assert.equal(to.searchParams.get("toAddress")?.toLowerCase(), BOX.toLowerCase()); assert.ok(JSON.stringify([...to.searchParams]).toLowerCase().includes(CASH.USDG.toLowerCase()));
-    assert.ok(p.sent.every((s) => s.url.includes("relay.link")), "asked nobody but Relay, and only for a price");
+    assert.ok(p.sent.every((s) => s.url.includes("relay.link") || s.url.startsWith("/api/deposits/price?source=eth-base&amount=")), "asked nobody but us and Relay, and only for a price");
   }, { answer: relay }));
   it("leaving for Relay is not money on its way", () => add("/deposit#from-eth", {}, async (p) => {
     await p.tap("Base"); await p.write("ETH", "0.05"); await wait(600); await p.tap("Go to Relay to sign"); has(p, "Watching for it.", "It usually takes a minute after you sign on Relay."); hasNot(p, "on its way", "is in", "just came in"); await p.tap("I didn't sign"); has(p, "How much ETH from Base?", "About $100.00 arrives.");
@@ -61,14 +64,14 @@ describe("ETH through Relay", () => {
 });
 describe("what money cannot mend", () => {
   it("waits with the money, says why, and can be opened all the same", async () => {
-    await add("/deposit", { rule: "rollout-hold" }, async (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); await p.tap("Send it anyway"); has(p, "What do you have?"); });
+    await add("/deposit", { rule: "rollout-hold" }, async (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); await p.tap("Send it anyway"); has(p, "Send dollars or coins here."); });
     await add("/deposit#usdg", { rule: "real-trading-not-open" }, (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); });
     await add("/deposit#usdg", { rule: "dead-policy" }, (p) => { has(p, "I need a new permission."); assert.ok(p.find("Renew it")); hasNot(p, ...fours); });
   });
   it("while the books are checked it says to wait, whose job that is, and shows no address before somebody asks for it", async () => {
     const recovery = { tradingPaused: true, state: "checking", history: "available", memory: "preserved", lastVerifiedHeartbeatAt: null }, checked = { recovery, status: { recovery } };
     for (const at of ["/deposit", "/deposit#usdg", "/deposit#from-eth"]) await add(at, checked, async (p) => {
-      has(p, "Wait with the money.", "Trading is paused while my books are checked.", "Merrymen is doing this. Nothing for you to sign or send."); hasNot(p, ...fours, "What do you have?", "Where is your ETH?"); assert.equal(p.sent.length, 0);
+      has(p, "Wait with the money.", "Trading is paused while my books are checked.", "Merrymen is doing this. Nothing for you to sign or send."); hasNot(p, ...fours, "Send dollars or coins here.", "Where is your ETH?"); assert.equal(p.sent.length, 0);
       await p.tap("Send it anyway"); if (at === "/deposit#usdg") has(p, ...fours, "USDG only, on Robinhood Chain."); else hasNot(p, "Wait with the money.");
     });
   });

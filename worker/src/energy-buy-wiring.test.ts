@@ -353,7 +353,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     // "explained". Now the resolver queues the op's own movement.
     const f = arrow("reconcileFlows");
     const listed = f.indexOf("const listedAt = Math.floor(Date.now() / 1000);");
-    assert.match(f.slice(listed), /^const listedAt = Math\.floor\(Date\.now\(\) \/ 1000\);\s*const opsInFlight = opsHoldInference\(await listSubmittedOps\(agentId\), \{\s*epoch: await getAgentEpoch\(agentId\),\s*nowSec: listedAt,/);
+    assert.match(f.slice(listed), /^const listedAt = Math\.floor\(Date\.now\(\) \/ 1000\);\s*const submitted = await listSubmittedOps\(agentId\);\s*const opsInFlight = opsHoldInference\(submitted, \{\s*epoch: await getAgentEpoch\(agentId\),\s*nowSec: listedAt,/);
     // The queue is taken only AFTER the ledger read (the resolver queues before its row write).
     assert.ok(f.indexOf("takeSettlements()") > f.indexOf("await listSubmittedOps(agentId)"));
     // The steady look: hold before the write rule is pure (lookAtCash); the fold is kept; a hold returns "held" before any record().
@@ -413,7 +413,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     );
     // The expected cash: the kept baseline with the queue folded (read, not taken).
     const expected = arrow("heldCashBaseline");
-    assert.match(expected, /if \(lastCashUsdg !== null\) return expectedCashUsdg\(\{ cashUsdg: lastCashUsdg, since: baselineSince \}, settlementQueue\);/);
+    assert.match(expected, /if \(lastCashUsdg !== null\) return expectedCashUsdg\(\{ cashUsdg: lastCashUsdg \+ receiptsInInterval, since: baselineSince \}, settlementQueue\);/);
     assert.doesNotMatch(expected, /takeSettlements\(\)/);
     const retry = arrow("reconcileFlowsOrRetry");
     assert.match(retry, /catch \(e\) \{[\s\S]*return "held";/);
@@ -427,7 +427,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     const first = f.slice(f.indexOf("} else if (lastCashUsdg === null) {"), f.lastIndexOf("const l = lookAtCash({"));
     const hold = first.indexOf("if (opsInFlight) {");
     assert.ok(hold > 0 && hold < first.indexOf("planFirstObservation({"));
-    assert.match(first.slice(hold, hold + 200), /return "held";/);
+    assert.match(first.slice(hold), /^if \(opsInFlight\) \{\s*await bookTakenWhileStopped\(\);\s*console\.log\([^\n]*\);\s*return "held";/);
     // Durable reads BEFORE the queue is taken, and the queue put back if the look throws.
     const take = first.indexOf("const settled = takeSettlements();");
     assert.ok(first.indexOf("await lastKnownCashReading(agentId)") < take && first.indexOf("await landedOpsBetween(agentId, prior.at, processStartedSec + 1)") < take);

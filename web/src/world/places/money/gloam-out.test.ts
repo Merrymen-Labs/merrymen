@@ -113,7 +113,7 @@ describe("played through", () => {
 describe("in the page it belongs to", () => {
   const at = async (address: string, look: (p: Awaited<ReturnType<typeof open>>) => void, chainId = 4663) => { privy.set({ wallet: ME }); const p = await open(address, { status: { grant: { ...GRANT, chainId } } }); await settle(12); try { look(p); } finally { await p.done(); } };
   it("the bag has the way to it, and its own address opens it, also after a reload, when nobody has pressed anything", async () => {
-    await at("/withdraw", (p) => { assert.ok(p.find("Take it out privately"), p.text()); assert.ok(!p.text().includes("Into your private Gloam balance.")); });
+    await at("/withdraw#all", (p) => { assert.ok(p.find("Take it out privately"), p.text()); assert.ok(!p.text().includes("Into your private Gloam balance.")); });
     await at("/withdraw#private", (p) => { assert.ok(p.text().includes("Into your private Gloam balance."), p.text()); assert.ok(p.find("Read it back to me")); });
   });
   it("on the test network it is not offered, and its address shows the bag", () => at("/withdraw#private", (p) => { assert.ok(!/gloam|privately/i.test(p.text()), p.text()); assert.ok(p.text().includes("Everything I can send from here.")); }, 46630));

@@ -8,6 +8,7 @@ import {
   parseRelayPrice,
   priceRequest,
   relayDeepLink,
+  requestRelayPrice,
   routeLabel,
   usdgText,
 } from "./relay-deposit";
@@ -145,6 +146,24 @@ describe("reading Relay's answer", () => {
       }
     }
   });
+});
+
+describe("whom the page asks", () => {
+  const want = { source: base, amount: AMOUNT, agent: AGENT }, right = relayPrice(base, AMOUNT.toString()), asked: string[] = [];
+  /** Our server says `ours`, Relay itself says `theirs`; null does not answer. */
+  const ask = (ours: unknown, theirs: unknown) => { asked.length = 0; return requestRelayPrice(want, (async (url: string) => { asked.push(url.split("?")[0]!); const said = url.startsWith("/") ? ours : theirs; if (said === null) throw new Error("down"); return Response.json(said); }) as unknown as typeof fetch); };
+  const OURS = "/api/deposits/price", RELAY = "https://api.relay.link/price";
+  it("our server, and nobody else where it has an answer, a refusal too", async () => {
+    assert.equal((await ask({ on: true, price: right }, null)).ok, true); assert.deepEqual(asked, [OURS]);
+    const low = await ask({ on: true, price: { errorCode: "AMOUNT_TOO_LOW" } }, right); assert.ok(!low.ok && low.reason.startsWith("That amount is below")); assert.deepEqual(asked, [OURS]);
+  });
+  it("Relay itself where the server has no key, no answer or nothing to say", async () => {
+    for (const ours of [{ on: false }, { on: true, price: null }, null, "nonsense", { on: "yes", price: right }]) { assert.equal((await ask(ours, right)).ok, true, JSON.stringify(ours)); assert.deepEqual(asked, [OURS, RELAY]); }
+  });
+  it("neither: no price is known, and none is made up", async () => {
+    for (const theirs of [null, { message: "Gone" }]) { const none = await ask({ on: true, price: null }, theirs); assert.ok(!none.ok && /Nothing was sent/.test(none.reason)); }
+  });
+  it("somebody else's price is none, whoever hands it over", async () => { const wrong = relayPrice(base, AMOUNT.toString(), { recipient: "0x2222222222222222222222222222222222222222" }); assert.equal((await ask({ on: true, price: wrong }, right)).ok, false); assert.deepEqual(asked, [OURS]); });
 });
 
 describe("the deep link to Relay", () => {

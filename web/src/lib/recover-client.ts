@@ -197,7 +197,7 @@ async function whoPays(w: BrowserWallet): Promise<{ to?: readonly string[]; not?
 }
 
 /** Asks the house to pay for this call. It says no with a reason, and nothing was signed then. */
-const askSponsor = (w: BrowserWallet) => async (callData: `0x${string}`): Promise<SponsoredOp> => {
+export const askSponsor = (w: BrowserWallet) => async (callData: `0x${string}`): Promise<SponsoredOp> => {
   const r = await fetch(feeUrl(w.chainId), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callData }), signal: AbortSignal.timeout(90_000) });
   const j = (await r.json().catch(() => null)) as { op?: SponsoredOp; error?: string } | null;
   if (!r.ok || !j?.op) throw new Error(j?.error ?? "no answer");

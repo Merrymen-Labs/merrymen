@@ -29,6 +29,8 @@ import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
 import { Wind } from "./wind";
 import { useHelp } from "../../parts/what-helps";
+import { useGoing } from "../money/going";
+import { sentSince } from "../money/sent";
 import { HEADS } from "./heads";
 import { HOME } from "./words";
 import { noFeeKey, recordedAs, unreachedKey, worthOf } from "./worth";
@@ -78,7 +80,8 @@ export default function Front() {
   const under: ReactNode = answer && visitor === "none" ? <>“{answer.line}”{answer.practice ? ` ${acts("saidPractice")}` : null}</> : own ? own.under : sellsOnly ? say("sellsOnly") : line ? line.under : s.kind === "reading" ? (late ? say("readingLong") : null) : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
 
   // ── the number ──
-  const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
+  useGoing();
+  const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, sent: sentSince(o.account?.status.grant?.smartAccount, feed?.countedMs), simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
   const steps = stepsOf({ kind: s.kind, status: o.account?.status ?? null, autonomy: o.autonomy, tradedBefore: feed === null || feed.landed !== 0 || tradesOf(feed).length > 0 });
 
   const sideways = useSideways(leaf); useKeys(leaf);

@@ -659,6 +659,7 @@ import {
   lastKnownCashReading,
   landedOpsBetween,
   keepCashLook,
+  keptCashLook,
   ownCashMovedSince,
   ownReadingFor,
   receiptsFromOf,
@@ -4975,6 +4976,34 @@ async function main() {
     };
 
     /**
+     * WHAT ITS OWNER TOOK OUT WHILE AN ORDER IS STILL OUT, booked now, by its receipts, when they are the whole change:
+     * an op nobody hears of again holds for a day, and until then the breaker read money sent home as a loss. The
+     * reading the next process starts from loses the same money in the same write, and keeps its moment, so that the
+     * order still explains its own movement. A payment of the agent's own that is out is the resolver's to book.
+     */
+    const bookTakenInHold = async (gone: bigint, window: { fromBlock: bigint; toBlock: bigint }, stopped = false): Promise<void> => {
+      if (gone >= 0n || !scan || practising || paperActive() || cfg.workerWallet === "perps" || submitted.some((o) => o.kind === "transfer")) return;
+      const kept = lookFrom(receiptHead) ? await keptCashLook(agentId) : null;
+      if (!kept && !accounting.contributionsDoubted) return;
+      const chain = stopped ? askingAtMost(scan.wideLogs ? { ...scan.chain, getLogs: scan.wideLogs } : scan.chain, RECEIPT_STOP_ASKS) : scan.chain;
+      await bookReceiptsTogether({ ...(await transferScan({ ...scan, chain }, window.fromBlock, window.toBlock)), ...(stopped ? { maxSpan: RECEIPT_STOP_SPAN } : {}) }, {
+        agentId,
+        deltaUsdg6: gone,
+        flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
+        ...(kept ? { look: { ...kept, cashUsdg6: kept.cashUsdg6 + gone } } : {}),
+        afterEach: receiptStood,
+      });
+    };
+    /** The same for what left while no worker ran, from the block the reading this start measures from names. */
+    const bookTakenWhileStopped = async (): Promise<void> => {
+      const prior = accounting.openingBalanceLicence === "self-hosted-local" ? await lastKnownCashReading(agentId) : null;
+      const from = prior === null ? stoppedFrom : await receiptsFromOf(agentId, { cashUsdg: usdg(prior.cashUsdg), at: prior.at });
+      const expected = await heldCashBaseline(agentId);
+      if (from === null || expected === null || receiptHead === null || receiptHead - from >= RECEIPT_STOP_MAX_BLOCKS) return;
+      await bookTakenInHold(cashUsdg - expected, { fromBlock: from, toBlock: receiptHead }, true);
+    };
+
+    /**
      * Book every USDG movement the chain actually recorded, and report whether
      * this pass covered the window since the last one.
      *
@@ -5151,7 +5180,8 @@ async function main() {
     // the cash it keeps (flow-inference.ts, WHICH SETTLEMENTS). A read that
     // throws aborts the pass like any failed write (reconcileFlowsOrRetry).
     const listedAt = Math.floor(Date.now() / 1000);
-    const opsInFlight = opsHoldInference(await listSubmittedOps(agentId), {
+    const submitted = await listSubmittedOps(agentId);
+    const opsInFlight = opsHoldInference(submitted, {
       epoch: await getAgentEpoch(agentId),
       nowSec: listedAt,
     });
@@ -5211,6 +5241,7 @@ async function main() {
       // flagged and lastKnownCashReading skips it, and with every settlement
       // the resolver has queued since.
       if (opsInFlight) {
+        await bookTakenWhileStopped();
         console.log(`[flows] first look — an op is still in flight, so nothing is judged until it settles`);
         return "held";
       }
@@ -5346,6 +5377,10 @@ async function main() {
         // no lifetime peak on this tick (tickRatchets `held`) — a deposit made
         // in it is in equity and not yet in the peak — while the breaker keeps
         // observing a figure that deposit cannot reach (heldCashBaseline).
+        //
+        // What its owner took out in the hold is booked all the same.
+        const window = receiptWindow({ baselineHead, floor: receiptFloor, head: receiptHead });
+        if (!("none" in window)) await bookTakenInHold(cashUsdg - l.baselineUsdg - receiptsInInterval, window);
         console.log(`[flows] an op is still in flight — not inferring a flow from this cash change; baseline kept`);
         return "held";
       }
@@ -5414,9 +5449,10 @@ async function main() {
    * lowers the observation. Reads the queue without taking it.
    */
   const heldCashBaseline = async (agentId: string): Promise<bigint | null> => {
-    if (lastCashUsdg !== null) return expectedCashUsdg({ cashUsdg: lastCashUsdg, since: baselineSince }, settlementQueue);
+    // What receipts already booked for the open interval is no longer expected here.
+    if (lastCashUsdg !== null) return expectedCashUsdg({ cashUsdg: lastCashUsdg + receiptsInInterval, since: baselineSince }, settlementQueue);
     if (accounting.openingBalanceLicence !== "self-hosted-local") {
-      return expectedCashUsdg(anchorCashUsdg === null ? null : { cashUsdg: anchorCashUsdg, since: anchorObservedAtSec }, settlementQueue);
+      return expectedCashUsdg(anchorCashUsdg === null ? null : { cashUsdg: anchorCashUsdg + receiptsInInterval, since: anchorObservedAtSec }, settlementQueue);
     }
     const prior = await lastKnownCashReading(agentId);
     return expectedCashUsdg(prior === null ? null : { cashUsdg: usdg(prior.cashUsdg), since: prior.at }, settlementQueue);

@@ -42,10 +42,11 @@ describe("an answer nobody gave is not an empty book", () => {
   it("a figure that is missing or unreadable stays null, and is never a zero", () => {
     const bare = readOwnerFeed({ source: "sqlite" })!;
     assert.deepEqual(bare, {
-      tenant: null, measured: null, netContributionsUsdg: null, contributionsKnown: null, contributionsWithheld: null,
+      tenant: null, measured: null, countedMs: null, netContributionsUsdg: null, contributionsKnown: null, contributionsWithheld: null,
       landed: null, trades: [], full: false, warnings: [],
     });
     assert.equal(read({ measured: { equityUsdg: 90, at: ago(5), netContributionsUsdg: null } }).measured!.netContributionsUsdg, null);
+    assert.deepEqual([read().countedMs, read().measured!.atMs], [NOW - 60_000, NOW - 900_000], "the worth on the page may be counted later than what a return is measured at");
     const odd = one({ amount_usdg: "", realized_pnl_usdg: "", fill_cash_usdg: null, created_at: "yesterday", tx_hash: null, reason: "  ", symbol: PEPE });
     assert.deepEqual([odd.sizeUsdg, odd.realizedUsdg, odd.cashUsdg, odd.atMs, odd.hash, odd.reason, odd.symbol], [null, null, null, null, null, null, null]);
     assert.equal(one({ amount_usdg: 0 }).sizeUsdg, null, "nobody trades nothing: a 0 is a size nobody wrote down");

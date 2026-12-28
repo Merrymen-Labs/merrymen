@@ -23,7 +23,7 @@ const sec = (ms: number) => Math.floor(ms / 1000);
 export const GRANT = { smartAccount: BOX, owner: ME, chainId: 4663, sessionKeyAddress: "0x9f00000000000000000000000000000000000001", grantedAt: sec(NOW - 18 * DAY), expiresAt: sec(NOW + 10 * DAY), caps: { perTradeUsdg: 10, dailyUsdg: 50, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 }, grantFeatures: ["tradeable-v2"], grantTokens: [], binding: { version: "privy-did-owner-v1", did: "did:privy:t", tenant: ME.toLowerCase() } };
 /** A time as the books write it. */
 export const booked = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
-export const FEED = { source: "ledger", tenant: ME.toLowerCase(), measured: { equityUsdg: 21.4, netContributionsUsdg: 20, at: booked(NOW - 60_000) }, trades: [], landed: 4, events: [], netContributionsUsdg: 20, contributionsKnown: true };
+export const FEED = { source: "ledger", tenant: ME.toLowerCase(), measured: { equityUsdg: 21.4, netContributionsUsdg: 20, at: booked(NOW - 60_000) }, equity: [{ equity_usdg: 21.4, at: booked(NOW - 60_000) }], trades: [], landed: 4, events: [], netContributionsUsdg: 20, contributionsKnown: true };
 
 type Status = Record<string, unknown>;
 export interface Standing {

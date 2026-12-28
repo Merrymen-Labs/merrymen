@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CASH, explorerFor } from "@merrymen/core";
 import { arrivalOf } from "@/lib/deposit-arrival";
+import { isNetwork, type NetworkId } from "@/lib/deposit-networks";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
@@ -15,6 +16,7 @@ import { fundingNotices } from "../../logic/fundingNotices";
 import type { OwnerFeed } from "../../logic/owner-feed";
 import { useArrivalWatch } from "../../logic/useArrivalWatch";
 import { useCopy } from "../../logic/useCopy";
+import { useDeposits, type Deposits } from "../../logic/useDeposits";
 import { useGloamFunding } from "../../logic/useGloamFunding";
 import { useWords } from "../../words";
 import { GLOAM } from "../../words-gloam";
@@ -28,14 +30,17 @@ import { Convert } from "./convert";
 import { Ether } from "./ether";
 import { day } from "./figures";
 import { pocketsOf } from "./pockets";
+import { Came, SendHere, WhichNetwork } from "./send-here";
 import { firstOf, type First } from "./wait";
 import type { Who } from "./who";
 import { MONEY } from "./words";
 
+/** "send-base": the address for money that leaves from there. */
+const networkIn = (open: string | null): NetworkId | null => { const id = open?.startsWith("send-") ? open.slice(5) : null; return isNetwork(id) ? id : null; };
 /** While an address lies open somebody is waiting for their money: the account is read this often instead of once a minute. */
 export const DEPOSIT_EVERY_MS = 15_000;
-type Way = "start" | "usdg" | "eth" | "sol" | "none" | "ether";
-const WAYS: Record<string, Way> = { usdg: "usdg", "from-eth": "eth", "from-sol": "sol", "none-yet": "none", ether: "ether", eth: "ether" };
+type Way = "start" | "send" | "own" | "usdg" | "eth" | "sol" | "none" | "ether";
+const WAYS: Record<string, Way> = { send: "send", own: "own", usdg: "usdg", "from-eth": "eth", "from-sol": "sol", "none-yet": "none", ether: "ether", eth: "ether" };
 
 export function Add({ who, open }: { who: Who; open: string | null }) {
   const say = useWords("money", MONEY), o = useOwner(), name = useAgentName(), grant = o.account?.status.grant;
@@ -55,24 +60,28 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
   const say = useWords("money", MONEY), f = useFrame(), o = useOwner(), { s, feed, nowMs } = useNow(), { moved, seen } = useNews(), show = useShow(), name = useAgentName();
   const status = o.account!.status, { dollars, wei } = pocketsOf(status), sponsored = status.gasSponsored === true, needsFee = wei === 0n && !sponsored;
   const { converts, network, agentUsdg, watch, setWatch, startWatch, stopWatching } = useArrivalWatch({ agent, chainId, balances: status.balances });
-  const [anyway, setAnyway] = useState(false), way: Way = WAYS[open ?? ""] ?? "start", first = firstOf(who === "check" ? "check" : s.kind, status.liveBlocker), held = (first?.kind === "wait" || first?.kind === "stand") && !anyway;
+  const [anyway, setAnyway] = useState(false), from = networkIn(open), asked: Way = from ? "send" : WAYS[open ?? ""] ?? "start", first = firstOf(who === "check" ? "check" : s.kind, status.liveBlocker), held = (first?.kind === "wait" || first?.kind === "stand") && !anyway;
+  // Without an address of another network, money comes in the way it came before: in dollars of this one.
+  const d = useDeposits({ agent, network: from, on: converts && !held && (asked === "start" || asked === "send") }), way: Way = asked === "send" && d.off ? "usdg" : asked, landed = useLanded(d);
   const arrival = watch ? arrivalOf(watch, agentUsdg, nowMs) : null, sure = useSure(arrival?.kind === "arrived", feed);
-  const came = watch && arrival ? cameOf({ arrival, watch, traded: movedByTrade(feed, status, watch.openedAt), sure, booked: moved }) : null, here = came !== null && isIn(came) ? came : null, still = came !== null && !isIn(came) ? came : null;
+  const came = watch && arrival ? cameOf({ arrival, watch, traded: movedByTrade(feed, status, watch.openedAt), sure, booked: moved }) : null, here = landed.usd !== null ? { kind: "in" as const, usd: landed.usd } : came !== null && isIn(came) ? came : null, still = came !== null && !isIn(came) ? came : null;
   const relay = watch !== null && !isStraight(watch), chain = `${explorerFor(chainId)}/address/${agent}`;
 
   // Somebody who has the address in front of them is waited for from this moment on: what it holds now is known, and only then.
   useEffect(() => { if (converts && way === "usdg" && !held && !watch && agentUsdg !== null) setWatch({ baseline: agentUsdg, minOut: ANY, openedAt: Date.now() }); }, [converts, way, held, watch, agentUsdg, setWatch]);
-  useEvery(DEPOSIT_EVERY_MS, !held && !here && (watch !== null || way === "usdg" || way === "ether"), o.refreshAccount);
+  useEvery(DEPOSIT_EVERY_MS, !held && !here && (watch !== null || way === "usdg" || way === "ether" || from !== null), o.refreshAccount);
 
   // The first look that finds it: a sack comes down the shaft. The books will count the same money later; it is not told twice.
   const told = useRef(false), usd = here?.kind === "in" ? here.usd : null; useQuiet(here !== null, "money came");
   useEffect(() => { if (!here || told.current) return; told.current = true; f.world.hold("drop:usd"); f.world.hold(null); if (usd !== null) show.came(usd); }, [here, usd, f.world, show]);
   // Whoever leaves has read it. An address that was only looked at is not waited for any longer either; what was signed on Relay is.
-  const end = () => { if (told.current) { told.current = false; stopWatching(); seen("came"); } else if (watch && isStraight(watch)) stopWatching(); };
+  const end = () => { if (told.current) { told.current = false; stopWatching(); landed.read(); seen("came"); } else if (watch && isStraight(watch)) stopWatching(); };
   const last = useRef(end); last.current = end; useEffect(() => () => last.current(), []);
 
-  const waiting = relay && still !== null && (way === "start" || way === "eth" || way === "sol"), view = here ? "in" : held ? "held" : waiting ? "waiting" : way; useFromTop(view);
+  const waiting = relay && still !== null && (way === "start" || way === "eth" || way === "sol"), view = here ? "in" : held ? "held" : waiting ? "waiting" : from ?? way; useFromTop(view);
   const converting = !held && !here && converts && (way === "eth" || way === "sol");
+  // Where Merrymen pays for everything there is no errand. Where it pays for the trades only, that is what is said.
+  const fee = needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : sponsored && !status.withdrawalPaid ? <Why quiet>{say("feePaid")}</Why> : null;
   return <>
     {here && <ArrivedSky came={here} />}
     <OnHill label={say("add")} className="mny">
@@ -81,7 +90,7 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
         : <>
           {waiting && <>
             <OnTheWay alone came={still!} straight={false} chain={chain} />
-            {needsFee && <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line>}
+            {fee}
             <Golds><Gold onPress={stopWatching}>{say("notSigned")}</Gold><Back /></Golds></>}
           {/* What was typed is still there for whoever comes back without having signed. */}
           {converting && <div hidden={waiting}><Convert key={way} coin={way === "eth" ? "eth" : "sol"} agent={agent} name={name} onLeave={startWatch} /></div>}
@@ -90,17 +99,26 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
               <Say size="m">{say("usdgHere")}</Say>
               {still ? <OnTheWay came={still} straight={!relay} chain={chain} /> : converts && agentUsdg === null ? <Line art="warning">{say("unreadCash")} {say("unreadCashWhy")}</Line> : null}
               <AddressSheet value={agent} name={name} only={say(converts ? "usdgOnly" : "usdgTest", { network })} not={say("usdgOther")} />
-              {sponsored ? <Why quiet>{status.withdrawalPaid ? `${say("feePaidShort")} ${say("feePaidOut")}` : say("feePaid")}</Why> : needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : null}
+              {fee}
               {converts && <Fold label={say("whichUsdg")}><div className="mny-fold mny-which"><p>{say("whichUsdgWhy")}</p><Address value={CASH.USDG} label={say("usdgOwn")} /></div></Fold>}
               <Private agent={agent} chainId={chainId} on={who !== "check"} />
               <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds></>
             : way === "none" ? <None agent={agent} name={name} />
-            : <Start first={first} fresh={dollars === 0 && !!feed && feed.measured === null && feed.landed === 0} poor={needsFee && (dollars ?? 0) > 0} converts={converts} />)}
+            : way === "send" && d.off === null ? <>{d.lost ? <Trouble onRetry={d.look} retry={say("retry")}>{say("cameUnread")}</Trouble> : <Mist>{say("askingAddress")}</Mist>}<Golds><Gold href="/deposit#usdg">{say("onOurs")}</Gold><Back /></Golds></>
+            : way === "send" ? (from ? <SendHere key={from} id={from} d={d} name={name} nowMs={nowMs} fee={fee} /> : <WhichNetwork />)
+            : way === "own" && converts ? <Own />
+            : <Start first={first} poor={needsFee && (dollars ?? 0) > 0} fees={!sponsored} converts={converts} d={d} nowMs={nowMs} />)}
         </>}
     </OnHill>
   </>;
 }
 
+/** Something that was on its way while somebody looked, and is here now: that is told like all money that came. */
+function useLanded(d: Deposits): { usd: number | null; read: () => void } {
+  const going = useRef(new Set<string>()), [usd, setUsd] = useState<number | null>(null);
+  useEffect(() => { for (const r of d.rows ?? []) { if (r.state !== "here") going.current.add(r.id); else if (going.current.delete(r.id) && r.got !== null) setUsd(r.got); } }, [d.rows]);
+  return { usd, read: () => setUsd(null) };
+}
 /** Looked at twice, or nothing there that could have been sold. */
 function useSure(rose: boolean, feed: OwnerFeed | null): boolean {
   const roseAt = useRef<number | null>(null), read = useRef<{ feed: OwnerFeed | null; at: number | null }>({ feed: null, at: null });
@@ -122,16 +140,23 @@ function Before({ first, onAnyway }: { first: NonNullable<First>; onAnyway: () =
   return <><Say>{say("wait")}</Say><Why>{home(what)}{why ? ` ${home(why)}` : ""}</Why>{first.why === "switched-off" && <Boards><Plate href="/settings#real-money">{home("turnOn")}</Plate></Boards>}{golds}</>;
 }
 
-function Start({ first, fresh, poor, converts }: { first: First; /** Nothing ever lay here. */ fresh: boolean; /** Dollars, and nothing to pay the fee with. */ poor: boolean; converts: boolean }) {
+/** One line, and the ways that exist: nothing here leads nowhere. */
+function Start({ first, poor, fees, converts, d, nowMs }: { first: First; /** Dollars, and nothing to pay the fee with. */ poor: boolean; /** The owner pays them. */ fees: boolean; converts: boolean; d: Deposits; nowMs: number }) {
   const say = useWords("money", MONEY), home = useWords("home", HOME), o = useOwner(), energy = o.account ? fundingNotices(o.account).energy : null;
   return <>
     {first?.kind === "line" && <Line art={first.why === "silent" ? "moon" : "letter"}>{home(first.why === "picked" ? "picked" : first.why === "picked-late" ? "late" : "silentSome")} {say("cantSay")}</Line>}
-    {poor && <><Say size="m">{home("noFee")}</Say><Boards><Plate href="/deposit#ether">{home("addEther")}</Plate></Boards></>}
-    {poor ? <p className="mny-or">{say("orDollars")}</p> : <Say size="m">{say(fresh ? "doYou" : "whatHave")}</Say>}
-    <div className="mny-coins"><Coin has="usdg" name={say("usdg")} under={say("usdgIs")} href="/deposit#usdg" />{converts && <><Coin has="eth" name={say("eth")} under={say("ethIs")} href="/deposit#from-eth" /><Coin has="sol" name={say("sol")} under={say("solIs")} href="/deposit#from-sol" /></>}</div>
-    <Why quiet>{say(converts ? "turns" : "whereTest")}</Why>
-    <Golds><Gold href="/deposit#none-yet">{say(fresh ? "noneYet" : "noneNow")}</Gold>{!poor && converts && <Gold href="/deposit#ether">{say("onlyFees")}</Gold>}{energy && <Gold href="/money#energy">{say("forThinking")}</Gold>}<Back /></Golds>
+    <Say size="m">{say(converts ? "sendSay" : "whereTest")}</Say>
+    {poor && <Line art="lamp">{home("noFee")} <Gold small href="/deposit#ether">{home("addEther")}</Gold></Line>}
+    <div className="mny-doors"><Plate href="/deposit#send">{say("fromAny")}</Plate><p>{say(converts ? "fromAnyWhy" : "usdgHere")}</p>{converts && <><Plate href="/deposit#own">{say("fromOwn")}</Plate><p>{say("fromOwnWhy")}</p></>}</div>
+    {converts && <Came rows={d.rows} lost={d.lost} nowMs={nowMs} />}
+    <Golds><Gold href="/deposit#none-yet">{say("noneYet")}</Gold>{!poor && fees && converts && <Gold href="/deposit#ether">{say("onlyFees")}</Gold>}{energy && <Gold href="/money#energy">{say("forThinking")}</Gold>}<Back /></Golds>
   </>;
+}
+/** From a wallet that signs by itself: what is in it, and then Relay's page. */
+function Own() {
+  const say = useWords("money", MONEY); return <><Say size="m">{say("whatHave")}</Say>
+    <div className="mny-coins"><Coin has="eth" name={say("eth")} under={say("ethIs")} href="/deposit#from-eth" /><Coin has="sol" name={say("sol")} under={say("solIs")} href="/deposit#from-sol" /></div>
+    <Why quiet>{say("turns")}</Why><Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds></>;
 }
 
 /** No crypto yet. Somebody who has some is the shortest road, and nobody is sent to a seller by name. */

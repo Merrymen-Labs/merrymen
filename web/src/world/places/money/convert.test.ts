@@ -32,7 +32,8 @@ describe("all of it", () => {
     await p.tap("Max"); assert.equal(field(p, "ETH").value, "0.998"); await wait(600);
     const [price] = asked(p, PRICE); assert.deepEqual([price!.amount, price!.originChainId, price!.destinationChainId, price!.slippageTolerance], ["998000000000000000", 1, 4663, "50"]); assert.equal(String(price!.recipient).toLowerCase(), BOX.toLowerCase()); assert.equal(String(price!.destinationCurrency).toLowerCase(), CASH.USDG.toLowerCase());
     assert.ok(!JSON.stringify(price).toLowerCase().includes(ME.slice(2).toLowerCase()), "and Relay is not told whose wallet it is");
-    has(p, "About $1,788.82 arrives.", "At least $1,779.87, or Relay pays you back.", "Set Max Slippage there to 0.5% or less.");
+    has(p, "About $1,788.82 arrives.", "At least $1,779.87, or Relay pays you back.", "Set Max Slippage there to 0.5% or less.", "Usually under a minute after you sign.");
+    await p.tap("What it costs"); has(p, "Relay's fee", "Network fee on Ethereum", "ETH (Ethereum) → USDG (Robinhood Chain)"); hasNot(p, "Fee of the app");
     const to = link(p); assert.equal(to.host, "relay.link"); assert.equal(to.searchParams.get("amount"), "0.998"); assert.equal(to.searchParams.get("toAddress")?.toLowerCase(), BOX.toLowerCase());
   }));
   it("cannot be asked for where the wallet can't be read, and that is said; an amount can still be typed", () => from("eth", async (p) => {
