@@ -160,9 +160,10 @@ describe("the link survives the orchestrator's next pass", () => {
   it("the ferry runs under the same lease as the ledger mirror", () => {
     // A replica that no longer owns a child must not speak for it — the same
     // rule the mirror learned the hard way.
-    const lease = ORCH.indexOf("if (!lease || !lease.healthy()) continue;");
     const call = ORCH.indexOf("await publishChildTelegram(");
-    assert.ok(lease > 0 && call > lease, "the publish sits below the lease check");
+    const turn = ORCH.lastIndexOf("const turn = async (tenant: string)", call);
+    assert.ok(turn > 0 && call > turn, "an owner's turn moved: re-point this test");
+    assert.ok(ORCH.slice(turn, call).includes("if (!lease || !lease.healthy()) return;"), "the publish sits below the lease check of the same turn");
   });
 
   it("an absent telegram.json publishes no code, rather than a null one", () => {
