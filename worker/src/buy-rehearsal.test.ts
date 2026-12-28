@@ -471,6 +471,24 @@ describe("pretend money", () => {
     assert.equal(gate.refusalFor(COIN), null);
     assert.deepEqual(said, [], "and nobody is told that nobody buys");
   });
+  it("A COIN THAT NO POOL SELLS IS NOT BOUGHT ON PRETEND MONEY EITHER, and is asked about again after ten minutes", async () => {
+    let asked = 0;
+    const poolless = createPublicClient({
+      chain: robinhoodChain,
+      transport: custom({ request: async () => { asked += 1; throw { code: 3, message: "execution reverted" }; } }, { retryCount: 0 }),
+    }) as unknown as PublicClient;
+    let now = 1_000_000;
+    const gate = new BuyRehearsals({ now: () => now, pauseMs: 0, publicNode: () => poolless });
+    const t = { account: ACCOUNT, token: COIN, amountIn: PAID, v4Keys: null };
+    const r = await gate.rehearsePaper(poolless, t);
+    assert.deepEqual(rehearsalRefusal(r, "COIN"), { rule: "no-route", detail: "not buying COIN: none of the pools I can use sells it" });
+    const once = asked;
+    assert.ok(once > 0);
+    assert.equal((await gate.rehearsePaper(poolless, t)).answer, "no-way");
+    assert.equal(asked, once, "the chain is not asked again at once");
+    now += SELL_CHECK_TTL_MS.sellable;
+    assert.equal(gate.refusalFor(COIN), null);
+  });
 });
 
 /** Read from SOURCE as the other wiring tests do: what matters is where it is called. */

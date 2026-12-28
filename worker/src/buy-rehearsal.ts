@@ -61,6 +61,8 @@ export type Rehearsal =
   | { answer: "cannot-be-sold"; detail: string }
   | { answer: "comes-back-short"; detail: string }
   | { answer: "burns-too-much"; detail: string }
+  /** Every pool answered and none sells it. For pretend money: a real buy is told so before it is rehearsed. */
+  | { answer: "no-way"; detail: string; keepMs: number }
   | { answer: "unread"; detail: string };
 
 export type RehearsalRefused = Exclude<Rehearsal, { answer: "lands" }>;
@@ -106,6 +108,8 @@ const SPARE_BPS = 100;
 const CALL_GAS = 6_000_000n;
 const SAY_EVERY_MS = 3_600_000;
 
+/** For a short time: a pool can open at any moment. */
+const NO_WAY = { answer: "no-way", detail: "none of the pools I can use sells it", keepMs: SELL_CHECK_TTL_MS.sellable } as const satisfies Rehearsal;
 const NOBODY_SAID = { answer: "unread", detail: "no node of the chain could try the whole buy without money first" } as const satisfies Rehearsal;
 
 /** Rounded down, so that a loss never reads as none. */
@@ -384,6 +388,7 @@ export const REHEARSAL_RULES = {
   "cannot-be-sold": "cannot-be-sold",
   "comes-back-short": "comes-back-short",
   "burns-too-much": "burns-too-much",
+  "no-way": "no-route",
   unread: "rehearsal-unread",
 } as const satisfies Record<RehearsalRefused["answer"], string>;
 
@@ -478,7 +483,8 @@ export class BuyRehearsals {
   /**
    * THE SAME QUESTION FOR PRETEND MONEY, from the route on: the money is put into
    * the account for the simulation alone. Without a route there is nothing to
-   * try, whether there is none or nobody answered: unread, and not a no.
+   * try: a no where every pool was heard, as for real money, and unread where
+   * one was not.
    */
   async rehearsePaper(
     client: PublicClient,
@@ -488,8 +494,9 @@ export class BuyRehearsals {
     if (known) return known;
     const pay = CASH.USDG as Address;
     const legs = { tokenIn: pay, tokenOut: t.token };
-    const quote = await bestRoute(client, { ...legs, amountIn: t.amountIn, via: CASH.WETH as Address, v4: t.v4Keys !== null, v4Keys: t.v4Keys ?? [] }).catch(() => null);
-    if (!quote) return NOBODY_SAID;
+    const quote = await bestRoute(client, { ...legs, amountIn: t.amountIn, via: CASH.WETH as Address, v4: t.v4Keys !== null, v4Keys: t.v4Keys ?? [] }).catch(() => undefined);
+    if (quote === undefined) return NOBODY_SAID;
+    if (quote === null) return this.remember(t.token, NO_WAY);
     const build = (q: Quote, tokenIn: Address, tokenOut: Address, amountIn: bigint, deadline: bigint) =>
       buildTradeCalls({ quote: q, tokenIn, tokenOut, recipient: t.account, amountIn, minAmountOut: 1n, deadline: Number(deadline) });
     return this.rehearse(client, {
@@ -503,7 +510,7 @@ export class BuyRehearsals {
     if (r.answer !== "lands") {
       const now = this.now();
       // An unread coin sits out longer than the silence, so that another is asked first when it ends.
-      const ms = r.answer === "unread" ? 2 * this.silentMs() : r.answer === "would-not-land" ? r.keepMs : SELL_CHECK_TTL_MS.locked;
+      const ms = r.answer === "unread" ? 2 * this.silentMs() : "keepMs" in r ? r.keepMs : SELL_CHECK_TTL_MS.locked;
       for (const [k, v] of this.kept) if (v.until <= now) this.kept.delete(k);
       this.kept.set(token.toLowerCase(), { refused: r, until: now + ms });
     }
