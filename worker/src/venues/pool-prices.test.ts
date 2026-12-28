@@ -622,6 +622,16 @@ describe("PriceQuote.liquidityUsdg", () => {
     assert.equal(Math.round(Number(q.liquidityUsdg) / 1e6), 50_000);
   });
 
+  it("carries what its pool keeps, and what another large pool of it keeps", async () => {
+    const two = stubClient({
+      poolFor: (a, b, fee) => ((a === (CASH.USDG as string).toLowerCase() || b === (CASH.USDG as string).toLowerCase()) && fee >= 3000 ? `0x${"0".repeat(35)}${fee}`.slice(0, 42).padEnd(42, "0") as `0x${string}` : null),
+      cashInPool: (pool) => usdgD(pool.includes("10000") ? 90_000 : 50_000),
+      token0: () => CATE.address, sqrtPriceX96: () => 2n ** 96n, liquidity: () => usdgD(50_000), tickCumulatives: () => [0n, 0n],
+    });
+    const q = (await createPoolPriceReader().read({ client: two, tokens: [CATE], guard: GUARD, nowSec: 1_000 })).quotes.get("CATE")!;
+    assert.deepEqual([q.poolFee, q.otherPoolFees], [10_000, [3_000]]);
+  });
+
   it("would have been unreadable through the prose on a non-comma locale", () => {
     // The exact live failure, demonstrated rather than described.
     for (const loc of ["de-DE", "fr-FR", "ru-RU", "sv-SE"]) {

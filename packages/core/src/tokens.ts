@@ -128,6 +128,8 @@ export interface PriceQuote {
    * Uniswap v3 price only. Absent is unread, never free.
    */
   poolFee?: number;
+  /** The same of the coin's other pools that hold enough for a small trade. A trade goes the best way, and the price comes from the pool that holds most. */
+  otherPoolFees?: readonly number[];
   /**
    * On a "sampled" quote only: how much series stands behind it. `ready` is
    * the only thing a buy may be authorised by — an unready series still values

@@ -51,8 +51,8 @@ describe("the savings (thrift.ts) are asked everywhere a purchase begins", () =>
   });
 
   it("both lists of coins carry what a pool keeps, unread as null", () => {
-    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? autoTrench\?\.qualified\.find\([^\n]*\)\?\.poolFee \?\? null \}\);/);
-    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? null,/);
+    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? autoTrench\?\.qualified\.find\([^\n]*\)\?\.poolFee \?\? null,\n\s*otherPoolFees: quote\?\.otherPoolFees \?\? \[\] \}\);/);
+    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? null,\n\s*otherPoolFees: quote\?\.otherPoolFees \?\? \[\],/);
   });
 });
 

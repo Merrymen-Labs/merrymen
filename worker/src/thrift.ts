@@ -43,8 +43,16 @@
 /** Uniswap's own unit for a pool's fee: millionths of the trade. 3_000 is 0.3 %. */
 type FeeMillionths = number;
 
+/** What a coin's pools keep of a trade. */
+interface PoolFees {
+  /** The pool its price comes from, which holds most. Null or absent: not read. */
+  poolFee?: FeeMillionths | null;
+  /** Its other pools that hold enough for a small trade. */
+  otherPoolFees?: readonly FeeMillionths[];
+}
+
 export interface ThriftRules {
-  /** The coin's own pool may keep at most this much of a trade… */
+  /** The coin's own pool may keep at most this much of a trade, unless a small trade can go through another of its pools that does… */
   maxPoolFee: FeeMillionths;
   /** …and has to keep more than this. Coins in cheaper pools lost nearly everything at once far more often than the rest. */
   overPoolFee: FeeMillionths;
@@ -122,7 +130,7 @@ export interface ThriftAsk {
   /** The purchase, micro-USDG. */
   purchaseUsdg: number;
   /** The coin, once one is looked at. Left out, only the day is asked. */
-  coin?: { poolFee: FeeMillionths | null; ageSec: number; called: Called | null };
+  coin?: PoolFees & { ageSec: number; called: Called | null };
 }
 
 const read = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n);
@@ -135,9 +143,9 @@ export function thriftRefusal(ask: ThriftAsk, rules: ThriftRules | null): Thrift
   if (!read(ask.networkUsdg) || ask.networkUsdg <= 0 || !read(ask.purchaseUsdg) || ask.purchaseUsdg <= 0) return "network-unread";
   if (2 * ask.networkUsdg * 10_000 > rules.maxNetworkBps * ask.purchaseUsdg) return "network-dear";
   if (!ask.coin) return null;
-  const { poolFee, ageSec, called } = ask.coin;
+  const { poolFee, otherPoolFees = [], ageSec, called } = ask.coin;
   if (!read(poolFee) || poolFee <= 0) return "fee-unread";
-  if (poolFee > rules.maxPoolFee) return "fee-high";
+  if (poolFee > rules.maxPoolFee && !otherPoolFees.some((fee) => fee > rules.overPoolFee && fee <= rules.maxPoolFee)) return "fee-high";
   if (poolFee <= rules.overPoolFee) return "fee-low";
   if (!read(ageSec) || ageSec < rules.minAgeSec) return "too-young";
   if (!called) return "name-unread";
@@ -170,13 +178,13 @@ export const byItsName = (why: ThriftRefusal): boolean => why === "no-coin" || w
  * pool's fee twice, and twice what the purchase itself moves the price. The
  * network's fee is the same for every coin and is left out. Unread costs most.
  */
-export function costToTrade(coin: { poolFee?: FeeMillionths | null; liquidityUsd: number }, purchaseUsd: number): number {
+export function costToTrade(coin: PoolFees & { liquidityUsd: number }, purchaseUsd: number): number {
   if (!read(coin.poolFee) || coin.poolFee <= 0 || !read(coin.liquidityUsd) || coin.liquidityUsd <= 0) return Number.POSITIVE_INFINITY;
-  return (2 * coin.poolFee) / 1e6 + (2 * purchaseUsd) / (coin.liquidityUsd + purchaseUsd);
+  return (2 * Math.min(coin.poolFee, ...(coin.otherPoolFees ?? []))) / 1e6 + (2 * purchaseUsd) / (coin.liquidityUsd + purchaseUsd);
 }
 
 /** The coin that costs least to trade first. Equal costs keep the order they came in. */
-export function cheapestFirst<T extends { poolFee?: FeeMillionths | null; liquidityUsd: number }>(coins: readonly T[], purchaseUsd: number): T[] {
+export function cheapestFirst<T extends PoolFees & { liquidityUsd: number }>(coins: readonly T[], purchaseUsd: number): T[] {
   return coins
     .map((coin, i) => ({ coin, i, cost: costToTrade(coin, purchaseUsd) }))
     .sort((a, b) => (a.cost === b.cost ? a.i - b.i : a.cost < b.cost ? -1 : 1))
@@ -207,7 +215,7 @@ export interface ThriftDay {
   /** Why nothing at all is bought now, or null: then coins are looked at. */
   no: ThriftRefusal | null;
   /** The same rules for one coin at one size, micro-USDG. */
-  coin(coin: { poolFee?: FeeMillionths | null; ageSec: number; called?: Called | null }, purchaseUsdg?: bigint): ThriftRefusal | null;
+  coin(coin: PoolFees & { ageSec: number; called?: Called | null }, purchaseUsdg?: bigint): ThriftRefusal | null;
 }
 
 /**
@@ -255,7 +263,7 @@ export class ThriftDesk {
     return {
       no,
       coin: (coin, purchaseUsdg = size) =>
-        no ?? thriftRefusal({ ...day, purchaseUsdg: Number(purchaseUsdg), coin: { poolFee: coin.poolFee ?? null, ageSec: coin.ageSec, called: coin.called ?? null } }, this.rules),
+        no ?? thriftRefusal({ ...day, purchaseUsdg: Number(purchaseUsdg), coin: { poolFee: coin.poolFee, otherPoolFees: coin.otherPoolFees, ageSec: coin.ageSec, called: coin.called ?? null } }, this.rules),
     };
   }
 }

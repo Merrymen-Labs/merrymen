@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { PublicClient } from "viem";
 import { CASH } from "../../../packages/core/src/index";
 import { readExitPrice, type ExitPlaces } from "./exit-price";
-import { bestCashPool, readRoutedPrice } from "./pool-price";
+import { bestCashPool, readRoutedPrice, type PoolPrice } from "./pool-price";
 import { RouteUnread } from "./uniswap";
 
 const COIN = `0x${"01".repeat(20)}` as const, USDG = CASH.USDG as `0x${string}`, WETH = CASH.WETH as `0x${string}`;
@@ -61,6 +61,21 @@ test("nor in the price of the book, nor in the depth that goes with it", async (
     await assert.rejects(readRoutedPrice(chain([DEEP, THIN], fails), args), RouteUnread, fn);
     assert.equal((await bestCashPool(chain([DEEP, THIN], once), { token: COIN, cash: USDG }))?.fee, 3000);
   }
+});
+
+test("the price also says what the coin's other pools keep of a trade, when they hold enough for a small one", async () => {
+  const MAIN: Pool = { ...DEEP, fee: 10000, there: 500_000, depth: 500_000 }, ether: Pool = { ...DEEP, cash: WETH, price: 0.01 / 2_000, there: 25, depth: 25 };
+  const wethLeg = Promise.resolve({ pool: at(9), fee: 500, tokenIsToken0: true, oracleCardinality: 9, historyShort: false, price8: 200_000_000_000n, spot8: 200_000_000_000n, price18: 2_000n * 10n ** 18n,
+    spot18: 2_000n * 10n ** 18n, liquidityCashRaw: 10n ** 12n, cashDecimals: 6, twapWindowSec: 900, divergenceBps: 0 } as PoolPrice);
+  const fees = async (...pools: Pool[]) => {
+    const r = await readRoutedPrice(chain(pools), { token: COIN, tokenDecimals: 18, cash: USDG, cashDecimals: 6, weth: WETH, wethLeg });
+    return [r!.fee, r!.otherFees];
+  };
+  assert.deepEqual(await fees(MAIN), [10000, undefined]);
+  assert.deepEqual(await fees(MAIN, { ...DEEP, there: 365_000 }), [10000, [3000]]);
+  assert.deepEqual(await fees(MAIN, { ...DEEP, there: 24_000 }), [10000, undefined]);
+  assert.deepEqual(await fees(MAIN, ether), [10000, [3000]], "against ether, by what ether costs");
+  assert.deepEqual(await fees(MAIN, { ...ether, there: 12 }), [10000, undefined]);
 });
 
 test("empty is an answer; not knowing where it trades, or what ether costs, is none", async () => {

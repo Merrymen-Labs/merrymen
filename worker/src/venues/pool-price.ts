@@ -51,6 +51,8 @@ export const DEFAULT_TWAP_WINDOW_SEC = 900; // 15 minutes
 export interface PoolPrice {
   pool: `0x${string}`;
   fee: number;
+  /** Every pool of the pair that holds cash, this one among them. */
+  pools?: readonly CashPool[];
   /** Which side of the pair the priced token is — what a later spot re-read needs. */
   tokenIsToken0: boolean;
   /**
@@ -335,15 +337,15 @@ export async function bestCashPool(
     twapWindowSec?: number;
   },
 ): Promise<CashPool | null> {
-  return heard(client, (c) => deepest(c, args));
+  return heard(client, async (c) => (await deepest(c, args))?.best ?? null);
 }
 
 async function deepest(
   client: PublicClient,
   args: { token: `0x${string}`; cash: `0x${string}`; twapWindowSec?: number },
-): Promise<CashPool | null> {
+): Promise<{ best: CashPool; live: CashPool[] } | null> {
   const live = await liveCashPools(client, args);
-  if (live.length <= 1) return live[0] ?? null;
+  if (live.length <= 1) return live[0] ? { best: live[0], live } : null;
 
   // ── THE DEEPEST THAT CAN ANSWER, WHEN THERE IS A CHOICE ─────────────────
   //
@@ -363,12 +365,12 @@ async function deepest(
   for (const p of live) {
     try {
       await client.readContract({ address: p.pool, abi: POOL_ABI, functionName: "observe", args: [[window, 0]] });
-      return p;
+      return { best: p, live };
     } catch {
       /* no TWAP over this window here; try the next deepest */
     }
   }
-  return live[0]!;
+  return { best: live[0]!, live };
 }
 
 /** Every fee tier's pool for the pair that holds any cash, deepest cash first. Asked through `heard`: a tier nobody answered for is no missing pool. */
@@ -417,9 +419,10 @@ async function readPoolPrice(
 ): Promise<PoolPrice | null> {
   const windowSec = args.windowSec ?? DEFAULT_TWAP_WINDOW_SEC;
 
-  const best = await deepest(client, { token: args.token, cash: args.cash, twapWindowSec: windowSec });
-  if (!best) return null;
-  return readPoolAt(client, best, args, windowSec);
+  const found = await deepest(client, { token: args.token, cash: args.cash, twapWindowSec: windowSec });
+  if (!found) return null;
+  const price = await readPoolAt(client, found.best, args, windowSec);
+  return price && { ...price, pools: found.live };
 }
 
 /** One pool's TWAP, spot and in-range depth, read as readPoolPrice reads its choice. */
@@ -556,6 +559,17 @@ export interface RoutedPrice {
   pool?: `0x${string}`;
   /** What that pool keeps of a trade, in millionths. */
   fee?: number;
+  /** The same of the coin's other pools, against either money, that hold OTHER_POOL_USDG or more. */
+  otherFees?: readonly number[];
+}
+
+/** What another pool of a coin has to hold before a small trade is expected to go through it: 25,000 dollars. */
+const OTHER_POOL_USDG = 25_000_000_000n;
+
+function otherFees(own: RoutedPrice, direct: PoolPrice | null, leg: PoolPrice | null, wethUsd8: bigint): number[] {
+  const all = [...(direct?.pools ?? []).map((p) => ({ ...p, usdg: p.cashInPool })),
+    ...(leg?.pools ?? []).map((p) => ({ ...p, usdg: cashRawToUsdg(p.cashInPool, leg!.cashDecimals, wethUsd8) }))];
+  return [...new Set(all.filter((p) => p.pool !== own.pool && p.usdg >= OTHER_POOL_USDG).map((p) => p.fee))];
 }
 
 /** Enough to re-read one oracle-less pool's spot without searching for it again. */
@@ -621,6 +635,12 @@ interface RouteArgs {
 }
 
 async function routedPrice(client: PublicClient, args: RouteArgs): Promise<RoutedPrice | null> {
+  const { route, direct, leg, wethUsd8 } = await chosenRoute(client, args);
+  const others = route ? otherFees(route, direct, leg, wethUsd8) : [];
+  return route && others.length ? { ...route, otherFees: others } : route;
+}
+
+async function chosenRoute(client: PublicClient, args: RouteArgs): Promise<{ route: RoutedPrice | null; direct: PoolPrice | null; leg: PoolPrice | null; wethUsd8: bigint }> {
   const windowSec = args.windowSec ?? DEFAULT_TWAP_WINDOW_SEC;
   const wethDecimals = args.wethDecimals ?? 18;
 
@@ -700,7 +720,8 @@ async function routedPrice(client: PublicClient, args: RouteArgs): Promise<Route
     // Deeper wins. Ties go to direct — one hop, one pool to reason about.
     return wethRoute.liquidityUsdg > directRoute.liquidityUsdg ? wethRoute : directRoute;
   })();
-  if (!args.allowSpot) return twapRoute;
+  const read = { direct, leg, wethUsd8: wethLeg?.price8 ?? 0n };
+  if (!args.allowSpot) return { route: twapRoute, ...read };
 
   // A TWAP ROUTE ALWAYS WINS. A spot route is the answer only when there is no
   // TWAP route at all. Not "the deeper of the two": that was tried, and every
@@ -710,7 +731,7 @@ async function routedPrice(client: PublicClient, args: RouteArgs): Promise<Route
   // stated instead: a dust pool with a working oracle beside a coin's real,
   // new pool leaves the coin refused as too thin — exactly what every such
   // coin was before sampling existed.
-  return twapRoute ?? spotRoute(direct, leg, wethLeg, args.tokenDecimals);
+  return { route: twapRoute ?? spotRoute(direct, leg, wethLeg, args.tokenDecimals), ...read };
 }
 
 /**

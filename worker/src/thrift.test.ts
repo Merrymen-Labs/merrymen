@@ -31,6 +31,9 @@ const TABLE: ReadonlyArray<[string, ThriftAsk, ThriftRefusal | null]> = [
   ["a pool of 0.25 %", coin({ poolFee: 2_500 }), null],
   ["a pool just above 0.3 %", coin({ poolFee: 3_001 }), "fee-high"],
   ["a pool of 1 %", coin({ poolFee: 10_000 }), "fee-high"],
+  ["a pool of 1 %, and another of 0.3 % for a small trade", coin({ poolFee: 10_000, otherPoolFees: [3_000] }), null],
+  ["a pool of 1 %, and another of 0.05 %", coin({ poolFee: 10_000, otherPoolFees: [500] }), "fee-high"],
+  ["a pool of 0.05 %, and another of 0.3 %", coin({ poolFee: 500, otherPoolFees: [3_000] }), "fee-low"],
   ["a pool of 0.05 %", coin({ poolFee: 500 }), "fee-low"],
   ["a pool of 0.01 %", coin({ poolFee: 100 }), "fee-low"],
   ["a pool just above 0.05 %", coin({ poolFee: 501 }), null],
@@ -84,6 +87,7 @@ test("the coin that costs least to trade is first: the lower fee, then the deepe
   const cheap = { at: "cheap", poolFee: 2_500, liquidityUsd: 40_000 }, dear = { at: "dear", poolFee: 10_000, liquidityUsd: 5_000_000 };
   const unread = { at: "unread", poolFee: null, liquidityUsd: 5_000_000 }, none = { at: "none", liquidityUsd: 0, poolFee: 3_000 };
   assert.deepEqual(cheapestFirst([unread, dear, thin, none, deep, cheap], 2.5).map((c) => c.at), ["cheap", "deep", "thin", "dear", "unread", "none"]);
+  assert.deepEqual(cheapestFirst([deep, { ...dear, otherPoolFees: [3_000] }], 2.5).map((c) => c.at), ["dear", "deep"], "it goes through the cheaper of its pools");
   // 0.3 % twice, and 2.50 of 30,002.50 twice.
   assert.ok(Math.abs(costToTrade(thin, 2.5) - (0.006 + 5 / 30_002.5)) < 1e-12);
 });
@@ -138,6 +142,7 @@ test("a coin is judged by the day that was read, at the size that is bought", as
   const day = await it.day();
   assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY, called: good.coin!.called }), null);
   assert.equal(day.coin({ poolFee: 10_000, ageSec: 8 * DAY }), "fee-high");
+  assert.equal(day.coin({ poolFee: 10_000, otherPoolFees: [3_000], ageSec: 8 * DAY, called: good.coin!.called }), null);
   assert.equal(day.coin({ ageSec: 8 * DAY }), "fee-unread");
   assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY, called: good.coin!.called }, 1_000_000n), "network-dear", "two cents twice is over 2 % of one dollar");
   const { it: done } = desk({ bought: 2 });

@@ -230,6 +230,8 @@ export interface Candidate {
   heat?: number;
   /** What its pool keeps of a trade, in millionths. Null or absent: not read (thrift.ts). */
   poolFee?: number | null;
+  /** The same of its other pools that hold enough for a small trade. */
+  otherPoolFees?: readonly number[];
   /** What it calls itself on the chain. Null or absent: not read (thrift-names.ts). The symbol above is ours. */
   called?: Called | null;
 }

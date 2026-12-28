@@ -7303,7 +7303,8 @@ async function main() {
           heat: trenchHeat(p),
           // What the pool its price comes from keeps of a trade; else the one
           // discovery read on chain. Neither: unread, and never bought as cheap.
-          poolFee: quote?.poolFee ?? autoTrench?.qualified.find(q => q.tokenAddress.toLowerCase() === p.tokenAddress.toLowerCase())?.poolFee ?? null });
+          poolFee: quote?.poolFee ?? autoTrench?.qualified.find(q => q.tokenAddress.toLowerCase() === p.tokenAddress.toLowerCase())?.poolFee ?? null,
+          otherPoolFees: quote?.otherPoolFees ?? [] });
       }
       return named(out);
     }
@@ -7357,6 +7358,7 @@ async function main() {
         ageSec: Math.max(0, nowSec - c.firstSeen),
         price8: quote?.price8 ?? 0n,
         poolFee: quote?.poolFee ?? null,
+        otherPoolFees: quote?.otherPoolFees ?? [],
       });
       buyNotes.byRules(c.address);
     }
