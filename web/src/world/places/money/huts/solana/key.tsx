@@ -6,7 +6,7 @@ import { Address, Fold, Gold, Note, Plate, Say, Tick, Why } from "../../../../ki
 import type { SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { useKnown } from "../../../../logic/useKnown";
 import { useSolanaRecovery } from "../../../../logic/useSolanaRecovery";
-import { useWords } from "../../../../words";
+import { Spoken, useWords } from "../../../../words";
 import { Golds, OnDoor } from "../drawn";
 import { SOLANA, SOLANA_KEY } from "./words";
 
@@ -29,7 +29,7 @@ function Card({ card, exportKey }: { card: NonNullable<SolanaDesk["recoveryCard"
     <Fold label={say("where")}><Address value={card.owner} label={say("owner")} /><Address value={card.programId} label={say("program")} />{k.sha && <Address value={k.sha} label={say("sha")} />}<Address value={card.vault} label={say("vault")} /></Fold>
     <section className="hut-part"><h2>{say("one")}</h2><Note tone="warn">{say("warn")}</Note>
       <div className="hut-tick"><Tick checked={k.understood} onChange={k.setUnderstood} disabled={k.busy}>{say("tick")}</Tick></div>
-      {k.error && <p className="hut-bad" role="alert">{k.error}</p>}
+      {k.error && <p className="hut-bad" role="alert"><Spoken>{k.error}</Spoken></p>}
       <div className="hut-boards"><Plate onPress={() => them.known("key", k.open)} busy={k.busy || them.asking} disabled={k.cannotExport && !k.busy} why={!k.understood ? say("tickFirst") : undefined}>{say("open")}</Plate></div>{them.no && <p className="hut-bad" role="alert">{them.no}</p>}
       <div role="status" aria-live="polite">{k.closed && <p className="hut-said">{say("closed")}</p>}</div><p className="hut-line hut-quiet">{say("before")}</p></section>
     {k.sha ? <section className="hut-part"><h2>{say("twoSend")}</h2><p className="hut-line">{say("twoSendWhy")}</p>{rpc}

@@ -78,6 +78,16 @@ describe("what the logic says in whole sentences", () => {
     assert.equal(spokenIn(null, "Nobody has traded yet."), "Nobody has traded yet.");
     assert.equal(spokenIn(ES, ""), "");
   });
+  it("what a library threw is said plainly first, in either language, also in the middle of a sentence of ours", () => {
+    const BOOK = { "said:The network can't be reached just now.": "Ahora mismo no se puede conectar con la red.", "said:The stop was not confirmed: {a}. Try again.": "La parada no se confirmó: {a}. Prueba otra vez." };
+    assert.equal(spokenIn(null, "Failed to fetch"), "The network can't be reached just now."); assert.equal(spokenIn(BOOK, "Load failed"), "Ahora mismo no se puede conectar con la red.");
+    assert.equal(spokenIn(BOOK, "The stop was not confirmed: Failed to fetch. Try again."), "La parada no se confirmó: Ahora mismo no se puede conectar con la red. Prueba otra vez.");
+    assert.equal(spokenIn(BOOK, "The stop was not confirmed: Robin. Try again."), "La parada no se confirmó: Robin. Prueba otra vez.");
+  });
+  it("no page draws what was thrown as it came: it goes through the shared words first", () => {
+    const bare = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter((f) => /^places\/.*\.tsx$/.test(f)).flatMap((f) => [...readFileSync(path.join(import.meta.dirname, f), "utf8").matchAll(/role="alert"[^>]*>\{[\w.]+\.[\w]*[eE]rror\}/g)].map((m) => `${f}: ${m[0]}`));
+    assert.deepEqual(bare, []);
+  });
   it("every sentence of the list stands in the code, so a changed one is noticed here and not by a reader", () => {
     const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|stand-in|tongues/.test(f));
     // The logic says some of it with sentences it shares with the server, and the reasons behind a colon are the publisher's.

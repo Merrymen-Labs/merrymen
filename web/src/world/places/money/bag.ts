@@ -1,5 +1,6 @@
 /** WHAT LEAVES AND WHAT STAYS, worked out once for the list, for the question before the bow and for the picture. Pure. */
 import { NEW_COIN_PAST, NEW_COIN_VAULT, ofNewCoins, stepsOut, type NewCoins } from "../../logic/new-coins";
+import { plainly, UNREACHED } from "../../logic/plainly";
 import type { useRecover } from "../../logic/useRecover";
 import type { LaunchVault } from "./launch-vault";
 import type { NameOf } from "./names";
@@ -29,9 +30,9 @@ export function exact(amount: string): string | null {
   const rest = (m[2] ?? "").replace(/0+$/, ""); return m[1]!.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ",") + (rest ? `.${rest}` : "");
 }
 type Raw = { symbol: string; amount: string; token?: string; address?: string; note?: string };
-const plainly: NameOf = (label) => ({ name: label, own: false });
+const asCalled: NameOf = (label) => ({ name: label, own: false });
 
-export function bagOf(r: Look, launch: LaunchVault, nameOf: NameOf = plainly): Bag {
+export function bagOf(r: Look, launch: LaunchVault, nameOf: NameOf = asCalled): Bag {
   const things = (list: readonly Raw[]): Thing[] => list.map((b, i) => { const address = b.token ?? b.address, c = nameOf(b.symbol, address); return { key: address ?? `${b.symbol} ${i}`, label: b.symbol, coin: c.name, own: c.own, address, n: exact(b.amount), note: b.note }; });
   const later = things(r.otherVaults.flatMap((v) => v.holdings)), unread = r.unreadable.filter((u) => u !== NEW_COIN_VAULT), notes = r.classVaults.flatMap((v) => (v.note ? [v.note] : []));
   const vault = things(r.classHoldings), fresh = things(r.newCoinVault?.holdings ?? []), dry = things(r.needEther ?? []), stays: LaunchVault = r.newCoinVault === undefined ? launch : { state: r.newCoinVault && !r.newCoinVault.vault ? "unread" : "none" };
@@ -52,7 +53,7 @@ const NOTES: [RegExp, keyof typeof MONEY][] = [[/^Morpho vault shares, shown at/
 export function noteWord(note: string): Words { const known = NOTES.find(([r]) => r.test(note)); return known ? { word: known[1] } : { text: note }; }
 
 /** What the engine calls a thing it could not read, in our words. A coin keeps its own name. */
-export function unreadName(label: string, nameOf: NameOf = plainly): { word: keyof typeof MONEY; coin?: string } | { coin: string } {
+export function unreadName(label: string, nameOf: NameOf = asCalled): { word: keyof typeof MONEY; coin?: string } | { coin: string } {
   if (/^eth$/i.test(label)) return { word: "uEth" }; if (label === "gas price") return { word: "uFee" }; if (label === "vault value") return { word: "uSavings" };
   if (/^class vault/.test(label)) return { word: "uVault" }; if (label === "the account") return { word: "uAccount" }; if (label === NEW_COIN_VAULT || label === NEW_COIN_PAST) return { word: "uLaunch" };
   if (ofNewCoins(label)) return { word: "uLaunchCoin", coin: nameOf(label.slice(0, -` in ${NEW_COIN_VAULT}`.length)).name }; return { coin: nameOf(label).name };
@@ -85,5 +86,5 @@ const RAW: [RegExp, keyof typeof MONEY][] = [[OWN_CAN_PAY, "rawFeeOwn"], [OWN_UN
 /** What the way out answers, in our words. A sentence that nobody foresaw stays as it came: it is about somebody's money. */
 export function saidOf(error: string, say: (key: keyof typeof MONEY) => string): string {
   const known = RAW.find(([r]) => r.test(error)); if (known) return say(known[1]);
-  const left = error.replace(/^refusing to (recover|sweep): /, ""); return left.charAt(0).toUpperCase() + left.slice(1);
+  const left = plainly(error.replace(/^refusing to (recover|sweep): /, "")); return left === UNREACHED ? say("rawChain") : left.charAt(0).toUpperCase() + left.slice(1);
 }

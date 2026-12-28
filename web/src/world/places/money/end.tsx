@@ -89,7 +89,7 @@ function Chain({ g, held, ending: e, back }: { g: SpotGrant; held: boolean; endi
   if (!grant) return <NoGrant g={g} say={say("enUnknown")} why={say("enUnknownWhy")} back={back} />;
   const network = say(grant.chainId === MAINNET ? "netReal" : "netTest"), steps = e && <Hoops steps={[{ label: say("hpStop"), state: e.stop }, { label: say("enHoop"), state: e.end }]} />;
   if (g.securityBusy) { const word = hoopWord(g.securityMessage, 2); return <><Say>{say("enBusy")}</Say><Why>{say(!g.securityMessage ? "enFirst" : word ?? "hoPreparing")}</Why>{steps}<Why quiet>{say("rnStay")}</Why></>; }
-  const wrong = g.securityError && <p className="mny-told mny-told-no" role="alert">{g.securityError}</p>;
+  const wrong = g.securityError && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.securityError}</Spoken></p>;
   if (e?.end === "done") return <><div role="status"><Say>{say("enDone")}</Say></div><Why>{say("enDoneWhy", { network })}</Why>{steps}{wrong}<Boards><Plate href="/grant#renew">{say("startAgain")}</Plate></Boards>
     <Golds>{e.tx && <Gold href={`${explorerFor(grant.chainId)}/tx/${e.tx}`}>{say("onChain")}</Gold>}<Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("toMoney")}</Gold></Golds></>;
   // The fee is paid from the account, so it is the account that is looked at; what nobody read is not said.

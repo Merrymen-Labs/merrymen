@@ -7,13 +7,13 @@ import { solanaAccountLoginText } from "@/lib/solana-sign-in";
 import { OnHill } from "../../../../frame/hill";
 import { Aside, Gold, Plate, Say, Why } from "../../../../kit";
 import { LOGIN_NAMES, type SolanaDesk } from "../../../../logic/useSolanaDesk";
-import { useWords } from "../../../../words";
+import { Spoken, useWords } from "../../../../words";
 import { Golds } from "../drawn";
 import { SignIn } from "../sign-in";
 import { SOLANA } from "./words";
 
 export function Enter({ d }: { d: SolanaDesk }) {
-  const say = useWords("solana", SOLANA), r = d.phase === "refused" ? d.signInRefusal : null, bad = d.error ? <p className="hut-bad" role="alert">{d.error}</p> : null;
+  const say = useWords("solana", SOLANA), r = d.phase === "refused" ? d.signInRefusal : null, bad = d.error ? <p className="hut-bad" role="alert"><Spoken>{d.error}</Spoken></p> : null;
   return <OnHill key={r ? `repair-${r.problem}` : "enter"} label={say("title")} className="hut hut-in">
     {!r ? <><Say>{say("outSay")}</Say><Why>{say("outWhy")}{d.accountLogin ? ` ${say("outLogin", { login: solanaAccountLoginText(d.accountLogin) })}` : ""}</Why>{bad}<SignIn onDone={d.signedIn} /></>
       : r.problem === "signed-out" ? <><Say>{say("finishSay")}</Say><Why>{say("finishWhy")}</Why>{bad}<SignIn onDone={d.signedIn} /></>

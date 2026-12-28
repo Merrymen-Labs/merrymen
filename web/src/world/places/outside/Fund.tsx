@@ -17,6 +17,7 @@ import { Pegs } from "../../kit/pegs";
 import { Aside, Plate } from "../../kit/plate";
 import { Quill } from "../../kit/quill";
 import { fundingNotices } from "../../logic/fundingNotices";
+import { plainly } from "../../logic/plainly";
 import { useArrival, useArrivalWatch } from "../../logic/useArrivalWatch";
 import { usd, useConvert } from "../../logic/useConvert";
 import { useCopyAddress } from "../../logic/useCopyAddress";
@@ -57,7 +58,7 @@ function Send({ agent, network }: { agent: string; network: string }) {
   return <>
     <Paper className="o-send" label="Your merryman's account"><span className="o-qr"><QrCode value={agent} label={`QR code of your merryman's account address, ${agent}`} size={148} /></span>
       <Address value={agent} label="Your merryman's account" copy={false} /><Facts rows={[["Network", network], ["Token", <>USDG <code key="t">{CASH.USDG}</code></>]]} /></Paper>
-    <div className="o-acts"><Plate onPress={copy}>{copied ? "Address copied" : "Copy deposit address"}</Plate></div>{error && <p role="alert" className="o-oops">{error}</p>}
+    <div className="o-acts"><Plate onPress={copy}>{copied ? "Address copied" : "Copy deposit address"}</Plate></div>{error && <p role="alert" className="o-oops">{plainly(error)}</p>}
     <p><strong>Send USDG on {network}, and only there.</strong> This address on any other network is not your agent: funds sent there are stuck, and no re-sign moves them back. Your balance updates after the transfer is recorded.</p>
   </>;
 }

@@ -153,6 +153,7 @@
  "Write something first.",
  "Keep it under {a} characters.",
  "Can't reach merrymen right now.",
+ "The network can't be reached just now.",
  "That didn't save. Try again.",
  "My worker closed that order without saying how it went. Check your trades before asking again.",
  "That order expired before my worker picked it up, so nothing was sent. Ask again if you still want it.",

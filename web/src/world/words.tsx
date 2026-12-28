@@ -5,6 +5,7 @@
  * nine, and what it renders first is what stays.
  */
 import { createContext, Fragment, isValidElement, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { plainly } from "./logic/plainly";
 
 export type Vars = Record<string, string | number>;
 /** `place.key` → words. Null is English. */
@@ -62,11 +63,13 @@ function shapesOf(tongue: Record<string, string>): Shape[] {
 }
 function one(tongue: Record<string, string>, words: string): string | null {
   const own = tongue[`said:${words}`]; if (own?.trim()) return own;
-  for (const [is, to, names] of shapesOf(tongue)) { const m = is.exec(words); if (m) return fill(to, Object.fromEntries(names.map((n, i) => [n, m[i + 1]!]))); }
+  for (const [is, to, names] of shapesOf(tongue)) { const m = is.exec(words); if (m) return fill(to, Object.fromEntries(names.map((n, i) => [n, inside(tongue, m[i + 1]!)]))); }
   return null;
 }
-export function spokenIn(tongue: Tongue, words: string): string {
-  if (!tongue || !words.trim()) return words;
+/** What fills a hole may be a sentence of the book itself, without its full stop. */
+const inside = (tongue: Record<string, string>, piece: string) => tongue[`said:${piece}`]?.trim() || tongue[`said:${piece}.`]?.trim().replace(/[.。]$/, "") || piece;
+export function spokenIn(tongue: Tongue, thrown: string): string {
+  const words = plainly(thrown); if (!tongue || !words.trim()) return words;
   const whole = one(tongue, words.trim()); if (whole) return whole;
   const parts = words.match(/[^.!?…]+(?:[.!?…]+["”’)]*\s*|$)/g) ?? []; if (parts.length < 2) return words;
   const out: string[] = []; for (const p of parts) { const t = one(tongue, p.trim()); if (!t) return words; out.push(t); } return out.join(" ");

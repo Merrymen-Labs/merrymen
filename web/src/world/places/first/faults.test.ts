@@ -22,7 +22,7 @@ describe("every name has a sentence", () => {
     for (const why of NAMES) { const words = told({ why }); assert.equal(words, FIRST[`f_${why}`]); assert.match(words, /^[A-Z].{15,}[.?]$/, why); assert.doesNotMatch(words, /[{}]|\bf_/, why); }
   });
   it("and no sentence lies there that nobody can come to", () => {
-    const known = new Set<string>([...NAMES, "twoWays", "range", "amount", "leftOut", "and", "approving", "checking", "coin_form", "coin_energy", "coin_twice", "coin_name"].map((k) => `f_${k}`));
+    const known = new Set<string>([...NAMES, "twoWays", "range", "amount", "leftOut", "away", "and", "approving", "checking", "coin_form", "coin_energy", "coin_twice", "coin_name"].map((k) => `f_${k}`));
     assert.deepEqual(Object.keys(FIRST).filter((k) => k.startsWith("f_") && !known.has(k)), []);
   });
   it("a coin that was refused is called by its name", () => {
@@ -50,6 +50,7 @@ describe("what somebody else said", () => {
   it("is read as it came, without what their library writes under it", () => {
     assert.equal(told({ why: "said", words: "settings unavailable" }), "settings unavailable"); assert.equal(told({ why: "said", words: "The network is busy.\n\nRequest body: {}\nVersion: viem@2.0.0" }), "The network is busy.");
     assert.equal(told({ why: "said", words: "User rejected the request.\n\nVersion: viem@2.0.0" }), FIRST.hSaidNo);
+    for (const words of ["Failed to fetch", "HTTP request failed.\n\nURL: https://rpc.example.org\nRequest body: {}\n\nDetails: Failed to fetch\nVersion: viem@2.0.0"]) assert.equal(told({ why: "said", words }), FIRST.f_away);
   });
   it("a permission that covers too much is still known by its words, so the way out stands beside them", () => assert.ok(isWallTooWide(told({ why: "said", words: "Your trading permission is too large to sign safely. Remove at least 2 custom tokens, then sign again." }))));
   it("what was thrown keeps its name on the way through a library, and silence is said as silence", async () => {

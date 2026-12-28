@@ -6,6 +6,7 @@
 import { privyEnabled } from "@/lib/privy-client";
 import { announceSignedIn } from "@/lib/resign-anchor";
 import { Aside, Plate } from "../../kit/plate";
+import { plainly } from "../../logic/plainly";
 import { startReason, usePrivySignIn } from "../../logic/usePrivySignIn";
 import { useWalletSignIn } from "../../logic/useWalletSignIn";
 
@@ -36,7 +37,7 @@ export function KnownSignIn({ onDone, directX = false }: { onDone: () => void; d
       {s.phase === "provisioning" && <Line>Connecting your account’s wallet. If you’re new, Merrymen creates it once.</Line>}
       {s.phase === "proving" && <Line>Approve the sign-in signature if prompted. It proves you own this account and does not allow trading.</Line>}
     </div>
-    {s.error && <p role="alert" className="o-oops">{s.error}</p>}
+    {s.error && <p role="alert" className="o-oops">{plainly(s.error)}</p>}
     {s.canStartOver && <Aside busy={s.phase === "resetting"} onPress={() => void s.startOver()}>Start over</Aside>}
   </div>;
 }
@@ -44,5 +45,5 @@ export function KnownSignIn({ onDone, directX = false }: { onDone: () => void; d
 /** With the wallet in this browser: still the only way an owner from before proves that the agent is theirs. */
 export function WalletSignIn({ onDone }: { onDone: () => void }) {
   const { busy, error, signIn } = useWalletSignIn({ onDone });
-  return <div className="o-sign"><div className="o-acts"><Plate busy={busy} onPress={() => void signIn()}>{busy ? "Waiting for wallet…" : "Sign in with wallet"}</Plate></div>{error && <p role="alert" className="o-oops">{error}</p>}</div>;
+  return <div className="o-sign"><div className="o-acts"><Plate busy={busy} onPress={() => void signIn()}>{busy ? "Waiting for wallet…" : "Sign in with wallet"}</Plate></div>{error && <p role="alert" className="o-oops">{plainly(error)}</p>}</div>;
 }

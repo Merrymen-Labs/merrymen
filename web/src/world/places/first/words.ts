@@ -132,7 +132,7 @@ export const FIRST = {
   f_ended: "You chose to end this permission. Go on with that on the Permission page instead of sending it again.", f_replaced: "This permission is waiting for a new one. Go on with that on the Permission page.",
   f_unverified: "This saved wallet could not be verified for your current account. Open the Permission page.", f_whoSigns: "Open the Permission page and confirm which wallet signs for this one.",
   f_another: "Another permission is active for this account. Reload this page first.", f_loginRetry: "Your signed-in account changed while confirming the wallet. Reload this page, then try once more.",
-  f_other: "Something went wrong on the way. Try again.",
+  f_other: "Something went wrong on the way. Try again.", f_away: "The network can't be reached just now.",
   f_approving: "Approving your setup.", f_checking: "Checking your approved setup.",
   f_coin_form: "It needs a short name, a full 0x… address (42 characters) and its decimals as a whole number.",
   f_coin_energy: "That is $MERRYMEN, your agent's energy, not a coin it trades, so it isn't added here. Once your agent is there, tell it in the talk to get some, or send it to its account on Robinhood Chain.",

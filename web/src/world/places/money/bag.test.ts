@@ -102,4 +102,5 @@ it("no sentence that the way out writes for engineers is read out as it was writ
   const own = [...src.matchAll(/setError\((?:j\.error \?\? )?\s*"([^"]+)"/g)].map((m) => m[1]!), theirs = [...route.matchAll(/error: "((?:recovery needs|no owner key|destination is|The selected)[^"]*)"/g)].map((m) => m[1]!);
   assert.ok(own.length >= 9 && theirs.length >= 4, `${own.length} and ${theirs.length} found`); for (const e of [...own, ...theirs]) assert.ok(saidOf(e, say).startsWith("*"), e);
   assert.equal(saidOf("the pool is asleep.", say), "The pool is asleep.", "one that nobody foresaw is said as it came");
+  assert.equal(saidOf("HTTP request failed.\n\nURL: https://rpc.example.org\nRequest body: {}\n\nDetails: Failed to fetch\nVersion: viem@2.57.8", say), `*${MONEY.rawChain}`);
 });

@@ -5,7 +5,7 @@ import { useOwner } from "../../frame/frame";
 import { Address, Fold, Gold, Mist, Pegs, Plate, Quill, Say, Trouble, Why } from "../../kit";
 import { MAINNET, TESTNET, type useRecover } from "../../logic/useRecover";
 import { useSignOut } from "../../logic/useSignOut";
-import { useWords } from "../../words";
+import { Spoken, useWords } from "../../words";
 import { Back, Boards, Golds } from "./bits";
 import type { Handed } from "./key-over";
 import { SignIn } from "./sign-in";
@@ -52,5 +52,5 @@ export function Door({ r, ready, byKey, handed, visitor, onKey, entering, onEnte
 export function OtherSignIn({ owner, mine, golds }: { owner: string; mine: string; golds: ReactNode }) {
   const say = useWords("money", MONEY), o = useOwner(), [error, setError] = useState(""), out = useSignOut({ after: () => o.refreshAccount(), onError: setError });
   return <><Say>{say("otherHand")}</Say><Why>{say("otherHandWhy")}</Why><Address value={owner} label={say("madeWith")} copy={false} /><Address value={mine} label={say("hereIs")} copy={false} />
-    <Boards><Plate busy={out.busy} onPress={out.signOut}>{say("useOther")}</Plate></Boards>{error && <p className="mny-told mny-told-no" role="alert">{error}</p>}<Golds>{golds}</Golds></>;
+    <Boards><Plate busy={out.busy} onPress={out.signOut}>{say("useOther")}</Plate></Boards>{error && <p className="mny-told mny-told-no" role="alert"><Spoken>{error}</Spoken></p>}<Golds>{golds}</Golds></>;
 }

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chainSays, engine, found, GRUB, inVault, KEY, MOSS, TO, TX, USDG, VAULT, went } from "./stand-in-engine";
 import { act } from "react";
-import { encodeFunctionResult, pad, toHex } from "viem";
+import { encodeFunctionResult, HttpRequestError, pad, toHex } from "viem";
 import { GRANT_TRENCHER, TRENCHER_VAULT_ABI } from "@merrymen/core";
 import { wait } from "../../kit/test-hand";
 import { asked, privy } from "./stand-in-privy";
@@ -50,6 +50,7 @@ describe("what is in it", () => {
   it("nothing in it is said only when all of it was read", () => { when(() => { engine.look = async () => found({ balances: [], nativeRecoverableWei: 0n }); }); return out({}, (p) => { has(p, "There is nothing here to send.", "The little ETH in there is only enough for a fee."); assert.ok(!p.find("Where is it going?")); }); });
   it("nothing read is not an empty account", () => { when(() => { engine.look = async () => found({ balances: [], nativeRecoverableWei: 0n, unreadable: ["USDG", "PEPE"] }); }); return out({}, (p) => { has(p, "I couldn't read all of it.", "That is not zero."); hasNot(p, "empty", "nothing here"); assert.ok(!p.find("Where is it going?")); }); });
   it("without ETH nothing can be sent: the address, whole, and no way to a bow", () => { when(() => { engine.look = async () => found({ gasWei: 0n, needsGas: true, nativeRecoverableWei: 0n, nativeReserveWei: 0n }); }); return out({}, (p) => { has(p, "Taking money out costs a little ETH, and there is none.", "ETH only, on Robinhood Chain.", ...BOX.slice(2).match(/.{4}/g)!); assert.ok(!p.find("Where is it going?")); assert.equal(sent(), 0); }); });
+  it("a network that doesn't answer is said in one sentence, not in the words of the library", () => { when(() => { engine.look = async () => { throw new HttpRequestError({ url: "https://rpc.example.org/v1", body: { method: "eth_chainId" }, details: "Failed to fetch" }); }; }); return out({}, (p) => { has(p, "The network can't be reached just now.", "Try again"); hasNot(p, "HTTP", "rpc.example", "eth_chainId", "viem"); }); });
   it("one more coin, by its address, is looked for too", () => out({}, async (p) => { await p.tap("A coin is missing?"); await p.write("The coin's address", GRUB); await p.tap("Look for it too"); await settle(6); assert.equal(engine.looks.length, 2); assert.ok(engine.looks[1]!.grantTokens?.some((t) => t.toLowerCase() === GRUB)); has(p, "I looked for one more coin."); assert.equal(sent(), 0); }));
 });
 
@@ -74,6 +75,11 @@ describe("when Merrymen pays the network fee", () => {
       await toPaper(p, ME); has(p, said); assert.ok(p.find("Send these")); assert.ok(!p.find("Send it all"));
       await p.tap("Send these"); await settle(8); assert.deepEqual([sent(), engine.sends[0]!.vault], [1, undefined]);
     });
+  });
+  it("whoever has such a coin sold first needs no ETH for it: the agent is asked in their own chat, and nothing is sent", async () => {
+    const drafts: string[] = [], shell = { mine: { name: "Robin", slug: "robin", equity: 21.4, positions: [] }, setChatDraft: (t: string) => { drafts.push(t); } }; when(() => { engine.look = async () => paid({ balances: [USDG, { symbol: "MOSS", address: MOSS, decimals: 18, amount: "5" }] }); });
+    await out({ shell }, async (p) => { has(p, "Not in this bag: 5 MOSS."); await p.tap("Ask Robin to sell first"); assert.deepEqual(drafts, ["Please sell everything you hold, so that I can take the money out."]); assert.equal(sent(), 0); });
+    when(() => { engine.look = async () => paid(); }); await out({ shell }, (p) => assert.ok(!p.find("Ask Robin to sell first"), "dollars alone need no sale"));
   });
   it("the page about ETH no longer asks for it to take money out, only while that is paid for", async () => {
     await out({ status: { gasSponsored: true, withdrawalPaid: true } }, (p) => { has(p, "Merrymen pays it, and the one for sending dollars to a wallet you linked too. Renewing still needs a little ETH."); }, { at: "/deposit#ether" });

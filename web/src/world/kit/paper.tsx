@@ -1,6 +1,6 @@
 "use client";
 /** PAPER: the torn sheet that holds a question, the strip that says something to everybody, the small label. */
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { Children, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useCalm } from "./calm";
 import { seedOf, sheet, useSize } from "./hand";
 import { useLate } from "./late";
@@ -51,7 +51,7 @@ export function Trouble({ children, onRetry, busy, retry }: { children: ReactNod
     <path d="M3 9L22 5L24 27L5 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="4.5" cy="17" rx="2.6" ry="8.2" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(-4 4.5 17)" />
     <path d="M93 9L74 5L72 27L91 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="91.5" cy="17" rx="2.6" ry="8.2" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(4 91.5 17)" />
     <g className="mw-end-a"><path d="M23 16C30 22 36 24 42 19" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g><g className="mw-end-b"><path d="M73 16C67 24 60 26 54 21" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g></svg>
-    <p>{spoken(children)}</p>{onRetry && <Touch onPress={onRetry} busy={busy} className="mw-gold mw-gold-s"><span className="mw-dots">{retry ?? said("retry")}</span></Touch>}
+    <p>{Array.isArray(children) ? Children.map(children, spoken) : spoken(children)}</p>{onRetry && <Touch onPress={onRetry} busy={busy} className="mw-gold mw-gold-s"><span className="mw-dots">{retry ?? said("retry")}</span></Touch>}
   </div>;
 }
 

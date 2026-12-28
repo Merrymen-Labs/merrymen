@@ -27,7 +27,7 @@ import { takeKey, type Handed } from "./key-over";
 import { useLaunchVault } from "./launch-vault";
 import { useCoinNames } from "./names";
 import { Gone, NotSent, Signing, Still, Unsure } from "./out-after";
-import { InIt } from "./out-bag";
+import { InIt, type AskToSell } from "./out-bag";
 import { Door } from "./out-door";
 import { ALL, TakePart } from "./out-part";
 import { SayBack, Whither, type Whose } from "./out-say";
@@ -101,7 +101,7 @@ function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready,
   const spot = view === "say" || view === "signing" ? "sign" : view === "gone" ? "" : "out", packed = r.known && !gone ? JSON.stringify(pictureOf(bag)) : null;
   useEffect(() => { world.go("money", spot); }, [world, spot, who]); useEffect(() => { world.data("bag", packed ? JSON.parse(packed) : null); return () => world.data("bag", null); }, [world, packed]);
 
-  const dust = (pocketsOf(o.account?.status).wei ?? 0n) > 0n && !byKey, sellFirst = trades ? () => { o.setChatDraft(say("launchAskText")); f.go("/agent"); } : null, chain = r.chainExplorer && r.smartAccount ? `${r.chainExplorer}/address/${r.smartAccount}` : null;
+  const dust = (pocketsOf(o.account?.status).wei ?? 0n) > 0n && !byKey, sellFirst: AskToSell = trades ? (text) => { o.setChatDraft(say(text)); f.go("/agent"); } : null, chain = r.chainExplorer && r.smartAccount ? `${r.chainExplorer}/address/${r.smartAccount}` : null;
   switch (view) {
     case "door": return <Door r={r} ready={ready} byKey={byKey} handed={handed} visitor={visitor} onKey={onKey} entering={entering} onEntering={setEntering} />;
     case "part": return <TakePart part={part} reads={at === "read"} name={name} mine={(lent ? null : session?.address) ?? r.feePaidTo?.[0] ?? null} linked={lent} paidTo={r.feePaidTo ?? []} account={mineToo!} coins={[...things.map((t) => t.address), ...(grant?.grantTokens ?? [])]} vaults={[r.classVault, r.newCoinVault?.vault, ...r.classVaults.map((v) => v.vault), grant && grantTrencher(grant)?.vault]} rest={bag.goes.some((t) => !/^USDG$/i.test(t.label)) || bag.vault.length + bag.fresh.length + bag.later.length + bag.dry.length > 0 || bag.launch.state === "holds"} explorer={r.chainExplorer} onSell={trades ? (draft) => { o.setChatDraft(draft); f.go("/agent"); } : null} />;

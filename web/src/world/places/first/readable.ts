@@ -3,6 +3,7 @@ import { catalogEntry } from "@merrymen/core";
 import { decimalSeparator } from "@/lib/format";
 import type { CoinFault } from "../../logic/coin-fault";
 import { SETUP_STATUS, type CreateFault } from "../../logic/create-fault";
+import { plainly, UNREACHED } from "../../logic/plainly";
 import type { Say } from "../../words";
 import { dollars } from "./kept";
 import type { FIRST } from "./words";
@@ -10,12 +11,12 @@ import type { FIRST } from "./words";
 type Speak = Say<typeof FIRST>;
 /** Under its first line a wallet's library writes the request, its details and its own version: those are for us. Whoever said no is told how to go on, and never that nothing was signed, because the first of two signatures may be given already. */
 const SAID_NO = /\buser (?:rejected|denied|exited|cancell?ed)\b/i;
-export const readable = (error: string, saidNo: string): string => (SAID_NO.test(error) ? saidNo : error.trim().split(/\r?\n/, 1)[0]!.trim());
+export const readable = (error: string, saidNo: string): string => (SAID_NO.test(error) ? saidNo : plainly(error).trim().split(/\r?\n/, 1)[0]!.trim());
 
 /** Why there is no agent yet. */
 export function faultWords(say: Speak, f: CreateFault): string {
   switch (f.why) {
-    case "said": return readable(f.words, say("hSaidNo"));
+    case "said": { const words = readable(f.words, say("hSaidNo")); return words === UNREACHED ? say("f_away") : words; }
     // The field is called what it is called on the page, and the example is written the way its keyboard writes it.
     case "twoWays": return say("f_twoWays", { field: field(say, f.field), a: f.a, b: f.b });
     case "range": return say("f_range", { field: field(say, f.field), min: dollars(f.min), max: dollars(f.max) });

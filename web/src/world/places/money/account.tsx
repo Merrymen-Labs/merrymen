@@ -12,7 +12,7 @@ import { Address, Art, Face, Fold, Gold, Mist, Row, Rows, Say, Trouble, Why, Yes
 import { useDraftLook, useMyLook } from "../../logic/looks";
 import { useSignOut } from "../../logic/useSignOut";
 import { useSignedIn } from "../first/signed-in";
-import { useWords } from "../../words";
+import { Spoken, useWords } from "../../words";
 import { Golds, useAgentName, useFromTop } from "./bits";
 import type { Brought } from "./brought";
 import { Keys } from "./keys";
@@ -56,5 +56,5 @@ function Front({ g, who }: { g: SpotGrant; who: Who }) {
 function Leave({ runs, name, kept }: { runs: boolean; name: string; kept: boolean }) {
   const say = useWords("money", MONEY), [asked, setAsked] = useState(false), [error, setError] = useState<string | null>(null), { busy, signOut } = useSignOut({ after: () => window.location.assign("/"), onStart: () => setError(null), onError: setError });
   if (!asked) return <div className="mny-leave"><Gold onPress={() => setAsked(true)}>{say("acLeave")}</Gold>{runs && <Why quiet>{say("acLeaveWhy", { name })}</Why>}</div>;
-  return <div className="mny-leave"><YesCard title={say("acLeaveSay")} lines={[...(runs ? [say("acLeaveI")] : []), ...(kept ? [say("acLeaveKey")] : [])]} yes={say("acLeave")} no={say("acStay")} busy={busy} onYes={signOut} onNo={() => setAsked(false)} />{error && <p className="mny-told mny-told-no" role="alert">{error}</p>}</div>;
+  return <div className="mny-leave"><YesCard title={say("acLeaveSay")} lines={[...(runs ? [say("acLeaveI")] : []), ...(kept ? [say("acLeaveKey")] : [])]} yes={say("acLeave")} no={say("acStay")} busy={busy} onYes={signOut} onNo={() => setAsked(false)} />{error && <p className="mny-told mny-told-no" role="alert"><Spoken>{error}</Spoken></p>}</div>;
 }

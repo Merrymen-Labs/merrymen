@@ -32,7 +32,7 @@ function Offered({ account, chainId, ownerKey, privyOwner, open, children }: Its
 export function Private({ g, onBack }: { g: G; onBack: () => void }) {
   const say = useWords("money", MONEY), [signing, setSigning] = useState(false), { record, phase } = g, busy = g.busy, on = signing && busy; useFromTop(phase); useStay(on, say("imSigning"));
   const back = <Gold onPress={onBack}>{say("back")}</Gold>, told = <>{g.status && <p className="mny-told" role="status"><Spoken>{g.status}</Spoken></p>}{g.error && phase !== "unreadable" && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}</>;
-  if (phase === "unreadable") return <><Trouble>{say("gUnread")} {g.error}</Trouble><Golds>{back}</Golds></>;
+  if (phase === "unreadable") return <><Trouble>{say("gUnread")} <Spoken>{g.error}</Spoken></Trouble><Golds>{back}</Golds></>;
   if (phase === "closed" || phase === "checking") return <><Mist>{say("reading")}</Mist><Golds>{back}</Golds></>;
   if (phase === "form") return <>
     <Say>{say("gSay")}</Say><Why>{say("gWhat")}</Why><Why quiet lines={2}>{say("gBeta")}</Why>
