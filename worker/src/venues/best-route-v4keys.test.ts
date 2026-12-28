@@ -81,6 +81,22 @@ describe("bestRoute with discovered v4 keys", () => {
     assert.equal(q, null, "no exit quote, no entry");
   });
 
+  it("a hooked pool that lets nobody IN any more is still sold into, and is not asked", async () => {
+    // The other half of the same hook. A held coin's only pool shuts its way in:
+    // the sale fills, and asking for the way back would have dropped the pool.
+    const asked: string[] = [];
+    const q = await bestRoute(
+      stubClient(({ hooks, tokenIn }) => {
+        asked.push(tokenIn);
+        return hooks === HOOK && tokenIn === MEME.toLowerCase() ? 990n : null;
+      }),
+      { tokenIn: MEME, tokenOut: USDG, amountIn: 1000n, v4: true, v4Keys: [HOOKED], sale: true },
+    );
+    assert.equal(q?.amountOut, 990n);
+    assert.equal(q?.v4?.key.hooks, HOOK);
+    assert.deepEqual(asked, [MEME.toLowerCase()], "one question: what does it pay for the coin");
+  });
+
   it("a VANILLA discovered key needs no reverse probe — the trap is hook behaviour", async () => {
     let reverseAsked = false;
     const q = await bestRoute(

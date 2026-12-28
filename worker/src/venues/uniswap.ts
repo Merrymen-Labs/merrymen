@@ -291,14 +291,15 @@ async function everyWay(client: PublicClient, args: Parameters<typeof bestRoute>
         // entry, and that residual is what the scout budget bounds), but a
         // pool that will not quote the way OUT right now is not a pool to
         // walk into.
+        //
+        // A SALE IS THAT WAY OUT, so it asks nothing back: a pool whose hook
+        // has shut the way IN still buys the coin, and dropping it left the
+        // coin without a way home.
         ...(args.v4Keys ?? []).map(async (key): Promise<Quote | null> => {
           const q = await quoteV4(client, { key, tokenIn: args.tokenIn, amountIn: args.amountIn });
           if (!q) return null;
-          if (lc(key.hooks) !== lc("0x0000000000000000000000000000000000000000")) {
-            const back = await quoteV4(client, { key, tokenIn: args.tokenOut, amountIn: q.amountOut }).catch((e) => {
-              if (args.sale) return q;
-              throw e;
-            });
+          if (!args.sale && lc(key.hooks) !== lc("0x0000000000000000000000000000000000000000")) {
+            const back = await quoteV4(client, { key, tokenIn: args.tokenOut, amountIn: q.amountOut });
             if (!back || back.amountOut <= 0n) return null;
           }
           return {
