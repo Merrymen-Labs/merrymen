@@ -6,6 +6,7 @@
  * And the same from anywhere else: his face in the row is held, or the T key, and he comes and listens. W is the quill.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { feel } from "@/lib/shell";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { usePose } from "../../../frame/him";
 import { QuillArt } from "../../../frame/row";
@@ -33,11 +34,11 @@ export function Middle() {
   useEffect(() => { const t = setTimeout(() => void import("./index").catch(() => {}), 1200); return () => clearTimeout(t); }, []);
   usePose(open ? "listen" : null); useQuiet(open || voice.state.kind === "getting", "horn");
   const write = () => { readyToWrite(); go(to); };
-  const end = (how: Ended) => { if (how === "sent" || how === "ask") go(TALK); else if (how === "tap") { if (mine && voice.tapTalks) { ear.start("tap"); if (ear.now().kind === "consent") go(TALK); } else write(); } };
+  const end = (how: Ended) => { if (how === "sent" || how === "ask") go(TALK); else if (how === "tap") { feel("tap"); if (mine && voice.tapTalks) { ear.start("tap"); if (ear.now().kind === "consent") go(TALK); } else write(); } };
   return <span className="t-mid" data-horn={voice.canHear || undefined} data-narrow={narrow || undefined}>
     {voice.canHear ? <Swell going={going} /> : null}
     {voice.canHear ? <HornButton size={narrow ? 78 : wide ? 104 : 92} label={say("hornLabel", { name })} endLabel={say("hornEnd")} off={!mine} onGoing={setGoing} onEnd={end}><span className="fspot-n t-mid-n">{say("talk")}</span></HornButton> : null}
-    <span className="t-mid-w" onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}><Touch onPress={write} label={say("writeLabel", { name })} className={cx("t-write", !voice.canHear && "is-big")} sound="scratch"><QuillArt size={voice.canHear ? 46 : 78} over={over} /><span className="fspot-n t-mid-n">{say("write")}</span></Touch></span>
+    <span className="t-mid-w" onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}><Touch onPress={() => { feel("tap"); write(); }} label={say("writeLabel", { name })} className={cx("t-write", !voice.canHear && "is-big")} sound="scratch"><QuillArt size={voice.canHear ? 46 : 78} over={over} /><span className="fspot-n t-mid-n">{say("write")}</span></Touch></span>
   </span>;
 }
 

@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { explorerFor, MERRYMEN_TOKEN, STOCK_TOKENS } from "@merrymen/core";
+import { feel } from "@/lib/shell";
 import { fetchOrderPoll, FOLLOW_EVERY_MS } from "@/terminal/order-follow";
 import { useOwner } from "../frame/frame";
 import { useNow } from "../frame/now";
@@ -26,7 +27,7 @@ import { useHelp } from "./what-helps";
 type Words = ReturnType<typeof useWords<typeof HOMETALK>>;
 /** Orders that were still open while this page lived, and those somebody put away. */
 const seenOpen = new Set<string>(), putAway = new Set<string>();
-/** The trades of orders that were already acted out. */
+/** Orders whose trade was already acted out, or whose refusal was already felt in the hand. */
 const shown = new Set<string>();
 /** For so long an order whose placing got no answer stands on every page that asks for orders. */
 const LOST_FOR_MS = 15 * 60_000;
@@ -84,6 +85,7 @@ function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
   // This trade is what its owner asked for: it is acted out at once, once, and only when the books have it.
   const row = rowOf(feed, hash);
   useEffect(() => { if (row === null || e.is !== "filled" || !seenOpen.has(story.id) || shown.has(story.id)) return; shown.add(story.id); ordered(row); }, [row, e.is, ordered, story.id]);
+  useEffect(() => { if (e.is !== "refused" || !seenOpen.has(story.id) || shown.has(story.id)) return; shown.add(story.id); feel("bad"); }, [e.is, story.id]);
 
   const { asked, placed } = story, rule = e.is === "refused" ? e.receipt?.rejectRule : e.is === "practice" ? e.rule : null, fix = useHelp(remedyFor(rule), addressOf(story)), why = whyOf(story, e, say, no), since = open && placed?.at ? Math.max(0, Math.floor((now - placed.at) / 1000)) : null;
   const lines: { t: string; text: ReactNode }[] = asked ? [{ t: "", text: say(asked.side === "buy" ? "askedBuy" : "askedSell", { amount: asWritten(asked.amount), coin: asked.coin }) }] : []; const head = headOf(story, e, say); lines.push({ t: "", text: <span key={head} className="t-told">{head}</span> });

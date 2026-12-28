@@ -74,6 +74,16 @@ describe("the picture", () => {
     ends = async () => { throw new DOMException("Share canceled", "AbortError"); }; await press("Share it"); assert.equal(said(), "");
     ends = async () => { throw new DOMException("Permission denied by the platform", "NotAllowedError"); }; await press("Share it"); assert.equal(said(), "That didn't go out. Save it and send it from there."); assert.doesNotMatch(words(), /Permission denied/); assert.ok(word("Save it"));
   });
+  it("inside our phone app it goes out by the phone's own sheet, and what that didn't take is said", async () => {
+    await sit(); const asked: Record<string, unknown>[] = [], w = p!.dom.window, had = Object.getOwnPropertyDescriptor(globalThis, "FileReader"); let ok = true;
+    Object.defineProperty(w.navigator, "userAgent", { configurable: true, value: "x MerrymenShell/1 (ios; 1.0.0)" }); (w as unknown as Record<string, unknown>).webkit = { messageHandlers: { merrymenShell: { postMessage: async (t: string) => { const q = JSON.parse(t) as Record<string, unknown>; if (q.ask === "share") asked.push(q); return JSON.stringify({ id: q.id, ok, why: "no" }); } } } };
+    // jsdom reads only files of its own making.
+    Object.defineProperty(globalThis, "FileReader", { configurable: true, writable: true, value: class { result = ""; onload = () => {}; readAsDataURL(f: File) { void f.arrayBuffer().then((b) => { this.result = `data:${f.type};base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } } });
+    try {
+      await make(); await comes(); await press("Share it"); assert.deepEqual(asked.map(({ id: _, ...q }) => q), [{ ask: "share", title: "CASHCAT P&L", picture: "data:image/png;base64,iVBORw==" }]); assert.equal(said(), ""); assert.ok(!word("Print it"), "a web view prints nothing");
+      ok = false; await press("Share it"); assert.equal(said(), "That didn't go out. Save it and send it from there.");
+    } finally { if (had) Object.defineProperty(globalThis, "FileReader", had); else Reflect.deleteProperty(globalThis, "FileReader"); }
+  });
   it("a second press while the sheet is still open is no failure, and does not hide the sheet's own", async () => {
     await sit(); let sheet: ((e?: unknown) => void) | null = null, times = 0; can("canShare", () => true);
     // As a browser does it: one sheet at a time, and a second call is turned away.

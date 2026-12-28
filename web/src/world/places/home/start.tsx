@@ -5,7 +5,8 @@
  * account this sign-in does not open comes first, because starting again leaves it where it is.
  */
 import { useFrame, useOwner } from "../../frame/frame";
-import { Bow, Gold, Plate, Trouble, Why } from "../../kit";
+import { Gold, Plate, Trouble, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { toTheCent } from "../../logic/amount";
 import { START } from "../../logic/stop-words";
 import { RENEW, useStartAgain, type StartAgain } from "../../logic/useStartAgain";
@@ -37,5 +38,5 @@ export function Unread({ it }: { it: StartAgain }) {
 }
 export function Renew({ it }: { it: StartAgain }) {
   const start = useWords("start", START), { limits } = it;
-  return <>{limits && <Why>{start("ask", { buy: toTheCent(limits.perTradeUsdg), day: toTheCent(limits.dailyUsdg) })}</Why>}<Bow onDraw={it.startAgain}>{start("bow")}</Bow><Why quiet>{start("renew")}</Why><p className="home-row"><Out /></p></>;
+  return <>{limits && <Why>{start("ask", { buy: toTheCent(limits.perTradeUsdg), day: toTheCent(limits.dailyUsdg) })}</Why>}<KnownBow what="permission" onDraw={it.startAgain}>{start("bow")}</KnownBow><Why quiet>{start("renew")}</Why><p className="home-row"><Out /></p></>;
 }

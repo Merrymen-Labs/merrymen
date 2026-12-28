@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky">#33347f</color>
+    <color name="land">#2c1c3d</color>
+    <color name="lamp">#ffc93c</color>
+    <color name="ink">#120f12</color>
+    <color name="paper">#fff6e6</color>
+</resources>

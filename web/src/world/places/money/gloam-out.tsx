@@ -7,7 +7,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Address } from "viem";
 import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { useFrame } from "../../frame/frame";
-import { Address as Whole, Bow, Gold, Mist, Paper, Plate, Quill, Say, Tick, Trouble, Why } from "../../kit";
+import { Address as Whole, Gold, Mist, Paper, Plate, Quill, Say, Tick, Trouble, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { gloamWallet, gloamWithdrawalOffered, useGloamWithdrawal } from "../../logic/useGloamWithdrawal";
 import { useWords, Spoken } from "../../words";
 import { Boards, Golds, Line, useFromTop, useStay } from "./bits";
@@ -44,7 +45,7 @@ export function Private({ g, onBack }: { g: G; onBack: () => void }) {
   </Paper>, receipt = <><Golds><Gold small onPress={g.backup}>{say("gReceipt")}</Gold></Golds><Why quiet lines={2}>{say("gReceiptWhy")}</Why></>, clear = (words: "gNo" | "gMore") => <Gold busy={g.clearBlocked} onPress={g.clear}>{say(words)}</Gold>;
   if (phase === "prepared") return <>{details}
     <Tick checked={g.confirmed} onChange={g.setConfirmed} disabled={busy}>{say("gMine")}</Tick>
-    <Bow busy={busy} disabled={g.approveBlocked} why={say(g.hasSigner ? "gTick" : "gSigner")} onDraw={() => { setSigning(true); g.approve(); }}>{say("gSend")}</Bow>{told}{!on && <><Golds>{clear("gNo")}{back}</Golds>{receipt}</>}</>;
+    <KnownBow what="out" busy={busy} disabled={g.approveBlocked} why={say(g.hasSigner ? "gTick" : "gSigner")} onDraw={() => { setSigning(true); g.approve(); }}>{say("gSend")}</KnownBow>{told}{!on && <><Golds>{clear("gNo")}{back}</Golds>{receipt}</>}</>;
   if (phase === "signed") return <><Say>{say("gSaved")}</Say><Why>{say("gSavedWhy")}</Why><Boards><Plate busy={busy} disabled={!g.hasSigner} why={say("gSigner")} onPress={g.approve}>{say("gCheck")}</Plate></Boards>{told}{details}{receipt}<Golds>{back}</Golds></>;
   const went = phase === "confirmed";
   return <><div role={went ? "status" : "alert"}><Say>{say(went ? "gIn" : "gBack")}</Say><Why>{say(went ? "gInWhy" : "gBackWhy")}</Why></div>

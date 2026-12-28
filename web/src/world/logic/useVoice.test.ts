@@ -53,6 +53,9 @@ describe("who can be heard", () => {
     assert.ok(insideAnApp("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")); assert.ok(!insideAnApp("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"));
     assert.ok(!insideAnApp("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36"));
   });
+  it("our own phone apps hand the microphone over", async () => {
+    for (const userAgent of ["Mozilla/5.0 (Linux; Android 15; wv) Chrome/144 Mobile Safari/537.36 MerrymenAndroid/1 MerrymenShell/1 (android; 1.0.0)", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MerrymenShell/1 (ios; 1.0.0)"]) { assert.ok(!insideAnApp(userAgent)); resetEarForTest(); put("navigator", { ...navigator, userAgent, mediaDevices: { getUserMedia: () => open() } }); await ear.find(); assert.equal(kind(), "ready", userAgent); }
+  });
 });
 
 describe("the first time", () => {
@@ -98,7 +101,7 @@ describe("when it does not work", () => {
 
 it("a voice only ever becomes words: this file knows no order, no card and no signature", () => {
   const code = readFileSync(new URL("./useVoice.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
-  assert.deepEqual([...code.matchAll(/from "([^"]+)"/g)].map((m) => m[1]), ["react"]);
+  assert.deepEqual([...code.matchAll(/from "([^"]+)"/g)].map((m) => m[1]), ["react", "@/lib/shell"]); assert.ok(code.includes('import { shellOf } from "@/lib/shell"'), "only whose app this is");
   for (const word of ["/api/chat", "/api/orders", "/api/grants", "confirm", "setProposal", "send("]) assert.ok(!code.includes(word), word);
   assert.deepEqual([...new Set([...code.matchAll(/fetch\("([^"]+)"/g)].map((m) => m[1]))], ["/api/voice"]);
 });

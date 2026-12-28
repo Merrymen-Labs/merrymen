@@ -10,6 +10,7 @@
  * hidden, and the sound is thrown away as soon as its words are there.
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { shellOf } from "@/lib/shell";
 
 export type VoiceState =
   /** Not known yet whether anybody can be heard here. */
@@ -57,8 +58,8 @@ const is = (kind: VoiceState["kind"]) => state.kind === kind;
 const read = (key: string) => { try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; } };
 const keep = (key: string, value: string | null) => { try { if (value === null) globalThis.localStorage?.removeItem(key); else globalThis.localStorage?.setItem(key, value); } catch { /* a private window: asked again next time */ } };
 
-/** A page inside another app hears nothing: Android's hands the microphone to nobody, and an iPhone's leaves it to the app around it. */
-export const insideAnApp = (agent: string) => /; wv\)|\bMerrymenAndroid\//.test(agent) || (/\b(iPhone|iPad|iPod)\b/.test(agent) && !/\bSafari\//.test(agent));
+/** A page inside another app hears nothing: Android's hands the microphone to nobody, and an iPhone's leaves it to the app around it. Our own shells do hand it over. */
+export const insideAnApp = (agent: string) => shellOf(agent) === null && (/; wv\)|\bMerrymenAndroid\//.test(agent) || (/\b(iPhone|iPad|iPod)\b/.test(agent) && !/\bSafari\//.test(agent)));
 function hasEar(): boolean {
   const n = globalThis.navigator; return typeof globalThis.MediaRecorder === "function" && typeof n?.mediaDevices?.getUserMedia === "function" && !insideAnApp(n.userAgent ?? "");
 }

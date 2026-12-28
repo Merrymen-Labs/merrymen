@@ -8,7 +8,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { FAUCET_URL } from "@/lib/session";
 import { isWallTooWide } from "@merrymen/core";
-import { Address, Bow, Fold, Gold, Hoops, Mist, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
+import { Address, Fold, Gold, Hoops, Mist, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { useFrame, useOwner } from "../../frame/frame";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
@@ -83,6 +84,6 @@ function Bring({ g, name, brought }: Its) {
       {nets.map((n) => <div key={n} className="mny-to"><Address value={p.smartAccount} label={say("etherOnly", { network: String(net(n)) })} />{n === TESTNET && <Gold small href={FAUCET_URL}>{say("rnFaucet")}</Gold>}</div>)}</div>
     {g.isMainnet && <Tick checked={g.mainnetAck} disabled={off} why={wait} onChange={g.setMainnetAck}>{CONSENT.realFunds}</Tick>}
     <Tick checked={g.restoreRevocationAck} disabled={off} why={wait} onChange={g.setRestoreRevocationAck}>{restoreConsent(nets)}</Tick>
-    <Bow busy={busy} disabled={g.restoreBlocked || g.capsInputInvalid || g.previewing} why={say(why)} onDraw={brought.start}>{say("owDo")}</Bow>
+    <KnownBow what="permission" busy={busy} disabled={g.restoreBlocked || g.capsInputInvalid || g.previewing} why={say(why)} onDraw={brought.start}>{say("owDo")}</KnownBow>
     {ways}</>;
 }

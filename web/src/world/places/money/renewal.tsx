@@ -10,7 +10,8 @@ import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { DEFAULT_PERMISSION_DAYS, grantTrencher, isWallTooWide } from "@merrymen/core";
 import { useOwner } from "../../frame/frame";
 import { useNow } from "../../frame/now";
-import { Address, Bow, Flip, Fold, Gold, Hoops, Paper, Pegs, Plate, Say, Tick, Why } from "../../kit";
+import { Address, Flip, Fold, Gold, Hoops, Paper, Pegs, Plate, Say, Tick, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
 import { backFromSigning, signedFrom } from "../../logic/signed-from";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
@@ -84,7 +85,7 @@ function Form({ g, picked, onPick, edit, onEdit, onBack }: Omit<Parameters<typeo
     <div className="mny-fees"><Line art="lamp">{say(nets.length > 1 ? "rnFeeTwo" : "rnFee")}{known !== null && <> {known === 0n ? say("rnFeeNone") : say("rnFeeNow", { eth: ethText(known) })}</>}</Line>
       {nets.map((n) => <div key={n} className="mny-to"><Address value={grant.smartAccount} label={say("etherOnly", { network: netName(n, say) })} />{n === TESTNET && <Gold small href={FAUCET_URL}>{say("rnFaucet")}</Gold>}</div>)}</div>
     <Tick checked={g.renewalAck} disabled={off} why={say("rnWait")} onChange={g.setRenewalAck}>{CONSENT.renew}</Tick>
-    <Bow busy={off} disabled={g.renewBlocked} why={say(why)} onDraw={() => g.renewKey()}>{say("rnSign")}</Bow>
+    <KnownBow what="permission" busy={off} disabled={g.renewBlocked} why={say(why)} onDraw={() => g.renewKey()}>{say("rnSign")}</KnownBow>
     <Golds><Gold onPress={onBack}>{say("back")}</Gold></Golds>
   </>;
 }

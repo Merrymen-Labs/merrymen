@@ -5,12 +5,15 @@
  * time. It only ever gives back words: it asks a question, and can start nothing else.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shellOf } from "@/lib/shell";
 import { insideAnApp } from "../../../logic/useVoice";
 
 type Heard = { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
 interface Hearer { lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number; onresult: ((e: Heard) => void) | null; onerror: ((e: { error?: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void }
 type Maker = new () => Hearer;
-const maker = (): Maker | null => { const w = globalThis.window as unknown as { SpeechRecognition?: Maker; webkitSpeechRecognition?: Maker } | undefined; if (!w || insideAnApp(globalThis.navigator?.userAgent ?? "")) return null; return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null; };
+/** No app has it, not even our own. */
+const inApp = (agent: string) => insideAnApp(agent) || shellOf(agent) !== null;
+const maker = (): Maker | null => { const w = globalThis.window as unknown as { SpeechRecognition?: Maker; webkitSpeechRecognition?: Maker } | undefined; if (!w || inApp(globalThis.navigator?.userAgent ?? "")) return null; return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null; };
 
 const AGREED = "merrymen.ask.ear", agreed = () => { try { return localStorage.getItem(AGREED) === "1"; } catch { return false; } };
 /** "none": this browser has no such ear, and then there is no horn. "ask": what happens to a voice is read first. */

@@ -4,7 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { CASH, grantTrencher } from "@merrymen/core";
 import { normalizeAddr } from "@/lib/address";
 import { useOwner } from "../../frame/frame";
-import { Address, Bow, Gold, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
+import { Address, Gold, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { useWords } from "../../words";
 import { saidOf, type Bag, type Thing } from "./bag";
 import { Boards, Golds } from "./bits";
@@ -52,7 +53,7 @@ export function SayBack({ r, bag, name, nameOf, onYes, onNo }: { r: Recover; bag
       <p className="mny-back-to">{say("toThis")}</p><Address value={to} label={say("toThis")} copy={false} />
       <p className="mny-real">{say("real")}</p>
     </Paper>
-    <Bow onDraw={onYes}>{say(bag.all ? "sendAll2" : "sendThese")}</Bow>
+    <KnownBow what="out" onDraw={onYes}>{say(bag.all ? "sendAll2" : "sendThese")}</KnownBow>
     <Golds><Gold onPress={onNo}>{say("notYetNo")}</Gold></Golds>
   </>;
 }

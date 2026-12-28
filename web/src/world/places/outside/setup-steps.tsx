@@ -7,6 +7,7 @@ import { isPrivyOwned } from "@/lib/session";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { PRIVY_BETA } from "@/terminal/HostedControls";
 import { Bow } from "../../kit/bow";
+import { KnownBow } from "../../parts/known-bow";
 import { Note, Paper, Tag } from "../../kit/paper";
 import { Pegs } from "../../kit/pegs";
 import { Aside, Plate } from "../../kit/plate";
@@ -41,7 +42,7 @@ export function Quick({ c, made }: Step) {
       {!TRENCHER_FACTORY && <p role="status" className="o-oops">New coins can&apos;t be traded here yet. You can choose another way below.</p>}
     </div>
     <Paper className="o-live"><p>It buys and sells by itself with real money, inside these limits, until you stop it or its permission ends. An AI has to say yes to every buy.</p><p>It starts once there is money in its account and Merrymen has opened real trading for it.</p><p>Memecoins can fall to nothing. You can lose all of it.</p></Paper>
-    <div className="o-acts"><Bow busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.goLive)}>{c.busy ? "Setting up your merryman…" : "Go live with real money"}</Bow></div>
+    <div className="o-acts"><KnownBow what="permission" busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.goLive)}>{c.busy ? "Setting up your merryman…" : "Go live with real money"}</KnownBow></div>
     <div className="o-acts"><Aside disabled={c.busy} onPress={c.customise}>Customise strategy and limits</Aside><Aside disabled={c.busy || !TRENCHER_FACTORY} onPress={made(c.startPractising)}>Start practising</Aside></div>
   </>;
 }
@@ -102,7 +103,7 @@ export function Limits({ c, assistant, made, retrying, onRefresh, onSignedIn }: 
       {!paper && <Tick checked={c.ack} disabled={busy} onChange={c.setAck}>I understand this agent can trade real funds.</Tick>}</div>
     {!c.privyOwner && <div className="o-part"><Beside art="key"><p>The wallet that signs for you is not ready. {waits ? "You can review or decline this setup now. " : ""}The agent can&apos;t be made without it. {PRIVY_BETA ? "Sign in with the same account you connected to your assistant, then wait for its wallet to become ready." : "Whoever runs this copy of Merrymen has not switched on the sign-in that makes one."}</p></Beside>
       {PRIVY_BETA && <SignIn onDone={onSignedIn} />}<div className="o-acts"><Again retrying={retrying} onRetry={onRefresh} /><Aside href="/grant">Permission</Aside></div></div>}
-    <div className="o-acts"><Bow busy={busy} disabled={!c.privyOwner} onDraw={made(c.createAsChosen)}>{createLabel(c, assistant)}</Bow>{waits && <Plate small busy={busy} onPress={() => void c.declineSetup()}>Decline setup</Plate>}</div>
+    <div className="o-acts"><KnownBow what="permission" busy={busy} disabled={!c.privyOwner} onDraw={made(c.createAsChosen)}>{createLabel(c, assistant)}</KnownBow>{waits && <Plate small busy={busy} onPress={() => void c.declineSetup()}>Decline setup</Plate>}</div>
     {!assistant && <div className="o-acts"><Aside disabled={busy} onPress={c.back}>Back</Aside></div>}
   </>;
 }

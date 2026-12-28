@@ -4,6 +4,7 @@
  * So all of them are asked for in the very first moment this page has script of its own, while React still puts it together.
  */
 import { soon, soonMoves } from "../engine/post";
+import { ask } from "@/lib/shell";
 import { ahead, REAL } from "../logic/ahead";
 import { draftLook, keptHere, lookSoon } from "../logic/looks";
 import { hereOf } from "../logic/place";
@@ -48,3 +49,5 @@ export function early(stranger: boolean) {
 
 /** He stands there: the first pictures are painted, and the line is free for what comes next. */
 let told: () => void = () => {}; export const standing = new Promise<void>((ok) => { told = ok; }), nowStands = () => told();
+// Once for a page: our phone app takes its start picture away.
+void standing.then(() => ask({ ask: "ready" }));

@@ -5,6 +5,7 @@
  * only looks in, out of his face in the row.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { feel } from "@/lib/shell";
 import { workerSilentSince } from "@/terminal/worker-stale";
 import { hush as quieten, ready, silence, spoken } from "../kit/sound";
 import { cx, Touch } from "../kit/touch";
@@ -58,6 +59,10 @@ export function Player({ children }: { children: ReactNode }) {
   // News is said once by a screen reader too. What somebody asked for is on the page they are reading.
   const n = snap.playing?.n; useEffect(() => { const p = d.snap.playing; if (p && !p.replay) tell(d.words(p.item, false)); }, [d, n, tell]);
   const peek = snap.peek, tag = peek ? lines.tag(peek) : ""; useEffect(() => { if (tag) tell(tag); }, [tag, tell]);
+
+  // A trade that really happened is felt once in the hand, when he first shows it: acted out, or on the tag beside his face.
+  const felt = useRef(new Set<string>()), shown = peek ?? (snap.playing?.replay ? null : snap.playing?.item) ?? null;
+  useEffect(() => { if (shown?.trade?.outcome !== "landed" || felt.current.has(shown.key)) return; felt.current.add(shown.key); feel("good"); }, [shown]);
 
   // ── what pages may ask ──
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);

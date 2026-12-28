@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/public/icon-maskable-512.png. Its safe part is the inner 80 %, Android shows the inner 67 %: so it stands a little smaller. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/sky_and_land" />
+    <foreground>
+        <inset android:drawable="@drawable/icon" android:inset="8.3%" />
+    </foreground>
+    <monochrome android:drawable="@drawable/mark" />
+</adaptive-icon>

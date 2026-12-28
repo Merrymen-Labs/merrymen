@@ -42,7 +42,7 @@ describe("the conditions a drawing gets by name", () => {
 });
 
 /** Every bow and board that calls `press`, with all that is written on it. */
-const bows = (source: string, press: string) => [...source.matchAll(/<(Bow|Plate)\b.*?>(?=\{say)/g)].map((m) => m[0]).filter((b) => b.includes(press));
+const bows = (source: string, press: string) => [...source.matchAll(/<((?:Known)?Bow|Plate)\b.*?>(?=\{say)/g)].map((m) => m[0]).filter((b) => b.includes(press));
 
 describe("each bow goes by the whole of its condition", () => {
   for (const [file, press, held] of [
@@ -54,8 +54,8 @@ describe("each bow goes by the whole of its condition", () => {
   ] as const) it(`${file}: ${press}`, () => {
     const all = bows(page(file), press);
     assert.equal(all.length, 1, "one bow does it, and one only");
-    const bow = all[0]!.slice(all[0]!.lastIndexOf("<Bow"));
-    assert.ok(bow.startsWith("<Bow"), "what signs or throws away is a bow");
+    const bow = all[0]!.match(/.*(<(?:Known)?Bow\b.*)$/s)?.[1] ?? "";
+    assert.ok(bow, "what signs or throws away is a bow");
     assert.ok(bow.includes(held), `${held} is not on ${bow}`);
   });
 

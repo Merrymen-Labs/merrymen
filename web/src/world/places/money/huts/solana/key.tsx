@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { OnHill } from "../../../../frame/hill";
 import { Address, Fold, Gold, Note, Plate, Say, Tick, Why } from "../../../../kit";
 import type { SolanaDesk } from "../../../../logic/useSolanaDesk";
+import { useKnown } from "../../../../logic/useKnown";
 import { useSolanaRecovery } from "../../../../logic/useSolanaRecovery";
 import { useWords } from "../../../../words";
 import { Golds, OnDoor } from "../drawn";
@@ -21,7 +22,7 @@ export function OwnerKey({ d }: { d: SolanaDesk }) {
   </>;
 }
 function Card({ card, exportKey }: { card: NonNullable<SolanaDesk["recoveryCard"]>; exportKey: () => Promise<void> }) {
-  const say = useWords("solana-key", SOLANA_KEY), k = useSolanaRecovery({ programId: card.programId, exportKey });
+  const say = useWords("solana-key", SOLANA_KEY), k = useSolanaRecovery({ programId: card.programId, exportKey }), them = useKnown();
   const rpc = <p className="hut-line">{say.with("rpc", { name: <Code>MERRYMEN_SOLANA_RECOVER_RPC</Code>, command: <Code>read -rs MERRYMEN_SOLANA_RECOVER_RPC; export MERRYMEN_SOLANA_RECOVER_RPC</Code> })}</p>, open = say.with("rpcPublic", { flag: <Code>--rpc &lt;https-url&gt;</Code> });
   return <>
     <Say>{say("title")}</Say><Why>{say("why")}</Why>
@@ -29,7 +30,7 @@ function Card({ card, exportKey }: { card: NonNullable<SolanaDesk["recoveryCard"
     <section className="hut-part"><h2>{say("one")}</h2><Note tone="warn">{say("warn")}</Note>
       <div className="hut-tick"><Tick checked={k.understood} onChange={k.setUnderstood} disabled={k.busy}>{say("tick")}</Tick></div>
       {k.error && <p className="hut-bad" role="alert">{k.error}</p>}
-      <div className="hut-boards"><Plate onPress={k.open} busy={k.busy} disabled={k.cannotExport && !k.busy} why={!k.understood ? say("tickFirst") : undefined}>{say("open")}</Plate></div>
+      <div className="hut-boards"><Plate onPress={() => them.known("key", k.open)} busy={k.busy || them.asking} disabled={k.cannotExport && !k.busy} why={!k.understood ? say("tickFirst") : undefined}>{say("open")}</Plate></div>{them.no && <p className="hut-bad" role="alert">{them.no}</p>}
       <div role="status" aria-live="polite">{k.closed && <p className="hut-said">{say("closed")}</p>}</div><p className="hut-line hut-quiet">{say("before")}</p></section>
     {k.sha ? <section className="hut-part"><h2>{say("twoSend")}</h2><p className="hut-line">{say("twoSendWhy")}</p>{rpc}
       <p><Code>merrymen solana-recover --program {card.programId} --key-file - --send</Code></p>

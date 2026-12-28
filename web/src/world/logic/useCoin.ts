@@ -20,6 +20,7 @@ import { holdersList } from "@/terminal/token-holders";
 import { useWatchlist } from "@/terminal/watchlist";
 import { useTokenPage } from "@/terminal/token-page-read";
 import { shortDateTime } from "@/lib/format";
+import { canShare, shareOut } from "@/lib/shell";
 
 export const WINDOWS: WindowId[] = ["1H", "4H", "1D", "5D", "1M", "ALL"];
 
@@ -113,8 +114,8 @@ export function useCoin({
 
   const share = () => {
     const url = location.href;
-    if (navigator.share) {
-      void navigator.share({ title: token.symbol, text: token.name, url }).catch((error) => { if(error.name !== "AbortError") setActionMessage("Could not share this token. Copy the page address instead."); });
+    if (canShare()) {
+      void shareOut({ title: token.symbol, text: token.name, url }).catch((error) => { if(error.name !== "AbortError") setActionMessage("Could not share this token. Copy the page address instead."); });
       return;
     }
     void navigator.clipboard.writeText(url).then(()=>setActionMessage("Link copied.")).catch(()=>setActionMessage("Could not copy the link. Copy the page address instead."));

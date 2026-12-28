@@ -164,6 +164,15 @@ describe("what became of it", () => {
     routes["POST /api/orders"] = () => { throw new TypeError("connection lost"); }; routes["GET /api/orders"] = () => json({ id: null, state: null }); await ask(buy()); await press(bow()); await wait(120);
     assert.equal(orders().length, 1); assert.equal(card(), null, "the card is gone: another press could be a second order"); assert.match(text(), /You asked me to buy \$5 of PEPE\./); assert.match(text(), /I don't know if it was placed\./); assert.match(text(), /Look at your trades before you ask again\./); assert.doesNotMatch(text(), /fail|didn't go through/i); assert.equal(words("Your trades").getAttribute("href"), "/home#trades");
   });
+  it("inside our phone app a no is felt in the hand once, wherever it was said, and nothing else about an order is", async () => {
+    const felt: string[] = [], put = () => { Object.defineProperty(navigator, "userAgent", { configurable: true, value: "x MerrymenShell/1 (ios; 1.0.0)" }); (window as unknown as Record<string, unknown>).webkit = { messageHandlers: { merrymenShell: { postMessage: async (t: string) => { const q = JSON.parse(t) as { id: number; ask: string; kind?: string }; if (q.ask === "buzz") felt.push(q.kind!); return JSON.stringify({ id: q.id, ok: true }); } } } }; };
+    // An order of its own: what was felt once is not felt again, and the others here have the same number.
+    const id = ID.replace("0", "f"); routes["POST /api/orders"] = () => json({ id, state: "queued", expiresAt: Date.now() + 600_000, expiresInMs: 600_000 }); routes["GET /api/orders"] = () => json({ id, state: "done", result: "🧱 refused. Nothing was sent and nothing was spent. (daily-cap)", receipt: receipt("refused", { rejectRule: "daily-cap" }) });
+    put(); await ask(buy()); await press(bow()); await wait(160); assert.match(text(), /Turned back\./); assert.deepEqual(felt, ["bad"]);
+    felt.length = 0; routes["GET /api/orders"] = () => json({ id: ID, state: "queued" }); routes["POST /api/orders"] = () => json({ error: "another order is still open" }, 409); await ask(buy()); await press(bow()); await wait(60); assert.deepEqual(felt, ["bad"]);
+    // Our own outage is no refusal.
+    routes["POST /api/orders"] = () => json({ error: "down" }, 503); await press(bow()); await wait(60); assert.deepEqual(felt, ["bad"]);
+  });
   it("refused at the door: the reason stands on the card, and the question stays", async () => { routes["POST /api/orders"] = () => json({ error: "another order is still open" }, 409); await ask(buy()); await press(bow()); await wait(60); assert.match(text(), /That didn't go through: another order is still open/); assert.ok(card()); assert.equal(orders().length, 1); });
   it("it stands there again after the page was closed, and can be put away", async () => {
     await ask(buy()); await press(bow()); assert.match(text(), /Placed, not bought\./); await ui.remount(page()); await wait(60); assert.match(text(), /Placed, not bought\./); assert.equal(orders().length, 1);

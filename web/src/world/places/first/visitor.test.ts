@@ -60,11 +60,12 @@ describe("the page", () => {
   });
   it("on a wide window the fire stands in one line, and asking anything is one touch away", () => page({ theses: real(trade()), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck at the fire, 12 minutes ago: “I only came for the soup.”/); assert.equal(p.find(FIRST.vAsk)?.getAttribute("href"), "/create#ask"); assert.ok(p.find("Get my own")); }, {}, { wide: true }));
 
-  it("the phone app opens it only for signing in, so there it leads to the door by itself, once; in a browser it stays", async () => {
+  it("the older phone app opens it only for signing in, so there it leads to the door by itself, once; in a browser it stays", async () => {
     const agent = (words: string) => () => Object.defineProperty(navigator, "userAgent", { configurable: true, value: words }), at = () => location.pathname + location.hash, news = { theses: real(trade()), room: room() };
     await page(news, () => { assert.equal(at(), "/home"); }, {}, { before: agent("Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36") });
     await page(news, async (p) => { assert.equal(at(), "/create#connect"); history.replaceState(null, "", "/home"); await p.redraw(); assert.equal(at(), "/home", "whoever turned back at the door is not sent there again"); }, {}, { before: agent("Mozilla/5.0 (Linux; Android 15; wv) Chrome/131.0 Mobile Safari/537.36 MerrymenAndroid/1") });
     await page(news, () => { assert.equal(at(), "/home", "whoever is signed in has nothing to do at the door"); }, { signedIn: true }, { before: agent("Mozilla/5.0 (Linux; Android 15; wv) MerrymenAndroid/1") });
+    for (const marks of ["MerrymenAndroid/1 MerrymenShell/1 (android; 1.0.0)", "MerrymenShell/1 (ios; 1.0.0)"]) await page(news, () => { assert.equal(at(), "/home", "the new one is the whole app"); }, {}, { before: agent(`Mozilla/5.0 (wv) ${marks}`) });
   });
 });
 

@@ -11,7 +11,8 @@ import { usePrivyOwner } from "@/terminal/usePrivyOwner";
 import { useFrame, useOwner } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
 import { useNow } from "../../../../frame/now";
-import { Address, Arrow, Bow, Fold, Gold, Mist, Note, Plate, Say, Tick, Trouble, Why } from "../../../../kit";
+import { Address, Arrow, Fold, Gold, Mist, Note, Plate, Say, Tick, Trouble, Why } from "../../../../kit";
+import { KnownBow } from "../../../../parts/known-bow";
 import { amount } from "../../../../logic/amount";
 import { day } from "../../../../logic/at";
 import { CAP_FIELDS, usePerpsGrant, type PerpsGrantState } from "../../../../logic/usePerpsGrant";
@@ -70,7 +71,7 @@ function Terms({ g, offered, signer }: { g: PerpsGrantState; offered: boolean; s
     <p className="hut-line hut-quiet">{RENEW_EVERY_TIP}</p>
     <div className="hut-tick"><Tick checked={g.ack} onChange={g.setAck} disabled={off}>{say(g.saved ? "ackRenew" : "ackNew")}</Tick></div>
     {g.stopPending && <p className="hut-said" role="status">{say("stopFirst")}</p>}
-    <Bow onDraw={g.sign} busy={g.busy} disabled={g.cannotSign && !g.busy} why={why}>{say(g.busy ? "working" : g.saved ? "renew" : "make")}</Bow>
+    <KnownBow what="permission" onDraw={g.sign} busy={g.busy} disabled={g.cannotSign && !g.busy} why={why}>{say(g.busy ? "working" : g.saved ? "renew" : "make")}</KnownBow>
     <div role="status" aria-live="polite">{g.status && <p className="hut-said"><Spoken>{g.status}</Spoken></p>}</div>
     {g.retryOffered && <div className="hut-boards"><p className="hut-line">{say("retryWhy")}</p><Plate small onPress={() => void g.activate()} disabled={g.cannotActivate} busy={g.busy}>{say("retry")}</Plate></div>}
   </div>;

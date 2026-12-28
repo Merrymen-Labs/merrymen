@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { CASH, explorerFor } from "@merrymen/core";
 import { arrivalOf } from "@/lib/deposit-arrival";
 import { isNetwork, type NetworkId } from "@/lib/deposit-networks";
+import { canShare, shareOut } from "@/lib/shell";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
@@ -162,7 +163,7 @@ function Own() {
 /** No crypto yet. Somebody who has some is the shortest road, and nobody is sent to a seller by name. */
 function None({ agent, name }: { agent: string; name: string }) {
   const say = useWords("money", MONEY), text = say("askText", { name, address: agent }), { done, copy } = useCopy(text), [asked, setAsked] = useState(false);
-  const ask = async () => { try { if (navigator.share) { await navigator.share({ text }); setAsked(true); return; } } catch (e) { if ((e as { name?: string } | null)?.name === "AbortError") return; } await copy(); };
+  const ask = async () => { try { if (canShare()) { await shareOut({ text }); setAsked(true); return; } } catch (e) { if ((e as { name?: string } | null)?.name === "AbortError") return; } await copy(); };
   return <><Say size="m">{say("noneSay")}</Say><Why>{say("noneWhy")}</Why><Boards><Plate onPress={() => void ask()}>{say("askSome")}</Plate></Boards>
     <p className="mny-told" role="status">{done ? say("askCopied") : asked ? say("asked") : ""}</p>
     <Why quiet>{say("noneRisk")}</Why><Golds><Gold href="/deposit">{say("haveSome")}</Gold><Back /></Golds></>;

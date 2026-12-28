@@ -1,6 +1,7 @@
 "use client";
 /** WHAT HANGS FROM THE TOP: on the left the iron lantern that burns as long as the permission does, on the right the rope that stops everything. */
 import { useEffect, useRef, type ReactNode } from "react";
+import { feel } from "@/lib/shell";
 import { Art, Plate, play } from "../kit";
 import { buzz } from "../kit/touch";
 import { useWords } from "../words";
@@ -31,7 +32,7 @@ export function Rope({ word, label, dead, pale = dead, deafMs = 1500, onRing }: 
   // What changes its meaning takes no touch that was meant for what it said before.
   // The first touch of all is always heard: somebody may open the app for nothing but this.
   const said = useRef(word + dead); useEffect(() => { if (said.current === word + dead) return; said.current = word + dead; born.current = performance.now(); }, [dead, word]);
-  const ring = () => { if (dead || performance.now() - born.current < deafMs || performance.now() - rang.current < 700) return; rang.current = performance.now(); cord.current?.ring(); play("creak"); buzz(40); onRing(); };
+  const ring = () => { if (dead || performance.now() - born.current < deafMs || performance.now() - rang.current < 700) return; rang.current = performance.now(); cord.current?.ring(); play("creak"); buzz(40); feel("tap"); onRing(); };
   return (
     <button type="button" className="fcord mw-rope" data-tour="stop" aria-label={label} aria-disabled={dead || undefined}
       onPointerDown={(e) => { if (e.button) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* gone already */ } grab.current = { x: e.clientX, y: e.clientY }; ring(); }}

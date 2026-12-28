@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Merrymen</string>
+    <string name="no_answer">Merrymen can’t be reached right now.</string>
+    <string name="again">Try again</string>
+    <string name="close">Close</string>
+    <string name="not_saved">The file could not be saved.</string>
+    <string name="not_opened">No app here can open this link.</string>
+</resources>

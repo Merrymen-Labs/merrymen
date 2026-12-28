@@ -9,6 +9,7 @@
  */
 import { commandFor, commandPayload } from "@/lib/chat-commands";
 import { SLOW_ORDER } from "@/lib/pace-words";
+import { feel } from "@/lib/shell";
 import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
 import { ACT_ANSWER_MS, fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
 import { leadsTo, saysOf } from "./command-words";
@@ -118,7 +119,10 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
     // followed — so it is looked for, exactly like an answer that was lost.
     if (!placed || (placed.ok && typeof placed.body?.id !== "string")) { await orderLost(on); forgetYes(on.owner); return; }
     forgetYes(on.owner);
-    if (!placed.ok) throw new Error(placed.body?.error ?? `that was refused (${placed.status})`);
+    if (!placed.ok) {
+      if (placed.status < 500 && on.alive()) feel("bad");
+      throw new Error(placed.body?.error ?? `that was refused (${placed.status})`);
+    }
     const body = placed.body!;
     // THE SERVER'S OWN TIME FOR THE PLACEMENT goes on the line that says it,
     // said the moment the reply is in hand: the thread reads the order's life

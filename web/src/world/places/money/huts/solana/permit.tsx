@@ -7,7 +7,8 @@
 import { useRef } from "react";
 import { displaySolanaAmount, displaySolanaAmountOrNull } from "@/lib/solana-amounts";
 import { OnHill } from "../../../../frame/hill";
-import { Address, Art, Aside, Bow, Fold, Gold, Hoops, Paper, Plate, Say } from "../../../../kit";
+import { Address, Art, Aside, Fold, Gold, Hoops, Paper, Plate, Say } from "../../../../kit";
+import { KnownBow } from "../../../../parts/known-bow";
 import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, permissionExpiry, secondsUntil } from "../../../../logic/solana-permission";
 import { FEE_PAYER_LEVELS, type SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { SOLANA_UNRELEASED_PROGRAM } from "../../../../logic/useSolanaRecovery";
@@ -68,7 +69,7 @@ function Review({ d }: { d: SolanaDesk }) {
     <p className="hut-line">{r.terms.priorityFeeLamports === "0" || !fee ? say("feeNone") : say("fee", { fee, most: displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9) })}</p>
     {need && <p className="hut-line">{held ? say("needs", { need, held }) : say("needsOnly", { need })}</p>}
     <p className="hut-line hut-loud hut-secs" role="timer">{say("notSigned", { time: secondsUntil(r.deadline) })}</p>
-    <Bow onDraw={d.pressSign} busy={d.busy} disabled={d.cannotSign() && !d.busy}>{say("sign")}</Bow>
+    <KnownBow what="permission" onDraw={d.pressSign} busy={d.busy} disabled={d.cannotSign() && !d.busy}>{say("sign")}</KnownBow>
     <Aside onPress={d.discardReview} disabled={d.busy}>{say("discard")}</Aside>
   </section>;
 }

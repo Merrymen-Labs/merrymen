@@ -9,7 +9,8 @@ import { ENERGY, isWallTooWide } from "@merrymen/core";
 import { count } from "@/lib/format";
 import { CAP_FIELD, parseAmount, type ParsedAmount } from "@/lib/parse-amount";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
-import { Address, Art, Bow, Fold, Gold, Paper, Quill, Say, type ArtName } from "../../kit";
+import { Address, Art, Fold, Gold, Paper, Quill, Say, type ArtName } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { amount, toTheCent } from "../../logic/amount";
 import { shortDay } from "../../logic/at";
 import { START } from "../../logic/stop-words";
@@ -42,7 +43,7 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
     <p className="fi-small">{limits ? `${start("who", { usd: toTheCent(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
     <p className="fi-text fi-real">{start(hunts ? "real" : "realList")}</p>
     {told && <p className="fi-text fi-warn" role="alert">{told}{isWallTooWide(told) ? <> <Gold small href="/settings#token">{say("fewer")}</Gold></> : null}</p>}
-    <div className="fi-yes"><Bow onDraw={it.startAgain} busy={waits && !noVault && !!limits} disabled={noVault || !limits} why={noVault ? start("noVault") : limits ? undefined : start("numbers")}>{start("yes")}</Bow></div>
+    <div className="fi-yes"><KnownBow what="permission" onDraw={it.startAgain} busy={waits && !noVault && !!limits} disabled={noVault || !limits} why={noVault ? start("noVault") : limits ? undefined : start("numbers")}>{start("yes")}</KnownBow></div>
     {noVault && <Gold small href="/settings#way">{say("nLockOther")}</Gold>}
     <div className="fi-fold"><Fold label={first("yExact")}><dl className="fi-exact">
       {hunts && <><Pair k={first("yXEntries")} v={first("yXEntriesV")} /><Pair k={first("yXVault")} v={first("yXVaultV")} /><Pair k={first("yXSells")} v={start("xSells")} /></>}

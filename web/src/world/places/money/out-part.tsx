@@ -9,7 +9,8 @@ import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import { worthPaying } from "@/lib/sponsored-withdrawal-shape";
 import { CASH } from "@merrymen/core";
 import { useFrame } from "../../frame/frame";
-import { Address, Bow, Gold, Mist, Paper, Plate, Quill, Receipt, Say, Why } from "../../kit";
+import { Address, Gold, Mist, Paper, Plate, Quill, Receipt, Say, Why } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { keptSlip } from "../../logic/left-out";
 import type { Part, PartAt } from "../../logic/usePart";
 import { useWords } from "../../words";
@@ -67,7 +68,7 @@ export function TakePart({ part, reads, name, mine, linked = false, paidTo, acco
       {(another || linked) && <p className="mny-stay">{say.with("ptFours", { four: <b translate="no">{to.trim().slice(-4)}</b> })}</p>}{another && <p className="mny-stay">{say("ptWarn")}</p>}
       <p className="mny-stay">{say(paid ? "feeOut" : "ptFeeOwn")}</p><p className="mny-stay">{say("ptKeeps", { name })}</p><p className="mny-real">{say("real")}</p>
     </Paper>
-    <Bow onDraw={() => part.press(usd6!, normalizeAddr(to) as `0x${string}`, paid)}>{say("ptBow", { usd })}</Bow>
+    <KnownBow what="out" onDraw={() => part.press(usd6!, normalizeAddr(to) as `0x${string}`, paid)}>{say("ptBow", { usd })}</KnownBow>
     <Golds><Gold onPress={f.back}>{say("notYetNo")}</Gold></Golds></>;
 
   const nobody = seen === "unread" || (look && look.held === null), enough = free !== null && free > 0n;

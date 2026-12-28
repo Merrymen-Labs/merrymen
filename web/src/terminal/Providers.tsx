@@ -31,6 +31,7 @@ import { defaultSolanaRpcsPlugin } from "@privy-io/react-auth/solana";
 import { robinhoodChain } from "@merrymen/core";
 import type { ReactNode } from "react";
 import { PRIVY_APP_ID, privyEnabled } from "@/lib/privy-client";
+import { iosAuthReturnUrl } from "@/lib/ios-auth";
 import type { LocaleTag } from "@/lib/locale";
 import { OwnerClock } from "./OwnerClock";
 /**
@@ -72,6 +73,8 @@ export function Providers({ solana = false, children }: { /** Handed in by every
         // a session whose wallet was not its owner and a mismatch error nobody
         // could act on.
         loginMethods: ["twitter", "email"],
+        // X stands in the phone's own browser sheet there, which can only come back through a page of its own.
+        customOAuthRedirectUrl: typeof window === "undefined" ? undefined : iosAuthReturnUrl(window.location.origin, navigator.userAgent),
         // THE v3 SHAPE, NESTED PER CHAIN FAMILY. The flat
         // `embeddedWallets.createOnLogin` is the v2 spelling and is silently
         // ignored here: an unknown extra property, no wallet, no error.

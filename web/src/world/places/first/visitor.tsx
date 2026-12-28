@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAndroidAuthWebView } from "@/lib/android-auth";
+import { shellOf } from "@/lib/shell";
 import { OUR_LOOK } from "../../frame/early";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
@@ -40,12 +41,12 @@ const sameOne = (a: { slug: string | null; name: string }, b: { slug: string | n
 /** A clock for ages in minutes. */
 function useMinutes(): number { const [n, set] = useState(() => Date.now()); useEffect(() => { const id = setInterval(() => set(Date.now()), 20_000); return () => clearInterval(id); }, []); return n; }
 
-/** The phone app opens this page for one thing only: somebody wants to sign in. There it leads to the door by itself, once. Whoever turns back at the door may look around. */
+/** The older phone app opens this page for one thing only: somebody wants to sign in. There it leads to the door by itself, once. Whoever turns back at the door may look around. The new shell is the whole app and carries both marks: there this is the front page, as in a browser. */
 const led = new WeakSet<object>();
 
 export default function Visitor() {
   const say = useWords("first", FIRST), { wide, low: shape, w, h, sent, world, go } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
-  useEffect(() => { if (!account || signedIn || led.has(window) || !isAndroidAuthWebView(navigator.userAgent)) return; led.add(window); go("/create#connect", { replace: true }); }, [account, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!account || signedIn || led.has(window) || !isAndroidAuthWebView(navigator.userAgent) || shellOf(navigator.userAgent)) return; led.add(window); go("/create#connect", { replace: true }); }, [account, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const real = useReal(), fire = useFire(), drawn = useDrawn(), [at, setAt] = useState(0), [poof, clouds] = usePoof(), { ref, top, edge } = useFront(44, QUILL);
   // Whoever is looked at stays as they are: a new read changes those who wait their turn, and brings more behind them.
   const [seen, setSeen] = useState<Real[]>([]), shown = useRef(0); shown.current = at; useEffect(() => { if (real.value.length) setSeen((was) => [...was.map((r, i) => (i === shown.current % was.length ? r : real.value.find((x) => sameOne(x, r)) ?? r)), ...real.value.filter((x) => !was.some((r) => sameOne(x, r)))]); }, [real.value]);

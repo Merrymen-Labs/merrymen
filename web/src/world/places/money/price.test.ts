@@ -111,9 +111,9 @@ describe("once it names one", () => {
     await at("/money#energy", soon, (text, p) => { assert.ok(!text.includes(say("plWaits"))); assert.ok(bow(p)); }, (w) => w.localStorage.setItem(`merrymen.out.sent.${box}`, JSON.stringify({ at: NOW - 11 * 60_000, to: TO })));
   });
   it("what was sent and is no whole payment is said", () => at("/money#energy", server(plan({ credit: 4.5 })), (text) => assert.ok(text.includes(say("plCredit", { usd: "$4.50" })), text)));
-  it("inside our phone app: the sentence, and nothing to press, no price and no address", () => at("/money#energy", server(plan({ state: "resting", until: sec(NOW - DAY) }), DOLLARS), (text, p) => {
+  for (const mark of ["MerrymenAndroid/1", "MerrymenAndroid/1 MerrymenShell/1 (android; 1.0.0)", "Mobile/15E148 MerrymenShell/1 (ios; 1.0.0)"]) it(`inside our phone app (${mark}): the sentence, and nothing to press, no price and no address`, () => at("/money#energy", server(plan({ state: "resting", until: sec(NOW - DAY) }), DOLLARS), (text, p) => {
     assert.ok(text.includes(say("plRestsPaid", { day: until(NOW - DAY) })), text); assert.ok(!bow(p)); assert.doesNotMatch(text, /\$15|0x1111/);
-  }, (w) => Object.defineProperty(w.navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 MerrymenAndroid/1" })));
+  }, (w) => Object.defineProperty(w.navigator, "userAgent", { configurable: true, value: `Mozilla/5.0 ${mark}` })));
   it("it was pressed before the page was loaded anew: nobody is asked to pay for the same days again", async () => {
     const soon = plan({ until: sec(NOW + DAY) }), key = `merrymen.plan.sent.${BOX.toLowerCase()}`, kept = (k: unknown) => (w: Window) => w.localStorage.setItem(key, JSON.stringify(k));
     await at("/money#energy", server(soon, DOLLARS), (text, p) => { assert.ok(text.includes(say("plSent")), text); assert.ok(!bow(p)); }, kept({ nth: 2, tx: "0x" + "1".repeat(64), atMs: NOW - 60_000 }));

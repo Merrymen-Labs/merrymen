@@ -10,7 +10,8 @@ import { ENERGY, isWallTooWide } from "@merrymen/core";
 import { count } from "@/lib/format";
 import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
-import { Aside, Art, Bow, Fold, Gold, Paper, Quill, Say as Head, type ArtName } from "../../kit";
+import { Aside, Art, Fold, Gold, Paper, Quill, Say as Head, type ArtName } from "../../kit";
+import { KnownBow } from "../../parts/known-bow";
 import { INITIAL_CAPS, type Create } from "../../logic/useCreate";
 import { shortDay } from "../../logic/at";
 import { freeAs, type PlanOffer } from "../../logic/plan";
@@ -58,7 +59,7 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, o
       </Line>
     </ul></Paper></div>
     {offer ? <p className="fi-small fi-price">{priceOf(say, offer)}</p> : null}
-    <div className="fi-yes"><Bow onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred ?? (changing ? say("yDayFirst") : undefined)}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
+    <div className="fi-yes"><KnownBow what="permission" onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred ?? (changing ? say("yDayFirst") : undefined)}>{say("yBow", { name })}</KnownBow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
     <div className="fi-fold"><Fold label={say("yExact")}><dl className="fi-exact">
       <Pair k={say("yXLimits")} v={say("yXLimitsV", { buy: usd, day: dollars(day), fall, ops })} /><Pair k={say("yXWho")} v={say("yWho", { usd, date, fall })} />
       {list ? <>{list.length ? <Pair k={say("yXList")} v={list.join(", ")} /> : null}<Pair k={say("yXSells")} v={say("yXSellsList", { name })} /></> : <><Pair k={say("yXEntries")} v={say("yXEntriesV")} /><Pair k={say("yXVault")} v={say("yXVaultV")} /><Pair k={say("yXSells")} v={say("yXSellsV", { name })} /></>}

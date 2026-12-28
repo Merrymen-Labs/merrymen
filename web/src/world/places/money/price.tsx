@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { getEmbeddedConnectedWallet, usePrivy, useWallets } from "@privy-io/react-auth";
 import { robinhoodChain } from "@merrymen/core";
-import { isAndroidAuthWebView } from "@/lib/android-auth";
+import { inOurApp } from "@/lib/shell";
 import { privyEnabled } from "@/lib/privy-client";
 import type { BrowserWallet } from "@/lib/recover-client";
 import { loadGrant } from "@/lib/session";
@@ -43,7 +43,7 @@ const RESTS: Record<PlanEnd, Word> = { paid: "plRestsPaid", free: "plRestsFree",
 export function Costs({ plan, privyOwner, ready }: { plan: OwnPlan; privyOwner: PrivyOwner | null; ready: boolean }) {
   const say = useWords("money", MONEY), o = useOwner(), [entering, setEntering] = useState(false), { nowMs, simulated } = useNow(), status = o.account?.status, grant = status?.grant ?? null, account = (grant?.smartAccount ?? "") as `0x${string}`, session = o.account?.session ?? null;
   const { dollars, wei } = pocketsOf(status), usd = amount(plan.price), cost = { usd, days: plan.days }, until = plan.until === null ? "" : day(plan.until * 1000, nowMs), free = freeAs(plan.freeDays);
-  const inApp = typeof navigator !== "undefined" && isAndroidAuthWebView(navigator.userAgent);
+  const inApp = typeof navigator !== "undefined" && inOurApp(navigator.userAgent);
 
   // Whose hand signs: the sign-in that owns this account, or the key this browser keeps for this very account. The engine looks once more.
   const hand = whoSigns({ server: knownAccount(o.account), saved: null, signIn: privyOwner?.account.address ?? null, session: privyEnabled() && !!session?.address }), here = hand.hand === "key" && typeof window !== "undefined" ? loadGrant("spot") : null;

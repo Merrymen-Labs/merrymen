@@ -2,7 +2,8 @@
 /** WHAT THE WALLET WOULD SIGN, read before it opens; and what is on its way, said as what it is. */
 import type { RefObject } from "react";
 import { displaySolanaAmount } from "@/lib/solana-amounts";
-import { Aside, Bow, Gold, Plate, Say } from "../../../../kit";
+import { Aside, Gold, Plate, Say } from "../../../../kit";
+import { KnownBow } from "../../../../parts/known-bow";
 import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, secondsUntil } from "../../../../logic/solana-permission";
 import type { SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { ACTION_NAMES, kindName, OWNER_PENDING_STUCK_MS, reviewedEffect, type SolanaOwnerActionsState } from "../../../../logic/useSolanaOwnerActions";
@@ -20,7 +21,7 @@ export function Review({ a, card }: { a: SolanaOwnerActionsState; card: RefObjec
     <p className="hut-line">{r.fee ? say("fee", { fee: r.fee, max }) : say("feeNone")}</p>
     {r.required && <p className="hut-line">{r.held ? say("needs", { n: r.required, held: r.held }) : say("needsOnly", { n: r.required })}</p>}
     <p className="hut-line hut-loud hut-secs" role="timer">{say("left", { time: secondsUntil(r.deadline) })}</p>
-    <Bow onDraw={a.signReview} busy={a.busy} disabled={a.cannotSignReview && !a.busy}>{say("sign")}</Bow>
+    <KnownBow what="out" onDraw={a.signReview} busy={a.busy} disabled={a.cannotSignReview && !a.busy}>{say("sign")}</KnownBow>
     <Told d={a} />
     <Aside onPress={a.discardReview} disabled={a.busy}>{say("discard")}</Aside>
   </section>;

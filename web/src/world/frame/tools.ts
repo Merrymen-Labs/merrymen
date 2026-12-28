@@ -117,7 +117,7 @@ export class Cord {
     }
     if (!this.pull && this.yank <= 0 && end.y < rest - 20) { end.y = rest - 20; end.py = end.y; }
     if (calm) b.forEach((p, i) => { p.x = p.px = 62; p.y = p.py = top - 6 + i * this.len; });
-    let d = `M${f1(b[0]!.x)} ${f1(b[0]!.y)}`; for (let i = 1; i < n; i++) { const p = b[i]!, q = b[i + 1]!; d += `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}`; } d += `L${f1(end.x)} ${f1(end.y)}`; for (const p of this.paths) p.set(d);
+    let d = `M${f1(b[0]!.x)} ${f1(b[0]!.y - 90)}V${f1(b[0]!.y)}`; /* up past the clock of a phone, whose bar is above this box */ for (let i = 1; i < n; i++) { const p = b[i]!, q = b[i + 1]!; d += `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}`; } d += `L${f1(end.x)} ${f1(end.y)}`; for (const p of this.paths) p.set(d);
     const a = clamp(Math.atan2(end.x - b[n - 2]!.x, end.y - b[n - 2]!.y), -0.6, 0.6); this.handle.set(`translate(${f1(end.x)} ${f1(end.y)}) rotate(${f1((-a * 180) / Math.PI)})`);
   }
 }

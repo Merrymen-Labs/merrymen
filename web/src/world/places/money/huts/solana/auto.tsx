@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { displaySolanaAmount } from "@/lib/solana-amounts";
 import { useOwner } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
-import { Bow, Gold, Plate, Say } from "../../../../kit";
+import { Gold, Plate, Say } from "../../../../kit";
+import { KnownBow } from "../../../../parts/known-bow";
 import { useMyLook } from "../../../../logic/looks";
 import { useSolanaAutomation } from "../../../../logic/useSolanaAutomation";
 import type { SolanaDesk } from "../../../../logic/useSolanaDesk";
@@ -37,7 +38,7 @@ export function Auto({ d }: { d: SolanaDesk }) {
       <Seesaw share={share} live={on && d.workerOnline} left={share === null ? "USDG" : `${Math.round((100 - share) * 100) / 100}% USDG`} right={share === null ? "SOL" : `${share}% SOL`} slug={o.mineSlug ?? d.binding!.owner} look={mine.look ?? undefined} />
       <p className="hut-line" role="status">{say(!on ? "autoRests" : !d.workerOnline ? "autoNobody" : real ? "autoRunsReal" : "autoRuns")}</p>
       <Numbers caps={caps} disabled={a.busy} hint={say("touch")} untyped={say("untyped")}>{(w) => say.with("autoSay", { target: w("target"), threshold: w("threshold"), size: w("size"), interval: w("interval") })}</Numbers>
-      {!on ? <Bow onDraw={() => keep(true)} busy={a.busy} disabled={a.busy}>{say("autoStart")}</Bow>
+      {!on ? <KnownBow what="permission" onDraw={() => keep(true)} busy={a.busy} disabled={a.busy}>{say("autoStart")}</KnownBow>
         : <div className="hut-boards">{changed && <Plate onPress={() => keep(true)} busy={a.busy}>{say("autoKeep")}</Plate>}<Plate onPress={() => keep(false)} busy={a.busy}>{say("autoStop")}</Plate></div>}
       {on && changed && !a.busy && <Golds small><Gold small onPress={undo}>{say("autoUndo")}</Gold></Golds>}
       <Told d={a} />

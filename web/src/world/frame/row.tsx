@@ -1,13 +1,15 @@
 "use client";
 /** THE ROW: four places and, between them, him. At Home you talk to him there; everywhere else he brings you home. */
 import { useEffect, useRef, type ReactNode } from "react";
+import { feel } from "@/lib/shell";
 import { Art, Face, type ArtName } from "../kit";
 import { cx, Touch } from "../kit/touch";
 import { useFrame } from "./frame";
 import { Feather, Horn, HORN_BOX, HTML, onBeat, QUILL_BOX, type HornState } from "./tools";
 
+const felt = () => feel("tap");
 function Spot({ href, art, name, here, tour }: { href: string; art: ArtName; name: string; here: boolean; tour: string }) {
-  return <span data-tour={tour}><Touch href={href} className={cx("fspot", here && "is-here")} current={here ? "page" : undefined} sound="wood"><Art name={art} size={38} /><span className="fspot-n">{name}</span></Touch></span>;
+  return <span data-tour={tour}><Touch href={href} className={cx("fspot", here && "is-here")} current={here ? "page" : undefined} sound="wood" onPress={felt}><Art name={art} size={38} /><span className="fspot-n">{name}</span></Touch></span>;
 }
 
 export type RowWords = { market: string; agents: string; money: string; settings: string; home: string; row: string };
@@ -29,7 +31,7 @@ function HomeFace({ name, slug, look, onHold, letter }: { name: string; slug: st
   const t = useRef<ReturnType<typeof setTimeout> | null>(null), held = useRef(false), end = () => { if (t.current) clearTimeout(t.current); t.current = null; };
   useEffect(() => end, []);
   return <span className="fhome" onPointerDown={() => { held.current = false; if (onHold) t.current = setTimeout(() => { held.current = true; onHold(); }, 420); }} onPointerUp={end} onPointerCancel={end} onPointerLeave={end} onClickCapture={(e) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false; } }} onContextMenu={(e) => { if (held.current) e.preventDefault(); }}>
-    <Touch href={letter ? "/agent" : "/home"} className="fspot fspot-home" sound="wood" label={letter?.long}><Face slug={slug} look={look} size={62} drawn />{letter && <span className="fletter" aria-hidden="true"><Art name="letter" size={30} /></span>}<span className="fspot-n">{letter?.short ?? name}</span></Touch>
+    <Touch href={letter ? "/agent" : "/home"} className="fspot fspot-home" sound="wood" label={letter?.long} onPress={felt}><Face slug={slug} look={look} size={62} drawn />{letter && <span className="fletter" aria-hidden="true"><Art name="letter" size={30} /></span>}<span className="fspot-n">{letter?.short ?? name}</span></Touch>
   </span>;
 }
 

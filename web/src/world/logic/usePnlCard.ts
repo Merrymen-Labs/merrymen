@@ -8,6 +8,7 @@
  * owner presses. The server draws the picture and refuses one it cannot verify.
  */
 import { useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { canShare, shareOut, shellOf } from "@/lib/shell";
 
 /** The same reason in one word, for whoever says it in words of their own. */
 export type CardWhy = "gone" | "unproven" | "failed" | "slow" | "unread" | "offline" | "unshown";
@@ -20,13 +21,6 @@ const WHY = new Map<string, CardWhy>([
 const DONE = new Map<string, CardDone>([["Could not share this image. Use Download PNG instead.", "notShared"], ["Could not copy this image. Use Download PNG instead.", "notCopied"], ["Image copied.", "copied"]]);
 
 type CardState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "image"; url: string; blob: Blob };
-
-/** Feature-detect the system share sheet for this exact PNG: desktop browsers
- *  that share links but not files (or no share sheet at all) get no button. */
-function canShareFile(file: File | null): file is File {
-  if (!file || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return false;
-  try { return navigator.canShare({ files: [file] }); } catch { return false; }
-}
 
 /** The owner closing the share sheet is a choice, not a failure to report.
  *  Compared by name so a rejection from another realm still matches. */
@@ -115,7 +109,9 @@ export function usePnlCard({ tradeId, symbol, onClose }: {
   // the owner presses them. Each is offered only where the browser can take a
   // file; Download stays the fallback that works everywhere.
   const file = useMemo(() => state.kind === "image" ? new File([state.blob], filename, { type: "image/png" }) : null, [state, filename]);
-  const shareable = useMemo(() => canShareFile(file), [file]);
+  // Asked for this exact PNG: desktop browsers that share links but not files
+  // (or no share sheet at all) get no button.
+  const shareable = useMemo(() => !!file && canShare(file), [file]);
   const copyable = typeof ClipboardItem === "function" && typeof navigator.clipboard?.write === "function";
   const offer = (run: () => Promise<void>, failure: string, success = "", quiet = dismissed) => {
     if (state.kind !== "image") return;
@@ -139,7 +135,7 @@ export function usePnlCard({ tradeId, symbol, onClose }: {
       (error: unknown) => { if (!quiet(error)) report(failure); });
   };
   const share = () => {
-    if (file) offer(async () => navigator.share({ files: [file], title: `${symbol} P&L` }),
+    if (file) offer(async () => shareOut({ files: [file], title: `${symbol} P&L` }),
       "Could not share this image. Use Download PNG instead.", "", shareDismissed);
   };
   const copy = () => {
@@ -152,7 +148,8 @@ export function usePnlCard({ tradeId, symbol, onClose }: {
   /** The picture's own load and error. Nothing may be shared, copied or printed before `loaded`. */
   const onImageLoad = () => setLoaded(true);
   const onImageError = () => setState({ kind: "error", message: "The image could not be displayed. Please try again." });
-  const print = () => window.print();
+  /** Null in our phone apps: a web view prints nothing. */
+  const print = shellOf(globalThis.navigator?.userAgent ?? "") ? null : () => window.print();
   /** What the last press came to, and only while the picture it was about is still the one shown. */
   const outcome = state.kind === "image" && notice?.url === state.url ? notice.text : "", done: CardDone = DONE.get(outcome) ?? "", why: CardWhy | null = state.kind === "error" ? WHY.get(state.message) ?? "failed" : null;
 

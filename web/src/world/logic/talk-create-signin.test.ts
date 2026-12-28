@@ -103,7 +103,7 @@ describe("each page runs on the one logic", () => {
     runsOn("world/places/home/hills/picture.tsx", "world/logic/usePnlCard.ts", " = usePnlCard({ tradeId, symbol: name, onClose })", [
       "/api/pnl?trade=",
       "node.showModal()",
-      "navigator.share(",
+      "shareOut(",
       "navigator.clipboard.write(",
       "URL.revokeObjectURL(",
       "press < reported.current",

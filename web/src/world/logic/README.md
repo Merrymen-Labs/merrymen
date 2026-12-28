@@ -433,7 +433,7 @@ Say before the press that choosing a file **is** the change, and that everybody 
 | `onImageLoad`, `onImageError` | `() => void` | The picture's own two events |
 | `loaded` | `boolean` | Nothing may be downloaded, shared, copied or printed before this |
 | `filename` | `string` | For the download link: `href={state.url} download={filename}` |
-| `shareable`, `share`, `copyable`, `copy`, `print` | `boolean`, `() => void`, … | Draw Share and Copy only where they work |
+| `shareable`, `share`, `copyable`, `copy`, `print` | `boolean`, `() => void`, … | Draw Share, Copy and Print only where they work: `print` is null in our phone apps |
 | `tryAgain` | `() => void` | With `error` |
 | `outcome` | `string` | What the last press came to. Its `role="status"` is there from the start, empty |
 
@@ -2008,8 +2008,15 @@ The rules under "For all of them" hold here too. These hooks sign, send and stop
 | "Your permission is from before the last change" | `resignPromptApplies` from `@/terminal/resign-prompt-state`; Home's note asks it (`places/home/notes.tsx`) |
 | Gloam, in and out | [`useGloamFunding`, `useGloamWithdrawal`](#usegloamfunding-and-usegloamwithdrawal-gloam) |
 | the bowl | [`useEnergyNote`](#useenergynote-the-bowl) |
+| a bow that sends money away or signs a permission | [`useKnown`](#useknown-is-it-them) |
 
 The two pockets of the Money page are not in here: they are `account.status.balances`, where a part that was not read is null.
+
+---
+
+### `useKnown`: is it them
+
+In our own phone app the phone asks for a face or a code before money leaves, before a new permission is signed and before a key is shown. A bow that does one of the first two is a `KnownBow` (`parts/known-bow.tsx`) with `what="out"` or `what="permission"`, and `parts/known-bow.test.ts` asks every other bow why it is none. Anything else that has to ask takes `known(what, go)` around what it does. In a browser, and on a phone without a lock, `go` simply runs. When the phone did not know them `go` does not run, and `no` is the sentence to show in a `role="alert"`; it goes with the next try. `asking` is for `busy`. It is a lock on the screen and proves nothing: the server never hears of it.
 
 ---
 
