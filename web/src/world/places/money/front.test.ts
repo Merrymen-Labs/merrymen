@@ -34,6 +34,11 @@ describe("an open chest", () => {
     await front({ status: { balances: dry, gasSponsored: true } }, (p) => hasNot(p, "I can't pay the network fee"));
     await front({ rule: "live-not-enabled", status: { mode: "paper", balances: dry }, equity: 1014 }, (p) => hasNot(p, "I can't pay the network fee"));
   });
+  it("where Merrymen pays the network there is one currency, and ETH only where some lies in it", async () => {
+    const paid = (ethWei: string | null) => ({ status: { gasSponsored: true, balances: { ethWei, cashUsdg: "11400000", vaultUsdg: "0" } } });
+    for (const none of ["0", null]) await front(paid(none), (p) => { has(p, "$11.40", "Dollars"); hasNot(p, "ETH"); });
+    await front(paid("1200000000000000"), (p) => has(p, "$11.40", "0.0012", "ETH for fees"));
+  });
   it("money that left is said, with the time it was noticed and the way to stop", () => front({ news: { moved: { usd: 4.2, way: "out", atMs: NOW - 60_000 } } }, (p) => { has(p, "that $4.20 left the account. If that wasn't you, stop me and look now."); assert.ok(p.find("stop me")); }));
   it("practice money is not called what it looks after", () => front({ rule: "live-not-enabled", status: { mode: "paper" }, equity: 1014 }, (p) => { has(p, "real money here", "$1,014.00", "not real money"); hasNot(p, "what Robin looks after"); }));
 });

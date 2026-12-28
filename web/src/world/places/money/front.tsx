@@ -38,7 +38,9 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   // What somebody sent away from here a moment ago is no riddle to them.
   const mineOut = moved?.way === "out" && wasSent(moved, status?.grant?.smartAccount); useEffect(() => { if (mineOut) seen("left"); }, [mineOut]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useTouched((id) => { const to = who !== "own" ? null : id === "chest" ? "/deposit" : id === "eth" ? "/deposit#ether" : id === "belt" || id === "wall" ? "/limits" : null; if (!to) return false; f.go(to); return true; });
+  /** Where Merrymen pays the network there is one currency in here, and a nought of another would only send somebody on an errand. */
+  const ether = status?.gasSponsored !== true || !!wei;
+  useTouched((id) => { const to = who !== "own" ? null : id === "chest" || (id === "eth" && !ether) ? "/deposit" : id === "eth" ? "/deposit#ether" : id === "belt" || id === "wall" ? "/limits" : null; if (!to) return false; f.go(to); return true; });
 
   // On a phone everything else comes instead of the boards, so that it can be seen whole; beside the world there is room for both.
   const rest = more && !f.wide && who !== "reading";
@@ -50,9 +52,9 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   return <>
     {/* The number stands in the sky where the window is as high as the phone. Where the bars of a browser take their part he and the chest need all of the picture, and the number is the first line of the hill: the stylesheet decides, so that it is right before anything was measured. */}
     {worth && !rest && <InSky className="mny-sky">{number}<p className="mw-air mny-under">{about}</p></InSky>}
-    {who === "own" && !f.low && !rest && <><Pin at="chest" up={-0.26} dx={6} keep={6} else={{ x: 0.5, y: 0.94 }}><Label grows big={usd(dollars)} small={say("dollars")} /></Pin><Pin at="eth" up={-0.18} dx={-8} keep={6} else={{ x: 0.2, y: 0.94 }}><Label big={ethText(wei)} small={say("fees")} low={noFee} /></Pin></>}
+    {who === "own" && !f.low && !rest && <><Pin at="chest" up={-0.26} dx={6} keep={6} else={{ x: 0.5, y: 0.94 }}><Label grows big={usd(dollars)} small={say("dollars")} /></Pin>{ether && <Pin at="eth" up={-0.18} dx={-8} keep={6} else={{ x: 0.2, y: 0.94 }}><Label big={ethText(wei)} small={say("fees")} low={noFee} /></Pin>}</>}
     <OnHill label={say("title")} className="mny mny-front">
-      {worth && !rest && <div className="mny-here"><div>{number}<p>{about}</p></div>{who === "own" && <p className="mny-pockets"><span><b>{usd(dollars)}</b> {say("dollars")}</span><span data-low={noFee || undefined}><b>{ethText(wei)}</b> {say("fees")}</span></p>}</div>}
+      {worth && !rest && <div className="mny-here"><div>{number}<p>{about}</p></div>{who === "own" && <p className="mny-pockets"><span><b>{usd(dollars)}</b> {say("dollars")}</span>{ether && <span data-low={noFee || undefined}><b>{ethText(wei)}</b> {say("fees")}</span>}</p>}</div>}
       {rest ? <><Say size="m">{say("rest")}</Say><More who={who} /></> : who === "reading" ? <Mist>{say("reading")}</Mist>
         : who === "unread" ? <><Trouble onRetry={o.refreshAccount} busy={o.accountBusy} retry={say("retry")}>{say("unread")}</Trouble></>
         : who === "out" ? <><Say>{say("signedOut")}</Say><Boards><Plate href="/create">{say("connect")}</Plate></Boards></>
