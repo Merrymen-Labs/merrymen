@@ -964,8 +964,11 @@ far behind the chain it is and when it last measured the pools, and `finder_mark
 
 What it finds is shown and used only where the same switch is set: `MERRYMEN_FINDER=1`
 on `web` puts its coins into the Market, and on the orchestrator it lays them into
-`coins.json` in the fleet's home, which the agents' search for coins reads while it is
-under a minute old. Without the switch, or without a fresh reading, both work as before.
+`coins.json` in the fleet's home, and the last trades of each coin an agent could buy into
+`coin-reviews/` beside it. While the list is under a minute old, agents take the coins they
+may buy, and the candles and trades of a review, from there, and ask no outside index about
+them. Every rule for buying stays the same. Without the switch, without a fresh reading, or
+before the finder has watched a whole day, both work as before.
 
 The optional Solana worker uses an explicit, separate `start:solana` role;
 none of the RH roles starts it. Its hosted guard requires

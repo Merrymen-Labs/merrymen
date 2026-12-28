@@ -112,6 +112,14 @@ test("one bad coin spoils nobody's try-out, and a pool of another kind is not kn
   assert.deepEqual([1, 2, 3, 4].map((i) => got.get(i)![0]), ["yes", "no", "unknown", "unknown"]);
   assert.equal((await trySales(market(() => "ok"), [{ ...v3(5, COIN), pool: { ...v3(5, COIN).pool!, quote: CASH.WETH.toLowerCase() } }], null)).get(5)![0], "unknown", "without a price of ether nobody knows what ten dollars are");
 });
+test("the sale is tried in the pool agents go through, unless next to nothing is in it", async () => {
+  const main = v3(1, COIN), inPool = async (way: CoinToCheck["way"]) => {
+    const fees = new Set<string>(), line = market(() => "ok"), now = line.now;
+    await trySales({ now: (calls) => { fees.add(JSON.stringify(calls).includes("2710".padStart(64, "0")) ? "1%" : "0.3%"); return now(calls); } }, [{ ...main, way }], null);
+    return [...fees];
+  }, way = { pool: addr(0xb1), fee: 0.01, quote: USDG, sizeUsd: 30_000, madeAt: null };
+  assert.deepEqual([await inPool(way), await inPool({ ...way, sizeUsd: 6 }), await inPool({ ...way, sizeUsd: null }), await inPool(null), await inPool(undefined)], [["1%"], ["0.3%"], ["0.3%"], ["0.3%"], ["0.3%"]]);
+});
 test("the chain's answer must have the shape that was asked for", () => {
   assert.equal(blocksOf([block(1, 1, [[true]])], [2]), null);
   assert.equal(blocksOf([{ number: "0x1", timestamp: "0x1", calls: [{}] }], [1]), null);

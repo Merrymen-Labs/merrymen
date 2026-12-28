@@ -419,7 +419,8 @@ import {
   resolveBitquery,
 } from "./discovery";
 import { gatewayTokenForDiscovery } from "./venues/bitquery";
-import { finderOn, finderPools } from "./coin-file";
+import { finderOn, finderPools, finderTape } from "./coin-file";
+import { reviewLegs } from "./coin-review-file";
 import { createFastLane } from "./fast-lane";
 import { processFlowPort } from "./flow-broker";
 import { tellSupervisorOfNews } from "./ledger-news";
@@ -1231,7 +1232,8 @@ async function main() {
         noteEarlyDiscovery(result.early);
       }
       return true;
-    } catch {
+    } catch (e) {
+      console.log(`[trench] discovery failed: ${errorText(e)}`);
       trenchNotice(current.agentId, "Autonomous discovery could not verify its pool or custody data. Retrying; no new token authorized.");
       return false;
     }
@@ -1246,13 +1248,15 @@ async function main() {
     if (!newEvidence && (autoTrenchRefresh.busy() || Date.now() < autoTrenchNext)) return;
     autoTrenchRefresh.request();
   }
-  const trenchTapeReader = new TrenchTapeReader();
+  const trenchTapeReader = new TrenchTapeReader(undefined, undefined, undefined, () => finderTape(Math.floor(Date.now() / 1000)));
   let trenchTapeAt = 0;
   let trenchTapeRequestedAt = 0;
   let trenchTapePending = false;
   let lastTrenchFeedHealth = "";
   /** The last refresh read no page at all and nothing fresh is left from before. */
   let trenchFeedDown = false;
+  /** The coins and pools the last refresh offered. */
+  let lastTrenchOffer = "";
   // A notice is written on CHANGE, and a notice that cleared and came back
   // within half an hour is the same notice, not a new event (TrenchNoticeGate):
   // an outage flickering the desk notice must not fill the events table.
@@ -1264,7 +1268,7 @@ async function main() {
   }
   function refreshTrenchTape() {
     trenchTapeReader.setDiscoveryFocus(cfg.discoveryFocus);
-    if (trenchTapePending || Date.now() - trenchTapeRequestedAt < 60_000) return;
+    if (trenchTapePending || Date.now() - trenchTapeRequestedAt < trenchTapeReader.everyMs) return;
     trenchTapePending = true;
     trenchTapeRequestedAt = Date.now();
     void trenchTapeReader.refresh().then(result => {
@@ -1282,14 +1286,22 @@ async function main() {
       // Early candidates are answered by their own screen, with its own words.
       for (const s of trenchTapeReader.earlyScreenedOut()) funnel.note(s.tokenAddress, null, earlyFunnelOf({ kind: "screen", reason: s.reason }));
       // Discovery otherwise runs against the preceding tape and then waits a
-      // full minute even though a new tape has just arrived.
-      refreshAutoTrench(true);
+      // full minute even though a new tape has just arrived. But our own list
+      // comes three times a minute, and the same coins again are no news: the
+      // chain is asked about those once a minute, as ever.
+      const offer = result.pools.map((p) => `${p.tokenAddress}:${p.poolId}`).sort().join();
+      refreshAutoTrench(!result.providers.includes("own-finder") || offer !== lastTrenchOffer);
+      lastTrenchOffer = offer;
     }).catch(() => {
       // No provider URL or response body: those may contain credentials.
       console.warn("[trencher] Market tape refresh failed; retaining the last tape within its freshness limit.");
       buyNotes.searched(null);
     }).finally(() => { trenchTapePending = false; });
   }
+  // Our own list is a file and new every twenty seconds, whatever the pace of the rounds. The index is asked by a round only, as ever.
+  setInterval(() => {
+    if (trenchTapeReader.everyMs < 60_000 && active && grantTrencher(active.grant) && cfg.strategy === "trencher" && cfg.trencherFastEnabled) refreshTrenchTape();
+  }, 5_000).unref();
   const freshTrenchTape = () => {
     const snapshot = trenchTapeReader.snapshot();
     trenchTapeAt = snapshot.observedAt;
@@ -1491,7 +1503,10 @@ async function main() {
   const tgLook = createCoinLook({
     own: () => (active ? bookAddresses(active.grant, active.grant.smartAccount) : []),
     held: (a) => (tgHeld.has(a) ? { name: tgHeld.get(a) ?? null } : null),
-    tokenPools: readTokenPools,
+    tokenPools: async (a) => {
+      const own = finderPools(Math.floor(Date.now() / 1000))?.filter((p) => p.tokenAddress === a);
+      return own?.length ? own : readTokenPools(a);
+    },
     // Through the governed mainnet client, like every identity read; asked for
     // FRESH each time because setMainnetRpc can swap it.
     getCode: (a) => mainnetClient().getCode({ address: a }),
@@ -15494,7 +15509,8 @@ async function main() {
                 // clocks, which is a fault rather than a slow feed.
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 const evidence = await Promise.race([
-                  readPoolEvidence(tape.poolId, focus.token, legsMs).catch(() => null),
+                  // A coin of our own list is read out of our own finder's file (coin-review-file.ts), where there is one.
+                  readPoolEvidence(tape.poolId, focus.token, legsMs, tape.own ? reviewLegs(focus.token, trenchTapeReader.observedAtOf(tape)) ?? undefined : undefined).catch(() => null),
                   new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), legsMaxMs); }),
                 ]).finally(() => { if (timer) clearTimeout(timer); });
                 // The compact copy (pool-evidence.ts brainEvidence): the manager

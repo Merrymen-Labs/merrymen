@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseTrades, parsePriceBars, summarizeEvidence, readPoolEvidence, brainEvidence, publicEvidence, FIVE_MINUTE_EVIDENCE_CAVEAT, SELL_CONCENTRATION } from './pool-evidence';
+import { parseTrades, parsePriceBars, summarizeEvidence, readPoolEvidence, brainEvidence, publicEvidence, FIVE_MINUTE_EVIDENCE_CAVEAT, SELL_CONCENTRATION, type MarketTrade } from './pool-evidence';
 import { resetGeckoFeedsForTest, type GeckoPool } from './geckoterminal';
 import { trenchBrainSignals } from '../trencher-brain';
 const token = '0x' + '1'.repeat(40), quote = '0x' + '2'.repeat(40);
@@ -126,6 +126,29 @@ test('the Brain copy: windows first, bars newest first, caveat, no ids, and it f
     buys24h: 99999, sells24h: 99999, buyers24h: 99999, buckets: { m5: bucket, h1: bucket, h6: bucket, h24: bucket }, createdAt: 1 } as GeckoPool;
   const technical = `${trenchBrainSignals(tape, now, 1234567.89).technical}\n${copy}`;
   assert.ok(technical.length <= 2400, `${technical.length} characters: the manager would lose the tail`);
+});
+
+test('evidence of our own finder names its source and what it covers, fits too, and counts people as the finder does', async () => {
+  const end = Math.floor(now / 1000 / 300) * 300, NOBODY = `0x${'0'.repeat(40)}`;
+  const bars = Array.from({ length: 24 }, (_, i) => ({ time: end - (24 - i) * 300, open: 0.0001234567 + i * 1e-7, high: 0.0001334567 + i * 1e-7, low: 0.0001134567 + i * 1e-7, close: 0.0001284567 + i * 1e-7, volume: 123456.789 + i }));
+  const trades = Array.from({ length: 300 }, (_, i) => flow(`t${i}`, 5 + i * 12, i % 3 ? 'buy' : 'sell', 1234.5678 + i, W(1 + (i % 140))));
+  const of = (data: MarketTrade[]) => readPoolEvidence(quote, token, 1000, { own: true, candles: async () => ({ failed: false, observedAt: now, data: bars }), trades: async () => ({ failed: false, observedAt: now, data }) });
+  const copy = brainEvidence(await of(trades), now), said = JSON.parse(copy);
+  assert.match(said.source, /Merrymen's own read/); assert.match(said.caveat, /all pools of the coin.*Bar prices: its deepest pool/); assert.doesNotMatch(copy, /indexed|GeckoTerminal|0x/);
+  const day = { changePct: -123.456, volumeUsd: 12345678.91, buys: 99999, sells: 99999, buyers: 99999, sellers: 99999 }, none = { changePct: null, volumeUsd: null, buys: null, sells: null, buyers: null, sellers: null };
+  const tape = { own: true, tokenAddress: token, poolAddress: quote, poolId: quote, dex: 'uniswap-v3-robinhood', name: 'X / USDG 1%', priceUsd: 0.000123, reserveUsd: 12345678.91, fdvUsd: 123456789.12, volume24hUsd: 12345678.91, change24hPct: -123.456, change1hPct: -123.456,
+    buys24h: 99999, sells24h: 99999, buyers24h: 99999, buckets: { m5: { ...none, changePct: -123.456, volumeUsd: 12345678.91 }, h1: day, h6: none, h24: { ...day, sellers: null } }, createdAt: 1 } as GeckoPool, signals = trenchBrainSignals(tape, now, 1234567.89);
+  assert.ok(`${signals.technical}\n${copy}`.length <= 2400, `${signals.technical.length + copy.length + 1} characters`);
+  for (const s of Object.values(signals)) { assert.match(s, /all pools of the coin; poolAddress, reserve: the pool an order takes/); assert.doesNotMatch(s, /GeckoTerminal/); }
+  // The newest of twelve trades has nobody yet, and behind one there is nobody at all.
+  const few = Array.from({ length: 12 }, (_, i) => flow(`f${i}`, 10 + i, i < 6 ? 'buy' : 'sell', 100, i === 0 ? null : i === 11 ? NOBODY : W(i))), w = (await of(few)), row = summarizeEvidence(w, now).tradeWindows!.m5!;
+  assert.deepEqual([row.trades, row.distinctBuyers, row.distinctSellers, row.topSellerSharePctOfSellUsd], [12, 5, 5, 16.7]);
+  assert.equal(summarizeEvidence({ ...w, own: undefined }, now).tradeWindows!.m5!.distinctBuyers, null, 'the index names everybody or is not believed');
+  assert.equal(summarizeEvidence(await of(few.map((t, i) => (i < 3 ? { ...t, wallet: null } : t))), now).tradeWindows!.m5!.distinctBuyers, null, 'three of twelve open: not known');
+  // A sale of 20,000 dollars whose person is not known yet, or behind which there is nobody, beside forty small ones: no small seller is called the largest.
+  const small = Array.from({ length: 40 }, (_, i) => flow(`s${i}`, 60 + i, i % 2 ? 'sell' : 'buy', 50, W(i))), top = async (usd: number, who: string | null) => summarizeEvidence(await of([flow('big', 20, 'sell', usd, who), ...small]), now).tradeWindows!.m5!;
+  for (const who of [null, NOBODY]) { const m = await top(20_000, who); assert.deepEqual([m.sellUsd, m.distinctSellers, m.sellFlowMaterial, m.topSellerSharePctOfSellUsd, m.topSellerSharePctOfWindowUsd], [21_000, 20, true, null, null], String(who)); }
+  assert.equal((await top(20_000, W(99))).topSellerSharePctOfSellUsd, 95.2); assert.equal((await top(40, null)).topSellerSharePctOfSellUsd, 4.8, 'too small to be the largest');
 });
 
 test('a client never receives the trade senders; the web route and the five-minute view say so', () => {

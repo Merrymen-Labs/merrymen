@@ -6,7 +6,7 @@ import { barsOfSeen, coinAddress, inTurn, waysOfSeen, isNew, isTrending, rowsOfS
 
 const NOW = 1_800_000_000, SOL = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 let n = 0;
-const coin = (o: Partial<CoinNow> = {}): CoinNow => ({ coinId: ++n, chain: CHAINS.robinhood, address: `0x${n.toString(16).padStart(40, "0")}`, symbol: `C${n}`, name: null, picture: null, class: "meme", launchpad: null, creator: null, price: 0.001234567891, priceAt: NOW - 5, change5m: null, change1h: 0.05, change24h: null, usd5m: null, usd1h: 1_000, usd24h: null, buys1h: 9, sells1h: 3, buyers1h: 7, sellers1h: 2, buyers24h: null, sizeUsd: 50_000, valueUsd: null, madeAt: NOW - 3_600, holders: null, topTen: null, facts: { sell: "yes", mint: "no", stop: "no", lock: "unknown" }, factsAt: null, secondPrice: null, secondAt: null, agree: "unknown", ...o });
+const coin = (o: Partial<CoinNow> = {}): CoinNow => ({ coinId: ++n, chain: CHAINS.robinhood, address: `0x${n.toString(16).padStart(40, "0")}`, symbol: `C${n}`, name: null, picture: null, class: "meme", launchpad: null, creator: null, price: 0.001234567891, priceAt: NOW - 5, change5m: null, change1h: 0.05, change24h: null, usd5m: null, usd1h: 1_000, usd24h: null, buys1h: 9, sells1h: 3, buyers1h: 7, sellers1h: 2, buys24h: null, sells24h: null, buyers24h: null, sizeUsd: 50_000, valueUsd: null, madeAt: NOW - 3_600, holders: null, topTen: null, facts: { sell: "yes", mint: "no", stop: "no", lock: "unknown" }, factsAt: null, secondPrice: null, secondAt: null, agree: "unknown", ...o });
 const solana = (o: Partial<CoinNow> = {}) => { const c = coin(o); return { ...c, chain: CHAINS.solana, address: o.address ?? `${"A".repeat(40)}${n}` }; };
 
 test("an address on Solana keeps its capitals, and what is no address is none", () => {

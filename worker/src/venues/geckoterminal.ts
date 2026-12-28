@@ -367,6 +367,12 @@ export interface GeckoPool {
   buckets: Record<GeckoWindow, GeckoBucket>;
   /** Unix seconds the pool was created, or null when unparseable. */
   createdAt: number | null;
+  /**
+   * From our own coin finder and not from the index (coin-file.ts): volumes,
+   * trades and buyers are those of the coin in ALL its pools, while the pool and
+   * its reserve are the one an order would go through.
+   */
+  own?: true;
 }
 
 /**

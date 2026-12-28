@@ -203,8 +203,8 @@ export interface CoinLook {
    * Which read answered, for the log line every coin post gets (never the
    * address): `free` (its own money, cash, energy, a stock, a holding: no
    * read), `cache` (a definite answer from the last 30 minutes), `chain` (the
-   * presence probe or the multicall), `geckoterminal`, `dexscreener`. Absent
-   * when nothing answered (`unknown`).
+   * presence probe or the multicall), `finder` (our own coin finder's list),
+   * `geckoterminal`, `dexscreener`. Absent when nothing answered (`unknown`).
    */
   source?: CoinLookSource;
   /** Public index snapshot only. A quick look is not a Brain decision or a safety check. */
@@ -214,7 +214,7 @@ export interface CoinLook {
 export interface CoinResearch {
   /** When the index answered. Caches retain this timestamp. */
   observedAtMs: number;
-  source: "geckoterminal" | "dexscreener";
+  source: "finder" | "geckoterminal" | "dexscreener";
   priceUsd?: number;
   liquidityUsd?: number;
   fdvUsd?: number;
@@ -268,7 +268,7 @@ export type TgPublicFact =
   | { kind: "unavailable"; topic: "coin" | "trades" | "calculation" };
 
 /** See CoinLook.source. */
-export type CoinLookSource = "free" | "cache" | "chain" | "geckoterminal" | "dexscreener";
+export type CoinLookSource = "free" | "cache" | "chain" | "finder" | "geckoterminal" | "dexscreener";
 
 /** A nomination request. Nothing else crosses into trading. */
 export interface Nomination {

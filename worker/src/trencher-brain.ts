@@ -37,6 +37,15 @@ const LEAN_PAGES: ReadonlySet<string> = new Set(["trending_pools:1", "trending_p
 export const LEAN_COINS_A_MINUTE = 2;
 const NOMINATED_PREFIX = "nominated:";
 const EARLY_PREFIX = "early:";
+/** Our own list is a file, laid down every twenty seconds: it is read that often, and the index once a minute. */
+export const OWN_TAPE_EVERY_MS = 20_000, INDEX_TAPE_EVERY_MS = 60_000;
+/** The page our own list is kept as. */
+const OWN_PAGE = "own";
+
+/** Why our finder's list offers a coin to nobody: whatever its numbers, an agent could not buy it, or not get rid of it. */
+export type LeftOut = "cannot-sell-again" | "prices-differ" | "no-way-in" | "way-in-unknown";
+/** What our own finder knows now. `at`: until when the chain was read, in milliseconds. `left`: coins it knows and does not offer. */
+export interface OwnTape { at: number; pools: GeckoPool[]; left: readonly { tokenAddress: string; reason: LeftOut }[] }
 
 /** Safe diagnostic codes only; never provider bodies or credential-bearing URLs. */
 const pageFailure = (failure: string | undefined) =>
@@ -126,7 +135,31 @@ export class TrenchTapeReader {
     private fetchPage = fetchGeckoPoolsResult,
     private now = Date.now,
     private fetchToken: (address: string) => Promise<GeckoFetch> = readTokenPoolsResult,
+    /** Our own finder's list while it is fresh, else null: then everything is asked of the index (coin-file.ts finderTape). */
+    private own: () => OwnTape | null = () => null,
   ) {}
+  /** The list the last refresh went by, null when it went by the index, and its coins. */
+  private mine: OwnTape | null = null;
+  private ours: ReadonlySet<string> = new Set();
+  /** When the pages of single coins were last asked for. */
+  private coinsAt = 0;
+
+  /** How long to wait from one refresh to the next. */
+  get everyMs(): number { return this.mine ? OWN_TAPE_EVERY_MS : INDEX_TAPE_EVERY_MS; }
+
+  /** Takes our own list. Whatever the index said before about these coins, and every list of it, goes. */
+  private takeOwn(): boolean {
+    this.mine = this.own();
+    this.ours = new Set(this.mine ? [...this.mine.pools, ...this.mine.left].map(p => p.tokenAddress.toLowerCase()) : []);
+    // The last one goes with it: nothing is bought on a list that is no longer fresh.
+    if (!this.mine) { this.pages.delete(OWN_PAGE); return false; }
+    for (const key of [...this.pages.keys()]) {
+      const coin = [NOMINATED_PREFIX, EARLY_PREFIX].find(p => key.startsWith(p));
+      if (!coin || this.ours.has(key.slice(coin.length))) this.pages.delete(key);
+    }
+    this.pages.set(OWN_PAGE, { pools: this.mine.pools, at: this.mine.at });
+    return true;
+  }
 
   /**
    * THE COINS SOMEBODY NOMINATED GET A PAGE OF THEIR OWN — and nothing more.
@@ -173,7 +206,9 @@ export class TrenchTapeReader {
 
   /** The coins with a page of their own, those somebody asked for first. On the public index: the ones that waited longest. */
   private coinsToRead(): { address: string; nominated: boolean }[] {
-    const coins = [...[...this.nominated].map(address => ({ address, nominated: true })), ...this.earlyToRead().map(address => ({ address, nominated: false }))];
+    // A coin our own list has is not asked for anywhere else.
+    const coins = [...[...this.nominated].map(address => ({ address, nominated: true })), ...this.earlyToRead().map(address => ({ address, nominated: false }))]
+      .filter(c => !this.ours.has(c.address));
     if (!this.lean) return coins;
     const turn = (c: { address: string }) => this.turns.get(c.address) ?? 0;
     const next = coins.sort((a, b) => turn(a) - turn(b)).slice(0, LEAN_COINS_A_MINUTE);
@@ -181,12 +216,19 @@ export class TrenchTapeReader {
     return next;
   }
 
+  private async askCoin(address: string): Promise<GeckoFetch> {
+    const r = await this.fetchToken(address);
+    // With our own list no list of the index is read that would say who answers.
+    if (this.mine && r.provider) this.lean = r.provider !== "coingecko-pro";
+    return r;
+  }
+
   private async readNominated(address: string, failures: string[]): Promise<void> {
     const key = `${NOMINATED_PREFIX}${address}`;
     // The failure names the KIND of page, never the address: these lines are
     // logged, and a coin somebody posted in a group is not log material.
     try {
-      const r = await this.fetchToken(address);
+      const r = await this.askCoin(address);
       if (r.failed) { failures.push(`nominated=${pageFailure(r.failure)}`); return; }
       // Resolved while the read was in flight: the page must not come back.
       if (!this.nominated.has(address)) return;
@@ -229,7 +271,7 @@ export class TrenchTapeReader {
    * that left the asks a moment ago cannot slip on while its page remains.
    */
   earlyPageAddresses(): Set<string> {
-    return new Set([...this.pages.keys()].filter((k) => k.startsWith(EARLY_PREFIX)).map((k) => k.slice(EARLY_PREFIX.length)));
+    return new Set([...[...this.pages.keys()].filter((k) => k.startsWith(EARLY_PREFIX)).map((k) => k.slice(EARLY_PREFIX.length)), ...[...this.early].filter((a) => this.ours.has(a))]);
   }
 
   /** Read only the early pages — what a fresh offer asks for. One request per coin, none for the feeds. */
@@ -247,7 +289,7 @@ export class TrenchTapeReader {
     const key = `${EARLY_PREFIX}${address}`;
     // The kind of page, never the address: these lines are logged.
     try {
-      const r = await this.fetchToken(address);
+      const r = await this.askCoin(address);
       if (r.failed) { failures.push(`early=${pageFailure(r.failure)}`); return; }
       // Left the book while the read was in flight: the page must not come back.
       if (!this.early.has(address)) return;
@@ -313,9 +355,10 @@ export class TrenchTapeReader {
    * failing pool's. Same fresh pages and same rules as `snapshot()`, so this
    * can never disagree with what was actually offered.
    */
-  screenedOut(): { tokenAddress: string; reason: TrenchScreen }[] {
+  screenedOut(): { tokenAddress: string; reason: TrenchScreen | LeftOut }[] {
     const passed = new Set<string>();
-    const failed = new Map<string, { reason: TrenchScreen; volume: number }>();
+    const failed = new Map<string, { reason: TrenchScreen | LeftOut; volume: number }>();
+    for (const c of this.mine?.left ?? []) failed.set(c.tokenAddress.toLowerCase(), { reason: c.reason, volume: Infinity });
     for (const p of this.fresh().pools) {
       const token = p.tokenAddress.toLowerCase();
       // An early candidate is answered by its own screen: earlyScreenedOut.
@@ -356,7 +399,7 @@ export class TrenchTapeReader {
 
   async refresh() {
     const failures: string[] = [];
-    const providers = new Set<"coingecko-pro" | "geckoterminal-public">();
+    const providers = new Set<"coingecko-pro" | "geckoterminal-public" | "own-finder">();
     const primaryFailures = new Set<string>();
     const readList = async ({ feed, page }: { feed: "trending_pools" | "pools" | "new_pools"; page: number }) => {
       const key = `${feed}:${page}`;
@@ -368,7 +411,9 @@ export class TrenchTapeReader {
         else if (key !== "new_pools:2" || this.discoveryFocus === "new-projects") this.pages.set(key, { pools: r.pools, at: r.observedAt ?? this.now() });
       } catch { failures.push(`${key}=unavailable`); }
     };
-    const lists = [1, 2, 3].flatMap(page =>
+    const own = this.takeOwn();
+    if (own) providers.add("own-finder");
+    const lists = own ? [] : [1, 2, 3].flatMap(page =>
       // NEW POOLS TOO: the list a coin is on before it trends. Page one only,
       // shared fleet-wide by the feed cache like every other page.
       [...(["trending_pools", "pools"] as const), ...(page === 1 || (page === 2 && this.discoveryFocus === "new-projects") ? (["new_pools"] as const) : [])]
@@ -377,21 +422,27 @@ export class TrenchTapeReader {
     // older than the feed pages it is read beside. Early pages ride the same
     // clock, for the same reason.
     const readCoin = (c: { address: string; nominated: boolean }) => c.nominated ? this.readNominated(c.address, failures) : this.readEarly(c.address, failures);
+    // Our own list comes three times a minute. What only the index knows is asked once, as ever.
+    const coins = own && this.now() - this.coinsAt < INDEX_TAPE_EVERY_MS ? [] : this.coinsToRead();
+    if (!own || coins.length) this.coinsAt = this.now();
     if (this.lean) {
       // One page after another: a review that wants its candles then waits for
       // one page of the tape, and not for the whole of it.
       for (const list of lists) await readList(list);
-      for (const coin of this.coinsToRead()) await readCoin(coin);
-    } else await Promise.all([...lists.map(readList), ...this.coinsToRead().map(readCoin)]);
-    if (providers.size > 0) this.lean = !providers.has("coingecko-pro");
+      for (const coin of coins) await readCoin(coin);
+    } else await Promise.all([...lists.map(readList), ...coins.map(readCoin)]);
+    if (!own && providers.size > 0) this.lean = !providers.has("coingecko-pro");
     return { ...this.snapshot(), failures, providers: [...providers].sort(), primaryFailures: [...primaryFailures].sort() };
   }
 }
 
 /** Measured tape, with explicit units and windows; never substitute missing data with zero. */
 export function trenchBrainSignals(p: GeckoPool, observedAtMs: number, depthUsd: number | null) {
-  const common = { source: "GeckoTerminal indexed pool tape", observedAt: Math.floor(observedAtMs / 1000), poolAddress: p.poolAddress, units: "USD amounts; percent price changes; transaction/address counts" };
-  const windows = Object.fromEntries((["m5", "h1", "h6", "h24"] as const).map(w => [w, p.buckets[w]]));
+  // Whose numbers these are and what they cover: an own coin's counts are of more pools than the one named here.
+  const source = p.own ? "Merrymen's own read of every trade, no 6-hour window; volumes, counts: all pools of the coin; poolAddress, reserve: the pool an order takes"
+    : "GeckoTerminal indexed pool tape";
+  const common = { source, observedAt: Math.floor(observedAtMs / 1000), poolAddress: p.poolAddress, units: "USD amounts; percent price changes; transaction/address counts" };
+  const windows = Object.fromEntries((["m5", "h1", "h6", "h24"] as const).filter(w => !p.own || w !== "h6").map(w => [w, p.buckets[w]]));
   const depth = depthUsd !== null && Number.isFinite(depthUsd) && depthUsd >= 0 ? depthUsd : null;
   return {
     technical: JSON.stringify({ ...common, windows, volume24hUsd: p.volume24hUsd, change1hPct: p.change1hPct, change24hPct: p.change24hPct }),
@@ -415,15 +466,15 @@ export async function fetchTrenchTape(fetchPage = fetchGeckoPoolsResult): Promis
 
 /** The first rule of the tape screen a pool failed. See `trenchScreenReason`. */
 export type TrenchScreen =
-  | "quote-asset" | "not-memecoin" | "volume-unknown" | "volume-below-min"
-  | "buyers-below-min" | "no-buys-24h" | "no-sells-24h" | "no-m5-volume";
+  | "quote-asset" | "not-memecoin" | "volume-unknown" | "h1-volume-unknown" | "volume-below-min"
+  | "buyers-unknown" | "buyers-below-min" | "buys-unknown" | "no-buys-24h" | "sells-unknown" | "no-sells-24h" | "m5-volume-unknown" | "no-m5-volume";
 
 /**
  * THE TAPE SCREEN, NAMED. `highVolumePools` asks this and nothing else, so the
  * reason the decision funnel reports is the rule that actually applied rather
- * than a second reading of it that could drift. Same order, same comparisons:
- * a missing count still fails as it always did (`?? 0`), and is only NAMED
- * here — it is not a new rule and it does not move a threshold.
+ * than a second reading of it that could drift. A missing count fails as it
+ * always did and is only NAMED for what it is: not known, never too low. That
+ * is not a new rule and it does not move a threshold.
  */
 export function trenchScreenReason(p: GeckoPool): TrenchScreen | null {
   // Quote assets are portfolio cash/bridge assets, never speculative entries.
@@ -431,11 +482,16 @@ export function trenchScreenReason(p: GeckoPool): TrenchScreen | null {
   if ([CASH.USDG, CASH.WETH].some(a => a.toLowerCase() === p.tokenAddress.toLowerCase())) return "quote-asset";
   if (instrumentClassOf(p.tokenAddress) !== "memecoin") return "not-memecoin";
   if (!Number.isFinite(p.volume24hUsd)) return "volume-unknown";
-  if ((p.volume24hUsd ?? 0) < TRENCH_VOLUME_MIN && (p.buckets.h1?.volumeUsd ?? 0) < TRENCH_H1_VOLUME_MIN) return "volume-below-min";
-  if ((p.buyers24h ?? 0) < 20) return "buyers-below-min";
-  if ((p.buys24h ?? 0) <= 0) return "no-buys-24h";
-  if ((p.sells24h ?? 0) <= 0) return "no-sells-24h";
-  if ((p.buckets.m5?.volumeUsd ?? 0) <= 0) return "no-m5-volume";
+  const h1 = p.buckets.h1?.volumeUsd ?? null, m5 = p.buckets.m5?.volumeUsd ?? null, buyers = p.buyers24h ?? null, buys = p.buys24h ?? null, sells = p.sells24h ?? null;
+  if ((p.volume24hUsd ?? 0) < TRENCH_VOLUME_MIN && (h1 ?? 0) < TRENCH_H1_VOLUME_MIN) return h1 === null ? "h1-volume-unknown" : "volume-below-min";
+  if (buyers === null) return "buyers-unknown";
+  if (buyers < 20) return "buyers-below-min";
+  if (buys === null) return "buys-unknown";
+  if (buys <= 0) return "no-buys-24h";
+  if (sells === null) return "sells-unknown";
+  if (sells <= 0) return "no-sells-24h";
+  if (m5 === null) return "m5-volume-unknown";
+  if (m5 <= 0) return "no-m5-volume";
   return null;
 }
 

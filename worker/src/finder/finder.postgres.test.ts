@@ -32,6 +32,7 @@ const USDG = CASH.USDG.toLowerCase(), WETH = CASH.WETH.toLowerCase(), V3 = UNISW
 const COIN = addr(0xc1), NEW = addr(0xc2), YARD = addr(0xa1), POOL = addr(0xa2), LIAR = addr(0xa3), CURVE = addr(0xa4), ANN = addr(0xe1), BEN = addr(0xe2), ROUTER = addr(0xef), NOBODY = addr(0);
 const BURNER = addr(0xb1), BADCOIN = addr(0xb2), BADCURVE = addr(0xb3), POOL2 = addr(0xd1), COIN2 = addr(0xc3), POOL3 = addr(0xd3), COIN3 = addr(0xc4);
 const STOCK = addr(0xc5), STOCKPOOL = addr(0xd4), CLAIMS = addr(0xc6), CLAIMPOOL = addr(0xd5), ASH = addr(0xc7), ASHPOOL = addr(0xd6);
+const LONE = addr(0xc8), BARE = addr(0xc9), LONEPAIR = addr(0xd7), BAREPAIR = addr(0xd8), LONEWAY = addr(0xd9);
 const X96 = 2 ** 96, AGG = parseAbi(["struct Ask { address target; bool allowFailure; bytes callData; }", "struct Answer { bool success; bytes returnData; }", "function aggregate3(Ask[] asks) payable returns (Answer[] answers)"]);
 
 class Chain {
@@ -40,7 +41,10 @@ class Chain {
   burn = new Set<string>(); unmade = new Set<string>(); most = 10_000;
   /** What a coin calls itself, and how much of it nobody can move again. */
   called = new Map([[STOCK, "GameStop • Robinhood Token"], [CLAIMS, "Anthropic Class A • Robinhood Token"]]); burned = new Map([[ASH, 10n ** 27n / 4n]]);
+  /** Pools of the exchange nobody trades in, by the two sides and the fee; and every such question. */
+  ways = new Map([[word(LONE) + word(USDG) + word(10000), LONEWAY]]); asked: string[] = [];
   private coinOf = new Map([[POOL, COIN], [LIAR, COIN], [POOL2, COIN2], [POOL3, COIN3], [STOCKPOOL, STOCK], [CLAIMPOOL, CLAIMS], [ASHPOOL, ASH]]);
+  clock = () => this.time(this.head);
   time = (n: number) => NOW + Math.floor((n - 1000) / 7.5);
   private block = (n: number) => (n > this.head ? null : { number: `0x${n.toString(16)}`, hash: hash(`${n}/${n > 900 ? this.fork : 0}`), timestamp: `0x${this.time(n).toString(16)}` });
   add(block: number, i: number, address: string, topics: string[], d: string, who = ANN): Log {
@@ -60,6 +64,8 @@ class Chain {
   }
   private say(to: string, d: string): string | null {
     const f = d.slice(0, 10), is = (sig: string) => f === toFunctionSelector(`function ${sig}`);
+    if (to === V3 && is("getPool(address,address,uint24)") && [LONE, BARE].some((c) => d.includes(c.slice(2)))) { this.asked.push(d.slice(34, 74)); return data(this.ways.get(d.slice(10)) ?? 0); }
+    if ([LONEPAIR, BAREPAIR].includes(to)) return is("getReserves()") ? data(25_000n * 10n ** 18n, 25_000_000_000) : null;
     if (to === V3 && is("getPool(address,address,uint24)")) return data(d.includes(WETH.slice(2)) ? (d.endsWith(word(500)) ? YARD : 0) : [...this.coinOf].find(([, c]) => d.includes(c.slice(2)))?.[0] ?? 0);
     if (this.unmade.has(to)) return null;
     if (to === YARD && is("slot0()")) return data(BigInt(Math.round((WETH < USDG ? Math.sqrt(2000 * 1e-12) : 1 / Math.sqrt(2000 * 1e-12)) * X96)), 0);
@@ -69,8 +75,8 @@ class Chain {
     if (coin && is("factory()")) return data(V3);
     if (coin && is("fee()")) return data(3000);
     if (coin && is("tickSpacing()")) return data(60);
-    if (to === POOL && is("slot0()")) return data(BigInt(Math.round(Math.sqrt(2 * 1e-12) * X96)), 0);
-    if (to === POOL && is("liquidity()")) return data(10n ** 18n);
+    if ((to === POOL || to === LONEWAY) && is("slot0()")) return data(BigInt(Math.round(Math.sqrt(2 * 1e-12) * X96)), 0);
+    if ((to === POOL || to === LONEWAY) && is("liquidity()")) return data(10n ** 18n);
     if (to === USDG && is("balanceOf(address)")) return data(d.includes(POOL.slice(2)) ? 50_000_000_000 : 9_000_000_000);
     if (is("balanceOf(address)") && d.endsWith("dead")) return data(this.burned.get(to) ?? 0);
     if (is("name()") && this.called.has(to)) { const b = Buffer.from(this.called.get(to)!); return data(32, b.length) + b.toString("hex").padEnd(Math.ceil(b.length / 32) * 64, "0"); }
@@ -320,6 +326,62 @@ test("Postgres: the coin finder", { skip: !url, timeout: 120_000 }, async (t) =>
       assert.deepEqual([(await row(ASH))!.class, Math.round((await row(ASH))!.supply), Math.round((await row(COIN))!.supply)], ["meme", 750_000_000, 1_000_000_000]);
     });
 
+    await t.test("the way in: asked for coins that have none, once in six hours; a pool found is measured like any other, and none is said to be none", async () => {
+      const ids = await S.saveCoins(db, [LONE, BARE].map((address) => ({ chain: RH, address, symbol: "L", decimals: 18, supply: 1e9, firstSeen: NOW }))), [lone, bare] = [ids.get(LONE)!, ids.get(BARE)!];
+      await S.savePools(db, [[LONEPAIR, lone], [BAREPAIR, bare]].map(([address, coinId]) => ({ chain: RH, address: address as string, coinId: coinId as number, venue: "uniswap-v2", fee: 0.003, hook: null, quote: USDG, coinFirst: true, spacing: null, goal: null, madeAt: null })));
+      const on = async () => { await upTo(chain.head + 300); await settle(reader); };
+      assert.equal((await S.waysOf(db, [lone, bare])).size, 0, "nobody asked: not known");
+      await on();
+      if (!chain.asked.length) await on();
+      assert.deepEqual([chain.asked.length, new Set(chain.asked).size], [16, 2], "four fees, against dollars and wrapped ether");
+      assert.deepEqual((await S.waysOf(db, [lone, bare])).get(lone), { pool: LONEWAY, fee: 0.01, quote: USDG, sizeUsd: null, madeAt: null }, "found and not measured: how large is not known");
+      await on();
+      const ways = await S.waysOf(db, [lone, bare]), then = chain.clock();
+      assert.deepEqual([ways.get(lone)!.sizeUsd, ways.get(bare)], [18_000, null], "its own money, not the 50,000 of the pool that no agent can use");
+      assert.equal(chain.asked.length, 16, "and not asked again");
+      assert.deepEqual((await S.coinsToAskWays(db, RH, then - 6 * 3600, 60)).map((c) => c.id), []);
+      const again = (await S.coinsToAskWays(db, RH, then + 1, 60)).map((c) => c.id);
+      assert.ok(again.includes(bare) && again.includes(lone), "who has one is asked about too: there may be a deeper one");
+      // Its size is good for a quarter of an hour of the chain's time. Then nobody knows it.
+      const old = async (s: number) => { await db.prepare(`UPDATE pool SET size_at = ? WHERE address = ?`).run((await S.readMark(db, RH))!.at! - s, LONEWAY); return (await S.waysOf(db, [lone])).get(lone)!.sizeUsd; };
+      assert.deepEqual([await old(900), await old(901)], [18_000, null]);
+      // Before the many pools of the busiest coins comes the way in of any coin, once five minutes old; and the others by how overdue they are.
+      const turn = async (s: number) => { await old(s); return (await S.poolsToMeasure(db, RH, (await S.readMark(db, RH))!.at!, 500)).filter((p) => [LONEWAY, LONEPAIR].includes(p.address)).map((p) => p.address); };
+      await db.prepare(`UPDATE pool SET size_at = ? WHERE address = ?`).run((await S.readMark(db, RH))!.at! - 3_600, LONEPAIR);
+      assert.deepEqual([await turn(301), await turn(200), await turn(30)], [[LONEWAY, LONEPAIR], [LONEPAIR, LONEWAY], [LONEPAIR]]);
+      await settle(reader);
+    });
+
+    await t.test("buys and sells of a day are counted once a whole day was watched; a database from before has no such column and still answers", async () => {
+      const [{ id }] = (await db.prepare(`SELECT id FROM coin WHERE address = ?`).all(COIN)) as [{ id: number }], also = [{ chain: RH, address: COIN }], day = async () => { const c = (await S.coinSnapshot(db, { also }))!.coins.find((x) => x.coinId === id)!; return [c.usd24h === null, c.buys24h, c.sells24h]; };
+      const n = (await db.prepare(`SELECT count(*) FILTER (WHERE buy) AS buys, count(*) FILTER (WHERE NOT buy) AS sells FROM swap WHERE coin_id = ?`).get(id)) as { buys: number; sells: number }, now = chain.clock();
+      await S.refreshDay(db, RH, now, now - S.DAY + 1);
+      assert.deepEqual(await day(), [true, null, null]);
+      await S.refreshDay(db, RH, now, now - S.DAY);
+      assert.ok(Number(n.sells) > 0);
+      assert.deepEqual(await day(), [false, Number(n.buys), Number(n.sells)]);
+      await db.exec(`alter table coin drop column way_asked_at; alter table coin_now drop column buys_24h, drop column sells_24h`);
+      assert.deepEqual(await day(), [false, null, null]);
+      const bare = (await db.prepare(`SELECT id FROM coin WHERE address = ?`).get(BARE) as { id: number }).id;
+      assert.equal((await S.waysOf(db, [bare])).has(bare), false);
+      await db.exec(S.COIN_SCHEMA);
+      await S.refreshDay(db, RH, now, now - S.DAY);
+      assert.deepEqual(await day(), [false, Number(n.buys), Number(n.sells)]);
+    });
+
+    await t.test("a day of trades larger than all the money behind a coin is not known, also when its hour is quiet again", async () => {
+      const now = 1_810_000_000, [id] = [...(await S.saveCoins(db, [{ chain: RH, address: addr(0xcb), symbol: "W", decimals: 18, supply: 1e9, firstSeen: now }])).values()] as [number];
+      await S.savePools(db, [{ chain: RH, address: addr(0xdb), coinId: id, venue: "uniswap-v4", fee: 0, hook: null, quote: USDG, coinFirst: true, spacing: 1, goal: null, madeAt: null }]);
+      const poolId = (await S.poolsAt(db, RH, [addr(0xdb)]))[0]!.id, trade = (block: number, usd: number, buy: boolean): S.SwapRow => ({ block, logIndex: 0, at: now - 4 * 3_600 + block - 6e8, coinId: id, poolId, buy, coins: 1, usd, price: 1, main: true, trader: ANN, tx: hash(`w${block}`) });
+      await S.savePoolStates(db, [{ id: poolId, price: 1, priceAt: now, sizeUsd: 10_000, sizeAt: now }]);
+      for (const table of ["swap", "candle_1m"] as const) await S.makeDay(db, table, now - 4 * 3_600);
+      const day = async (from: number, usd: number) => { await db.tx((x) => S.writeSwaps(x, RH, from, from + 1, [trade(from, usd, true), trade(from + 1, usd, false)])); await S.refreshNow(db, [id], now, now - 2 * S.DAY); await S.refreshDay(db, RH, now, now - 2 * S.DAY);
+        const c = (await S.coinSnapshot(db, { also: [{ chain: RH, address: addr(0xcb) }] }))!.coins.find((x) => x.coinId === id)!; return [c.usd1h, c.usd24h, c.buys24h, c.sells24h, c.buyers24h]; };
+      assert.deepEqual(await day(6e8, 9_000), [0, 18_000, 1, 1, 1]);
+      assert.deepEqual(await day(6e8 + 10, 3e6), [0, null, null, null, null]);
+      await db.prepare(`DELETE FROM swap WHERE coin_id = ?`).run(id);
+    });
+
     await t.test("the only pool of a coin begins to keep most of a trade: the last good price does not stay", async () => {
       const [{ id, p }] = (await db.prepare(`SELECT coin_id AS id, id AS p FROM pool WHERE address = ?`).all(POOL)) as [{ id: number; p: number }], T = NOW + 20_000;
       const see = async (price: number, fee: number, sizeUsd: number) => { await S.savePoolStates(db, [{ id: p, price, priceAt: T, fee, sizeUsd, sizeAt: T }]); await S.refreshNow(db, [id], T, NOW); return (await db.prepare(`SELECT price, size_usd AS size, shown FROM coin_now WHERE coin_id = ?`).get(id)) as object; };
@@ -356,6 +418,28 @@ test("Postgres: the coin finder", { skip: !url, timeout: 120_000 }, async (t) =>
       assert.deepEqual(await mine(), [BEN, NOBODY, NOBODY]);
       const id = (await db.prepare(`SELECT id FROM coin WHERE address = ?`).get(COIN) as { id: number }).id, minute = await db.prepare(`SELECT buys, buyers FROM candle_1m WHERE coin_id = ? AND minute = ?`).get(id, chain.time(h) - 20);
       assert.deepEqual({ ...(minute as object) }, { buys: 3, buyers: 1 });
+    });
+
+    await t.test("what a review reads: two hours in full five minutes, a quiet one at the price that stood, and the newest trades of the hour with who is known", async () => {
+      const now = 1_800_000_120, end = 1_800_000_000, [id] = [...(await S.saveCoins(db, [{ chain: RH, address: addr(0xca), symbol: "R", decimals: 18, supply: 1e9, firstSeen: now }])).values()] as [number];
+      await S.savePools(db, [addr(0xda)].map((address) => ({ chain: RH, address, coinId: id, venue: "uniswap-v3", fee: 0.01, hook: null, quote: USDG, coinFirst: true, spacing: 200, goal: null, madeAt: null })));
+      const poolId = (await S.poolsAt(db, RH, [addr(0xda)]))[0]!.id;
+      const trade = (block: number, at: number, usd: number, price: number, trader: string | null, over: Partial<S.SwapRow> = {}): S.SwapRow => ({ block, logIndex: 0, at, coinId: id, poolId, buy: true, coins: 1, usd, price, main: true, trader, tx: hash(`r${block}`), ...over });
+      const made = [trade(5e8, end - 5_000, 10, 2, ANN), trade(5e8 + 1, end - 4_940, 20, 3, ANN), trade(5e8 + 2, end - 3_000, 7, 9, BEN, { main: false }), trade(5e8 + 3, end - 90, 5, 4, null, { buy: false }), trade(5e8 + 4, end + 60, 6, 5, NOBODY)];
+      for (const table of ["swap", "candle_1m"] as const) await S.makeDay(db, table, now);
+      await db.tx((own) => S.writeSwaps(own, RH, 5e8, 5e8 + 9, made));
+      const got = (await S.reviewsOf(db, [id, id + 1], now, 3)), r = got.get(id)!;
+      assert.deepEqual([...got.keys()], [id], "a coin without a trade in the hour has nothing to read");
+      assert.deepEqual(r.bars[0], [end - 5_100, 2, 3, 2, 3, 30]);
+      assert.deepEqual(r.bars.find((b) => b[0] === end - 3_000), [end - 3_000, 3, 3, 3, 3, 7], "traded in another pool only: its dollars, and the price that stood");
+      assert.deepEqual([r.bars.length, r.bars.at(-1)], [17, [end - 300, 4, 4, 4, 4, 5]], "from the first trade on without a hole, and never the five minutes that still run");
+      assert.deepEqual(r.trades, [[5e8 + 4, 0, end + 60, 1, 6, 5, NOBODY, hash(`r${5e8 + 4}`)], [5e8 + 3, 0, end - 90, 0, 5, 4, null, hash(`r${5e8 + 3}`)], [5e8 + 2, 0, end - 3_000, 1, 7, 9, BEN, hash(`r${5e8 + 2}`)]]);
+      assert.equal((await S.reviewsOf(db, [id], now, 1)).get(id)!.trades.length, 1);
+      const later = (await S.reviewsOf(db, [id], now + 5_400, 3)).get(id);
+      assert.equal(later, undefined, "its last hour is empty");
+      await db.tx((own) => S.writeSwaps(own, RH, 5e8 + 20, 5e8 + 20, [trade(5e8 + 20, end + 9_000, 8, 6, ANN)]));
+      const quiet = (await S.reviewsOf(db, [id], end + 9_300, 3)).get(id)!;
+      assert.deepEqual([quiet.bars.length, quiet.bars[0], quiet.bars.at(-1)], [24, [end + 2_100, 5, 5, 5, 5, 0], [end + 9_000, 6, 6, 6, 6, 8]], "two hours that begin in silence begin with the price that stood before them");
     });
 
     await t.test("one copy at work: when its connection dies the next one takes over", async () => {

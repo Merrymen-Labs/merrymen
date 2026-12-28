@@ -305,8 +305,9 @@ describe("discovery: the screen and the verified slice", () => {
 
   it("each screen rule reads to a DISCOVERY_SCREENED_OUT code", () => {
     const cases: [Partial<GeckoPool>, TrenchScreen][] = [
-      [{ volume24hUsd: 99_999 }, "volume-below-min"], [{ volume24hUsd: null }, "volume-unknown"], [{ buyers24h: 19 }, "buyers-below-min"],
-      [{ buys24h: 0 }, "no-buys-24h"], [{ sells24h: null }, "no-sells-24h"],
+      [{ volume24hUsd: 99_999, buckets: { ...emptyGeckoBuckets(), h1: { ...emptyGeckoBuckets().h1, volumeUsd: 1 } } }, "volume-below-min"], [{ volume24hUsd: null }, "volume-unknown"], [{ buyers24h: 19 }, "buyers-below-min"],
+      [{ buys24h: 0 }, "no-buys-24h"], [{ sells24h: 0 }, "no-sells-24h"], [{ sells24h: null }, "sells-unknown"], [{ buys24h: null }, "buys-unknown"], [{ buyers24h: null }, "buyers-unknown"],
+      [{ volume24hUsd: 99_999, buckets: emptyGeckoBuckets() }, "h1-volume-unknown"],
     ];
     for (const [over, want] of cases) {
       const r = trenchScreenReason(pool(A, over));

@@ -11,7 +11,8 @@ export type MarketTrade = { id: string; tx: string; time: number; side: 'buy' | 
 /** `volume` is the bar's USD volume as the index reports it; null when it gave none, never 0. */
 export type PriceBar = { time: number; open: number; high: number; low: number; close: number; volume?: number | null };
 export type EvidenceRead<T> = FeedResult & { data: T[] };
-export type PoolEvidence = { poolId: string; token: string; candles: EvidenceRead<PriceBar>; trades: EvidenceRead<MarketTrade> };
+/** `own`: read by our own coin finder and not by the index. See coin-review-file.ts for what it covers. */
+export type PoolEvidence = { poolId: string; token: string; candles: EvidenceRead<PriceBar>; trades: EvidenceRead<MarketTrade>; own?: boolean };
 const number = (v: unknown): number | null => {
   if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return null;
   const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null;
@@ -167,6 +168,7 @@ export const evidenceBudgetMs = (): number => ((legsFrom ?? geckoSource().id) ==
  * Production passes nothing and gets the real reads.
  */
 export interface EvidenceLegs {
+  own?: boolean;
   candles: () => Promise<EvidenceRead<PriceBar>>;
   trades: () => Promise<EvidenceRead<MarketTrade>>;
 }
@@ -196,7 +198,7 @@ export async function readPoolEvidence(
     : read(`${poolId}:${token}:5m`, `${poolId}/ohlcv/minute?aggregate=5&limit=24&currency=usd&token=${token}`, b => parsePriceBars(b, token), budgetMs);
   const tradeLeg = legs ? legs.trades() : read(`${poolId}:${token}:trades`, `${poolId}/trades?token=${token}`, b => parseTrades(b, token), budgetMs);
   const [candles, trades] = await Promise.all([within(candleLeg), within(tradeLeg)]);
-  return { poolId, token, candles, trades };
+  return { poolId, token, candles, trades, ...(legs?.own ? { own: true } : {}) };
 }
 
 /** The trade windows a review is shown: five minutes, a quarter hour and the hour. */
@@ -233,7 +235,7 @@ export const SELL_CONCENTRATION = { minSells: 3, minSharePctOfFlow: 25 } as cons
  * oldest trade is newer than the window's start: the counts are then the
  * window's latest trades, not all of them.
  */
-function tradeWindow(trades: readonly MarketTrade[], seconds: number, nowSec: number, sampleFull: boolean) {
+function tradeWindow(trades: readonly MarketTrade[], seconds: number, nowSec: number, sampleFull: boolean, own = false) {
   const start = nowSec - seconds;
   const inWindow = trades.filter(t => t.time >= start);
   const buys = inWindow.filter(t => t.side === 'buy'), sells = inWindow.filter(t => t.side === 'sell');
@@ -241,15 +243,19 @@ function tradeWindow(trades: readonly MarketTrade[], seconds: number, nowSec: nu
   const usd = (ts: readonly MarketTrade[]) => priced ? ts.reduce((s, t) => s + t.usd!, 0) : null;
   const buyUsd = usd(buys), sellUsd = usd(sells);
   const flowUsd = buyUsd !== null && sellUsd !== null ? buyUsd + sellUsd : null;
-  const attributed = inWindow.every(t => typeof t.wallet === 'string');
-  const distinct = (ts: readonly MarketTrade[]) => attributed ? new Set(ts.map(t => t.wallet)).size : null;
+  // The finder learns who traded some seconds after it saw the trade, so the newest of a busy coin have nobody yet: as in its own
+  // counts, up to one trade in ten may be open, and the reader is told so.
+  const open = inWindow.filter(t => typeof t.wallet !== 'string').length, attributed = own ? open * 10 <= inWindow.length : open === 0;
+  const distinct = (ts: readonly MarketTrade[]) => attributed ? new Set(ts.map(t => t.wallet).filter(w => typeof w === 'string' && w !== NOBODY)).size : null;
   const material = sells.length >= SELL_CONCENTRATION.minSells && sellUsd !== null && flowUsd !== null && flowUsd > 0 &&
     sellUsd * 100 >= flowUsd * SELL_CONCENTRATION.minSharePctOfFlow;
   let topSellerUsd: number | null = null;
   if (attributed && material) {
     const bySeller = new Map<string, number>();
-    for (const t of sells) bySeller.set(t.wallet!, (bySeller.get(t.wallet!) ?? 0) + t.usd!);
-    topSellerUsd = Math.max(...bySeller.values());
+    for (const t of sells) if (typeof t.wallet === 'string' && t.wallet !== NOBODY) bySeller.set(t.wallet, (bySeller.get(t.wallet) ?? 0) + t.usd!);
+    // Behind the other sales may be one person too. When they are more than the largest seller we know, nobody can say who that is.
+    const largest = Math.max(0, ...bySeller.values()), others = sellUsd! - [...bySeller.values()].reduce((s, v) => s + v, 0);
+    topSellerUsd = others > largest ? null : largest;
   }
   const oldest = trades.length ? Math.min(...trades.map(t => t.time)) : undefined;
   return {
@@ -263,6 +269,9 @@ function tradeWindow(trades: readonly MarketTrade[], seconds: number, nowSec: nu
     sampleCoversWindow: !sampleFull || (oldest !== undefined && oldest <= start),
   };
 }
+
+/** Our own finder's word for a trade behind which there is nobody: a coin that was only carried from one pool to another. */
+const NOBODY = `0x${"0".repeat(40)}`;
 
 /** Descriptive measurements only: sampled flow is not total market volume or a forecast. */
 export function summarizeEvidence(e: PoolEvidence, now = Date.now()) {
@@ -293,9 +302,9 @@ export function summarizeEvidence(e: PoolEvidence, now = Date.now()) {
   const nowSec = now / 1000;
   const sampleFull = e.trades.data.length >= TRADE_SAMPLE_MAX;
   const tradeWindows = fresh(e.trades)
-    ? Object.fromEntries(TRADE_WINDOWS.map(([name, seconds]) => [name, tradeWindow(e.trades.data, seconds, nowSec, sampleFull)]))
+    ? Object.fromEntries(TRADE_WINDOWS.map(([name, seconds]) => [name, tradeWindow(e.trades.data, seconds, nowSec, sampleFull, e.own)]))
     : null;
-  return { source: 'CoinGecko / GeckoTerminal indexed pool data',
+  return { source: e.own ? OWN_SOURCE : 'CoinGecko / GeckoTerminal indexed pool data',
     candleObservedAt: e.candles.observedAt ?? null, tradeObservedAt: e.trades.observedAt ?? null,
     candleFailure: e.candles.failure ?? null, tradeFailure: e.trades.failure ?? null,
     // NULL, NOT 0, WHEN THE CANDLE READ DID NOT LAND. `bars` is empty both for
@@ -321,7 +330,7 @@ export function summarizeEvidence(e: PoolEvidence, now = Date.now()) {
     tradeWindows,
     // The last bars themselves, for highs, lows and volume bar by bar.
     recentBars: bars.slice(-RECENT_BARS).map(b => ({ end: b.time + 300, open: sig(b.open), high: sig(b.high), low: sig(b.low), close: sig(b.close), volumeUsd: round(b.volume ?? null, 2) })),
-    caveat: 'Latest 300 indexed trades maximum, not exhaustive volume; a window the sample does not reach back across says so. Distinct wallets are transaction senders, not verified owners. Candle volume is the index\'s USD volume per completed bar. Missing or stale evidence is unknown. Volatility is not annualized. Measurements are not a forecast or permission to trade.',
+    caveat: e.own ? OWN_CAVEAT : 'Latest 300 indexed trades maximum, not exhaustive volume; a window the sample does not reach back across says so. Distinct wallets are transaction senders, not verified owners. Candle volume is the index\'s USD volume per completed bar. Missing or stale evidence is unknown. Volatility is not annualized. Measurements are not a forecast or permission to trade.',
     // The five-minute figures under their original names, for readers written
     // against them (web market-intel). `tradeWindows.m5` is the same window.
     sampledTrades5m: fresh(e.trades) ? trades.length : null, sampledBuyUsd5m: buy, sampledSellUsd5m: sell,
@@ -335,6 +344,12 @@ export function summarizeEvidence(e: PoolEvidence, now = Date.now()) {
  * summary's own caveat describes fields that view does not carry.
  */
 export const FIVE_MINUTE_EVIDENCE_CAVEAT = 'Latest 300 indexed trades maximum, not exhaustive volume. Missing or stale evidence is unknown. Volatility is not annualized. Completed candles only; no candle volume is used. Measurements are not a forecast or permission to trade.';
+
+/** The same for our own finder, whose numbers cover something else. The pool the order would go through stands in the tape row before it (trencher-brain.ts trenchBrainSignals). */
+const OWN_SOURCE = "Merrymen's own read of every trade";
+const OWN_CAVEAT = `Trades: all pools of the coin, latest ${TRADE_SAMPLE_MAX} of the hour; sampleCoversWindow: is the window whole. Bar prices: its deepest pool; no trade: price stood, volume 0. ` +
+  `People: who kept or gave the coins; up to 1 trade in 10 not known yet, some are nobody's. No seller share: sellFlowMaterial false (under ${SELL_CONCENTRATION.minSells} sells or ${SELL_CONCENTRATION.minSharePctOfFlow}% of flow), or those sold more than anyone known. ` +
+  'Missing or stale is unknown, never zero. Not a forecast.';
 
 /** Columns of the Brain copy's trade-window rows, in order. */
 const WINDOW_FIELDS = ['trades', 'buys', 'sells', 'distinctBuyers', 'distinctSellers', 'buyUsd', 'sellUsd', 'buySharePct',
@@ -373,7 +388,7 @@ export function brainEvidence(e: PoolEvidence, now = Date.now()): string {
       fields: 'minsBeforeNewest,open,high,low,close,volumeUsd', newestEnd: newest.end,
       newestFirst: [...s.recentBars].reverse().map(b => [Math.round((newest.end - b.end) / 60), sig4(b.open), sig4(b.high), sig4(b.low), sig4(b.close), b.volumeUsd === null ? null : Math.round(b.volumeUsd)]),
     } : null,
-    caveat: `Latest ${TRADE_SAMPLE_MAX} indexed trades, not all volume; sampleCoversWindow says whether a window is fully sampled. ` +
+    caveat: e.own ? OWN_CAVEAT : `Latest ${TRADE_SAMPLE_MAX} indexed trades, not all volume; sampleCoversWindow says whether a window is fully sampled. ` +
       `sellFlowMaterial false: under ${SELL_CONCENTRATION.minSells} sells or ${SELL_CONCENTRATION.minSharePctOfFlow}% of flow, so no seller share. ` +
       'Senders may be routers, not verified owners. Bars: completed 5-minute candles, USD volume; empty ones are omitted, so read minsBeforeNewest. Missing or stale evidence is unknown, never zero. Not a forecast.',
     candleVolumeUsd: s.candleVolumeUsd ? { allBars: round(s.candleVolumeUsd.allBars, 0), last15m: round(s.candleVolumeUsd.last15m, 0), prior15m: round(s.candleVolumeUsd.prior15m, 0) } : null,

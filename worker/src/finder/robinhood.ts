@@ -51,6 +51,10 @@ const LAUNCH_HOOK = "0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544";
 const HISTORY = 9_900_000;
 /** A block that holds more events than an address gives at once is passed over after this many refusals. */
 const HEAVY = 3;
+/** Which pools of a coin an agent can use is asked again after this long, about this many coins with one question. */
+const WAY_AGAIN_S = 6 * 3600, WAYS_AT_ONCE = 60;
+/** Uniswap v3's own step between prices for each of the usual fees. */
+const STEP: Readonly<Record<number, number>> = { 100: 1, 500: 10, 3000: 60, 10000: 200 };
 
 const ABI = parseAbi([
   "struct Ask { address target; bool allowFailure; bytes callData; }", "struct Answer { bool success; bytes returnData; }",
@@ -108,7 +112,7 @@ export class RobinhoodReader implements FinderPart {
   private eth = 0;
   private stocks = new Map<string, number>();
   private busy = new Set<string>();
-  private due = { slide: 0, day: 0, tidy: 0, yard: 0, measure: 0 };
+  private due = { slide: 0, day: 0, tidy: 0, yard: 0, measure: 0, ways: 0 };
   /** Over how many blocks the moves of coins are asked at once. */
   private moves = 600;
   private days = new Set<number>();
@@ -136,6 +140,7 @@ export class RobinhoodReader implements FinderPart {
     // A reading that nobody waits for: with the next bundles, one of each kind at a time.
     this.aside(ctx, "traders", () => this.askTraders(ctx));
     if (this.clock() > this.due.measure) { this.due.measure = this.clock() + 8; this.aside(ctx, "measure", () => this.measure(ctx)); }
+    if (this.clock() > this.due.ways) { this.due.ways = this.clock() + 20; this.aside(ctx, "ways", () => this.askWays(ctx)); }
     if (this.clock() > this.due.slide) {
       await ctx.write(async (db) => S.refreshNow(db, await S.busyCoins(db, CHAIN), now, this.mark!.since!));
       await this.readStocks(ctx, now);
@@ -434,6 +439,19 @@ export class RobinhoodReader implements FinderPart {
     await ctx.write(async (db) => S.refreshNow(db, [...(await S.saveTraders(db, CHAIN, part.at(-1)!.at, who)).keys()], this.mark!.at!, this.mark!.since!));
   }
 
+  /** THE WAY IN: a coin may trade a lot and still have no pool an agent can use, or one that nobody traded in since we look. The exchange says which. */
+  private async askWays(ctx: FinderCtx): Promise<void> {
+    const at = this.mark!.at!, list = await S.coinsToAskWays(ctx.db, CHAIN, at - WAY_AGAIN_S, WAYS_AT_ONCE), kinds = [USDG, WETH].flatMap((quote) => S.WAY_FEES.map((fee) => ({ quote, fee })));
+    if (!list.length) return;
+    const got = await this.many(ctx, list.flatMap((c) => kinds.map((k) => ask(UNISWAP.v3Factory, "getPool", [c.address, k.quote, k.fee]))), (calls) => ctx.line.ride(calls));
+    const told = list.map((c, i) => ({ c, says: got.slice(i * kinds.length, (i + 1) * kinds.length) })).filter(({ says }) => says.every((x) => x !== null));
+    const pools = told.flatMap(({ c, says }) => says.flatMap((x, i) => { const address = E.wordAddress(x!, 0), { quote, fee } = kinds[i]!;
+      return address === NATIVE ? [] : [{ chain: CHAIN, address, coinId: c.id, venue: "uniswap-v3", fee: fee / 1e6, hook: null, quote, coinFirst: c.address < quote, spacing: STEP[fee]!, goal: null, madeAt: null }]; }));
+    await ctx.write(async (db) => { await S.savePools(db, pools); await S.saveWaysAsked(db, told.map(({ c }) => c.id), at); });
+    // What they hold is measured with the next ones; until then nobody knows it.
+    for (const p of await S.poolsAt(ctx.db, CHAIN, pools.map((x) => x.address))) this.pools.set(p.address, p);
+  }
+
   /** How much money each pool holds, and what it really costs there: asked of the chain, which is right when a trade was missed. */
   private async measure(ctx: FinderCtx): Promise<void> {
     const list = await S.poolsToMeasure(ctx.db, CHAIN, this.mark!.at!, 120);
@@ -459,6 +477,8 @@ export class RobinhoodReader implements FinderPart {
         // What stands in the pool, but no more than what its present range could pay if it went on for ever: money that lies elsewhere buys nothing here.
         const sp = a ? E.root(a, 0) : 0;
         if (sp > 0) { price = E.priceOfRoot(sp, shape); money = b && c ? Math.min(E.word(c, 0), E.word(b, 0) * (p.coinFirst ? sp : 1 / sp)) : null; }
+        // Made and never opened: nothing can be bought there, and that is known.
+        else if (a) money = 0;
       }
       const now = price !== null && usd !== null && Number.isFinite(price) && price > 0 ? price * usd : null;
       if (now !== null && p.price !== null && Math.abs(now / p.price - 1) > 0.03 && p.priceAt! < at - 10) this.count.mended++;

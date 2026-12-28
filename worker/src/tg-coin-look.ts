@@ -167,7 +167,7 @@ export interface CoinLookReaders {
   own: () => readonly string[];
   /** The memecoin currently held at this address, with its display name when known; null when not held. */
   held: (address: string) => { name?: string | null } | null;
-  /** GeckoTerminal's token-pools page (venues/geckoterminal.ts readTokenPools). null = could not be read. */
+  /** Our own finder's row for the token, else GeckoTerminal's token-pools page (venues/geckoterminal.ts readTokenPools). null = could not be read. */
   tokenPools: (address: string) => Promise<GeckoPool[] | null>;
   /**
    * DexScreener's Robinhood Chain pairs of the token (venues/dexscreener.ts
@@ -467,7 +467,7 @@ export function createCoinLook(d: CoinLookReaders): (address: string) => Promise
     } finally {
       if (slow) clearTimeout(slow);
     }
-    if (mine !== null && (mine.length > 0 || !emptyToo)) return { pools: mine, source: "geckoterminal" };
+    if (mine !== null && (mine.length > 0 || !emptyToo)) return { pools: mine, source: mine.some((p) => p.own) ? "finder" : "geckoterminal" };
     const alt = await startDex();
     return alt !== null && alt.length > 0 ? { pools: alt, source: "dexscreener" } : null;
   };
@@ -632,7 +632,7 @@ function classifyPools(a: string, mine: readonly GeckoPool[], nowSec: number, so
 
 /** Public observations only, with their original observation time kept by the cache. */
 function publicPoolResearch(p: GeckoPool, nowSec: number, source: CoinLookSource): NonNullable<CoinLook["research"]> | undefined {
-  if (source !== "geckoterminal" && source !== "dexscreener") return undefined;
+  if (source !== "finder" && source !== "geckoterminal" && source !== "dexscreener") return undefined;
   const nonnegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
   const count = (v: unknown): v is number => nonnegative(v) && Number.isSafeInteger(v);
   return {

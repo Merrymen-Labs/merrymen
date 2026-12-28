@@ -37,7 +37,7 @@
 import type { FunnelStage } from "./fomo/types";
 import { sanitizeText } from "./research/news";
 import { recordedHoldKind, type ShadowOutcome } from "./brain-shadow";
-import { highVolumePools, TRENCH_H1_VOLUME_MIN, TRENCH_VOLUME_MIN, type TrenchScreen } from "./trencher-brain";
+import { highVolumePools, TRENCH_H1_VOLUME_MIN, TRENCH_VOLUME_MIN, type LeftOut, type TrenchScreen } from "./trencher-brain";
 import type { ThriftRefusal } from "./thrift";
 import type { GeckoPool } from "./venues/geckoterminal";
 import { CASH } from "../../packages/core/src/index";
@@ -84,7 +84,7 @@ export type CandidateSkip =
   | "rehearsal-refused";
 
 /** Discovery's own screens: the tape screen, the verified slice, and the venue. */
-export type DiscoveryScreen = TrenchScreen | "beyond-discovery-slice" | "pool-not-verified" | "venue-not-supported";
+export type DiscoveryScreen = TrenchScreen | LeftOut | "beyond-discovery-slice" | "pool-not-verified" | "venue-not-supported";
 
 /** Whole-tick reasons no coin was reviewed or entered at all. */
 export type TickBlock =
@@ -309,10 +309,19 @@ const DISCOVERY_WORDS: Readonly<Record<DiscoveryScreen, string>> = {
   "not-memecoin": "not a memecoin by instrument class",
   "volume-unknown": "24h volume not reported",
   "volume-below-min": `24h volume under $${TRENCH_VOLUME_MIN.toLocaleString("en-US")} and last hour under $${TRENCH_H1_VOLUME_MIN.toLocaleString("en-US")}`,
-  "buyers-below-min": "fewer than 20 distinct buyers in 24h (or not reported)",
-  "no-buys-24h": "no buys in 24h (or not reported)",
-  "no-sells-24h": "no sells in 24h (or not reported)",
-  "no-m5-volume": "no volume in the last 5 minutes (or not reported)",
+  "h1-volume-unknown": `24h volume under $${TRENCH_VOLUME_MIN.toLocaleString("en-US")} and the last hour not reported`,
+  "buyers-unknown": "distinct buyers in 24h not reported",
+  "buyers-below-min": "fewer than 20 distinct buyers in 24h",
+  "buys-unknown": "buys in 24h not reported",
+  "no-buys-24h": "no buys in 24h",
+  "sells-unknown": "sells in 24h not reported",
+  "no-sells-24h": "no sells in 24h",
+  "m5-volume-unknown": "volume of the last 5 minutes not reported",
+  "no-m5-volume": "no volume in the last 5 minutes",
+  "cannot-sell-again": "whoever buys it cannot sell it again",
+  "prices-differ": "two sources do not agree on its price",
+  "no-way-in": "no pool an agent can buy it through",
+  "way-in-unknown": "not known yet whether an agent can buy it",
   "beyond-discovery-slice": "ranked below the verified discovery slice",
   "pool-not-verified": "its pool did not pass on-chain verification (pair, quote asset or canonical factory)",
   "venue-not-supported": "no pool on the one venue autonomous entries use",

@@ -7,7 +7,7 @@
  * READ AGAIN BEFORE THEY ARE OLD, the busiest first. An answer that could not be
  * read again in time becomes "not known": an old "fine" is nobody's.
  */
-import type { CoinAnswer, CoinFactName } from "../../../packages/core/src/coins";
+import type { CoinAnswer, CoinFactName, CoinWay } from "../../../packages/core/src/coins";
 import { CHAINS, type ChainRef } from "../../../packages/core/src/ids";
 import * as A from "./ask";
 import { LAUNCHER, TOPIC, topicAddress } from "./events";
@@ -21,6 +21,8 @@ import * as S from "./store";
 export interface CoinToCheck {
   id: number; address: string; creator: string | null;
   pool: { address: string; venue: string; quote: string; fee: number | null; hook: string | null; spacing: number | null; coinFirst: boolean } | null;
+  /** The pool agents go through, as far as it is known. */
+  way?: CoinWay | null;
 }
 export interface Said { coinId: number; fact: CoinFactName; answer: CoinAnswer; value: string | null; source: string }
 
@@ -95,7 +97,8 @@ export class SafetyReader implements FinderPart {
     const coins = this.due(CHAINS.robinhood, (r) => (r.facts < 4 ? null : r.oldest), 10, now, "all");
     if (!coins.length) return;
     let said: Said[];
-    try { said = await checkRobinhood(ctx.line, coins, eth); } catch (e) { for (const c of coins) this.aside("all", c.id, now); throw e; }
+    const ways = await S.waysOf(ctx.db, coins.map((c) => c.id));
+    try { said = await checkRobinhood(ctx.line, coins.map((c) => ({ ...c, way: ways.get(c.id) })), eth); } catch (e) { for (const c of coins) this.aside("all", c.id, now); throw e; }
     await this.keep(ctx, said, now);
     // Only who has all four answers comes again in its turn: another one would be asked for ever, before everybody else.
     for (const c of coins) if (said.filter((x) => x.coinId === c.id).length === 4) this.waits.delete(`all ${c.id}`); else this.wait("all", c.id, now);

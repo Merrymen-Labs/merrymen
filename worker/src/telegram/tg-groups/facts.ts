@@ -6,7 +6,7 @@
  */
 import { calculateChatMath, parseChatMath } from "../../../../packages/core/src/index";
 import { admitTgLine, TG_LINE_MAX } from "./gate";
-import type { CoinLook, TgCoinMemo, TgPublicFact, TgPublicTradeFact } from "./types";
+import type { CoinLook, CoinResearch, TgCoinMemo, TgPublicFact, TgPublicTradeFact } from "./types";
 
 export type PublicFactRequest =
   | { kind: "trades"; why: boolean; symbol?: string; side?: "buy" | "sell" }
@@ -149,6 +149,9 @@ function compact(v: number): string {
   return `${Number((v / scale).toFixed(2))}${suffix}`;
 }
 
+/** Whose figures a snapshot shows. */
+const SOURCE_NAME: Readonly<Record<CoinResearch["source"], string>> = { finder: "Merrymen", geckoterminal: "GeckoTerminal", dexscreener: "DexScreener" };
+
 const QUICK_TAKE: Partial<Record<CoinLook["kind"], string>> = {
   "too-new": "it's very new, so i'm cautious",
   "too-thin": "the listed liquidity is thin, so i'd pass for now",
@@ -229,10 +232,9 @@ export function publicFactLine(fact: TgPublicFact): string | null {
       const research = look.research;
       const metrics: string[] = [];
       let snapshot = "";
-      if (research && finite(research.observedAtMs) && research.observedAtMs <= 8.64e15 && finite(fact.nowMs) && research.observedAtMs <= fact.nowMs + 5_000 && (research.source === "geckoterminal" || research.source === "dexscreener")) {
+      if (research && finite(research.observedAtMs) && research.observedAtMs <= 8.64e15 && finite(fact.nowMs) && research.observedAtMs <= fact.nowMs + 5_000 && Object.hasOwn(SOURCE_NAME, research.source)) {
         const when = new Date(research.observedAtMs).toISOString().slice(11, 16);
-        const source = research.source === "geckoterminal" ? "GeckoTerminal" : "DexScreener";
-        snapshot = `${source} snapshot ${when} UTC`;
+        snapshot = `${SOURCE_NAME[research.source]} snapshot ${when} UTC`;
         if (fact.nowMs - research.observedAtMs >= 60_000) snapshot += " (cached)";
         if (finite(research.liquidityUsd)) metrics.push(`liquidity $${compact(research.liquidityUsd)}`);
         if (finite(research.volume24hUsd)) metrics.push(`24h volume $${compact(research.volume24hUsd)}`);

@@ -87,7 +87,7 @@ export function rowOf(c: Known, now: number): S.NowRow {
   const usd1h = l ? l.h1.usd : d?.usd.h1 ?? null, buys1h = l ? l.h1.buys : d?.buys.h1 ?? null, sells1h = l ? l.h1.sells : d?.sells.h1 ?? null, facts = c.list && now - c.list.at <= 3 * LIVING ? c.list : null;
   return {
     coinId: c.id, chain: CHAIN, price: p?.price ?? null, priceAt: p?.at ?? null, change5m: change("m5", 300), change1h: change("h1", 3600), change24h: change("h24", S.DAY),
-    usd5m: l ? l.m5.usd : d?.usd.m5 ?? null, usd1h, usd24h: l ? l.h24.usd : d?.usd.h24 ?? null, buys1h, sells1h, buyers1h: l ? l.h1.people : null,
+    usd5m: l ? l.m5.usd : d?.usd.m5 ?? null, usd1h, usd24h: l ? l.h24.usd : d?.usd.h24 ?? null, buys1h, sells1h, buyers1h: l ? l.h1.people : null, buys24h: l ? l.h24.buys : d?.buys.h24 ?? null, sells24h: l ? l.h24.sells : d?.sells.h24 ?? null,
     sizeUsd: size, valueUsd: value, madeAt: c.madeAt, holders: facts?.holders ?? null, topTen: facts?.topTen ?? null,
     shown: p !== null && c.symbol !== null && size !== null && size >= S.SHOWN_FROM_USD && usd1h !== null && usd1h <= size * ((buys1h ?? 0) + (sells1h ?? 0)) && now - c.wild > 3600,
   };

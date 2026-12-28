@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, LEAN_COINS_A_MINUTE, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_DOWN_NOTICE, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane } from "./trencher-brain";
+import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, LEAN_COINS_A_MINUTE, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_DOWN_NOTICE, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane, type OwnTape } from "./trencher-brain";
 import { classifyReview } from "./decision-funnel";
 import { chooseFocus } from "./brain-focus";
 import { emptyGeckoBuckets, type GeckoPool } from "./venues/geckoterminal";
@@ -584,8 +584,39 @@ test("the tape screen, named: highVolumePools keeps exactly the pools trenchScre
   const pools = variants.map((over, i) => pool({ poolId: `p${i}`, poolAddress: `0x${(i + 1).toString(16).padStart(40, "0")}` as `0x${string}`, dex: "d", ...over }));
   const kept = new Set(highVolumePools(pools, true).map(p => p.poolId));
   for (const p of pools) assert.equal(kept.has(p.poolId), trenchScreenReason(p) === null, p.poolId);
-  assert.equal(trenchScreenReason(pool({ volume24hUsd: 99_999 })), "volume-below-min");
-  assert.equal(trenchScreenReason(pool({ buckets: emptyGeckoBuckets() })), "no-m5-volume");
+  // A number nobody gave is not a low one: it has a reason of its own, and is refused as ever.
+  const none = emptyGeckoBuckets(), with0 = (w: "m5" | "h1") => ({ ...pool().buckets, [w]: { ...none[w], volumeUsd: 0 } });
+  assert.deepEqual([{ volume24hUsd: 99_999 }, { volume24hUsd: 99_999, buckets: with0("h1") }, { buyers24h: null }, { buys24h: null }, { sells24h: null }, { buckets: none }, { buckets: with0("m5") }].map((over) => trenchScreenReason(pool(over))),
+    ["h1-volume-unknown", "volume-below-min", "buyers-unknown", "buys-unknown", "sells-unknown", "m5-volume-unknown", "no-m5-volume"]);
+});
+
+test("our own list, while it is fresh, is the whole tape: the index is asked nothing, and only for a coin nobody but it knows", async () => {
+  const at = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as `0x${string}`, row = (n: number, over: Partial<GeckoPool> = {}) => pool({ own: true, tokenAddress: at(n), poolAddress: at(n + 100), poolId: at(n + 100), dex: "uniswap-v3-robinhood", ...over });
+  let now = 1_000_000, own: OwnTape | null = null; const lists: string[] = [], coins: string[] = [];
+  const reader = new TrenchTapeReader(async (feed) => { lists.push(feed); return { failed: false, pools: [row(9, { own: undefined })], observedAt: now, provider: "geckoterminal-public" }; }, () => now,
+    async (address) => { coins.push(address); return { failed: false, pools: [row(Number(address), { own: undefined })], observedAt: now, provider: "geckoterminal-public" }; }, () => own);
+  await reader.refresh();
+  assert.deepEqual([lists.length, reader.everyMs, reader.snapshot().pools.map((p) => p.tokenAddress)], [7, 60_000, [at(9)]], "no list of ours: exactly as ever");
+  now += 60_000; lists.length = 0; reader.setNominated([at(1), at(3), at(5), at(7)]);
+  own = { at: now - 9_000, pools: [row(1), row(2, { volume24hUsd: 10, buckets: { ...pool().buckets, h1: { ...pool().buckets.h1, volumeUsd: 5 } } })], left: [{ tokenAddress: at(3), reason: "no-way-in" }] };
+  const got = await reader.refresh();
+  assert.deepEqual([lists, coins, got.providers, got.observedAt, reader.everyMs], [[], [at(5), at(7)], ["own-finder"], now - 9_000, 20_000], "neither lists nor coins that are on ours, also not those it leaves out");
+  assert.deepEqual(got.pools.map((p) => p.tokenAddress).sort(), [at(1), at(5), at(7)], "what the index said before is gone");
+  assert.deepEqual(reader.screenedOut().sort((a, b) => a.tokenAddress.localeCompare(b.tokenAddress)), [{ tokenAddress: at(2), reason: "volume-below-min" }, { tokenAddress: at(3), reason: "no-way-in" }]);
+  for (const s of [20_000, 40_000]) { now = 1_060_000 + s; own = { ...own, at: now }; await reader.refresh(); await reader.refreshNominated(); }
+  assert.deepEqual(coins.length, 2 + 2 * 2, "the coins of others once a minute with the tape; the two more are a fresh nomination asking for its page");
+  now = 1_120_000; own = { ...own, at: now }; await reader.refresh(); assert.equal(coins.length, 8);
+  now += 20_000; own = null; lists.length = 0; await reader.refresh();
+  assert.deepEqual([lists.length > 0, reader.everyMs, reader.screenedOut().some((s) => s.reason === "no-way-in"), reader.snapshot().pools.some((p) => p.own)], [true, 60_000, false, false], "the finder stands still: the index, as ever, and nothing of our last list");
+});
+
+test("an early coin that is on our own list needs no page of the index, and still passes only its own screen", async () => {
+  const own = (over: Partial<GeckoPool> = {}): OwnTape => ({ at: 1_000, pools: [earlyPool({ own: true, ...over })], left: [] });
+  let list = own(); const asked: string[] = [], reader = new TrenchTapeReader(async () => { asked.push("list"); return { failed: false, pools: [] }; }, () => 1_000, async (a) => { asked.push(a); return { failed: false, pools: [] }; }, () => list);
+  reader.setEarly([EARLY_COIN]); const got = await reader.refresh();
+  assert.deepEqual([asked, got.early.length, [...reader.earlyPageAddresses()], reader.screenedOut()], [[], 1, [EARLY_COIN.toLowerCase()], []]);
+  list = own({ sells24h: null }); await reader.refresh(); assert.deepEqual(reader.earlyScreenedOut(), [{ tokenAddress: EARLY_COIN.toLowerCase(), reason: "sells-unknown" }]);
+  reader.setEarly([]); assert.deepEqual([[...reader.earlyPageAddresses()], reader.snapshot().pools.length], [[], 0]);
 });
 
 test("screenedOut names coins the screen dropped — never one with a passing pool", async () => {
@@ -594,7 +625,7 @@ test("screenedOut names coins the screen dropped — never one with a passing po
     ? { failed: false, pools: [
         pool(), pool({ poolAddress: ROUTER, volume24hUsd: 5 }), // TOKEN: one pool passes, so not screened out
         pool({ tokenAddress: quiet, poolAddress: quiet, volume24hUsd: 50_000 }),
-        pool({ tokenAddress: quiet, poolAddress: AGENT as `0x${string}`, volume24hUsd: 90_000, buyers24h: 3 }),
+        pool({ tokenAddress: quiet, poolAddress: AGENT as `0x${string}`, volume24hUsd: 90_000, buyers24h: 3, buckets: { ...pool().buckets, h1: { ...pool().buckets.h1, volumeUsd: 1 } } }),
       ] }
     : { failed: false, pools: [] }, () => 1000);
   await reader.refresh();
@@ -674,7 +705,7 @@ test("regular tape and highVolumePools are unchanged by the early path; early co
   assert.deepEqual(after.pools.slice(0, before.pools.length), before.pools, "the regular part is identical, in the same order");
   assert.deepEqual(after.early.map(p => p.poolAddress), [EARLY_COIN], "only the early pool that passes the early screen");
   assert.deepEqual(after.pools.slice(before.pools.length), after.early);
-  assert.equal(trenchScreenReason(earlyPool()), "volume-below-min");
+  assert.equal(trenchScreenReason(earlyPool()), "h1-volume-unknown");
   assert.equal(earlyScreenReason(earlyPool()), null);
   // A quiet NON-early coin on the same tape is still dropped, and still filed under the volume screen.
   assert.deepEqual(withEarly.screenedOut(), plain.screenedOut());

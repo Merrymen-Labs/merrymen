@@ -1,7 +1,8 @@
 /**
  * THE FOUR QUESTIONS ABOUT A ROBINHOOD CHAIN COIN, asked of the chain itself.
  *
- * CAN IT BE SOLD: ten dollars' worth is bought in the coin's own pool and sold
+ * CAN IT BE SOLD: ten dollars' worth is bought in the pool agents go through (a
+ * coin can refuse sales into that one alone), else in the coin's own, and sold
  * again a minute later, all of it inside eth_simulateV1 from an address nobody
  * has, another one each time: a coin that knew it could let just that one sell. Nothing is signed and nothing is sent. Bought first, and then the same
  * purchase on the same block with the sale behind it, because what a purchase
@@ -25,6 +26,7 @@ import { BEGUN, borrows, pointsTo, SLOTS, whatItLets, type Read } from "./coin-c
 import { signed, word, wordAddress, words } from "./events";
 import { Refused, type Call, type Line } from "./rpc";
 import type { CoinToCheck, Said } from "./safety";
+import { SHOWN_FROM_USD } from "./store";
 
 const USDG = CASH.USDG.toLowerCase() as Address, WETH = CASH.WETH.toLowerCase() as Address, DEAD = "0x000000000000000000000000000000000000dead";
 /** Less than this back from there and back is no sale: the fees of an honest pool take a twentieth. */
@@ -119,7 +121,12 @@ function trial(c: CoinToCheck, ethUsd: number | null) {
 const simulate = (blocks: unknown[], at: string): Call => ["eth_simulateV1", [{ blockStateCalls: blocks, validation: false }, at]];
 const SELL_SOURCE = "eth_simulateV1";
 
-export async function trySales(line: Pick<Line, "now">, coins: readonly CoinToCheck[], ethUsd: number | null): Promise<Map<number, [CoinAnswer, string]>> {
+/** Where a sale is tried: a way in with next to nothing in it gives nothing back for ten dollars, and says nothing about the coin. */
+const tried = (c: CoinToCheck): CoinToCheck => (c.way && (c.way.sizeUsd ?? 0) >= SHOWN_FROM_USD
+  ? { ...c, pool: { address: c.way.pool, venue: "uniswap-v3", quote: c.way.quote, fee: c.way.fee, hook: null, spacing: null, coinFirst: c.address < c.way.quote } } : c);
+
+export async function trySales(line: Pick<Line, "now">, all: readonly CoinToCheck[], ethUsd: number | null): Promise<Map<number, [CoinAnswer, string]>> {
+  const coins = all.map(tried);
   await learnKeys(line, coins);
   const out = new Map<number, [CoinAnswer, string]>(), list = coins.flatMap((c) => { const t = trial(c, ethUsd); if (!t) out.set(c.id, ["unknown", "its pool is not one we can try"]); return t ? [t] : []; });
   if (!list.length) return out;

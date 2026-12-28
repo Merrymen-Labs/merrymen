@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { CHAINS } from "@merrymen/core";
+import { CASH, CHAINS } from "@merrymen/core";
 import { COIN_FILE, finderPools, readCoinsForAgents, startCoinFile } from "../../../../../worker/src/coin-file";
 import { makePgDb, type Db } from "../../../../../worker/src/db";
 import * as S from "../../../../../worker/src/finder/store";
@@ -41,13 +41,13 @@ test("without the switch there is nothing here; with it and without tables it sa
   process.env.MERRYMEN_FINDER = "1"; const got = await all(); assert.deepEqual([got.status, got.body.code, got.cache], [503, "coins-unread", "no-store"]); assert.equal((await one(FROG)).status, 503); assert.equal((await one("markets")).status, 400);
 });
 
-test("both chains come out as they were written, and the agents' file says the same with the pool beside it", { skip }, async () => {
+test("both chains come out as they were written, and the agents' file says the same with the coin's way in beside it", { skip }, async () => {
   await db.exec(S.COIN_SCHEMA);
   await db.tx(async (tx) => {
     const ids = await S.saveCoins(tx, [{ chain: RH, address: FROG, symbol: "FROG", name: "Frog", decimals: 18, supply: 1e9, firstSeen: NOW }, { chain: SOL, address: BONK, symbol: "BARK", firstSeen: NOW }, { chain: RH, address: QUIET, symbol: "HUSH", firstSeen: NOW }]), frog = ids.get(FROG)!, bonk = ids.get(BONK)!;
-    await S.savePools(tx, [{ chain: RH, address: POOL, coinId: frog, venue: "uniswap-v3", fee: 0.003, hook: null, quote: `0x${"d4".repeat(20)}`, coinFirst: true, spacing: 60, goal: null, madeAt: NOW - 100 }]);
-    await S.saveNow(tx, [{ coinId: frog, chain: RH, shown: true, price: 0.0123456789, priceAt: NOW - 2, change1h: 0.25, usd1h: 12_000, usd24h: 700_000, buyers1h: 88, buyers24h: 4_000, sizeUsd: 300_000, valueUsd: 4e6, madeAt: NOW - 100 }, { coinId: bonk, chain: SOL, shown: true, price: 0.00002, priceAt: NOW - 9, usd1h: 4e6, buyers1h: 9_000, sizeUsd: 8e6, holders: 77, topTen: 0.2 }, { coinId: ids.get(QUIET)!, chain: RH, shown: false, price: 1, priceAt: NOW - 500 }]);
-    await tx.prepare("UPDATE coin_now SET pool_id = (SELECT id FROM pool WHERE coin_id = ?) WHERE coin_id = ?").run(frog, frog);
+    await S.savePools(tx, [{ chain: RH, address: POOL, coinId: frog, venue: "uniswap-v3", fee: 0.003, hook: null, quote: CASH.USDG.toLowerCase(), coinFirst: true, spacing: 60, goal: null, madeAt: NOW - 100 }]);
+    await S.saveNow(tx, [{ coinId: frog, chain: RH, shown: true, price: 0.0123456789, priceAt: NOW - 2, change1h: 0.25, usd1h: 12_000, usd24h: 700_000, buyers1h: 88, buys24h: 9_000, sells24h: 8_000, buyers24h: 4_000, sizeUsd: 300_000, valueUsd: 4e6, madeAt: NOW - 100 }, { coinId: bonk, chain: SOL, shown: true, price: 0.00002, priceAt: NOW - 9, usd1h: 4e6, buyers1h: 9_000, sizeUsd: 8e6, holders: 77, topTen: 0.2 }, { coinId: ids.get(QUIET)!, chain: RH, shown: false, price: 1, priceAt: NOW - 500 }]);
+    await tx.prepare("UPDATE coin_now SET pool_id = (SELECT id FROM pool WHERE coin_id = ?) WHERE coin_id = ?").run(frog, frog); await tx.prepare("UPDATE pool SET size_usd = 120000, size_at = ? WHERE coin_id = ?").run(NOW, frog);
     await S.saveSecondPrices(tx, [{ coinId: frog, price: 0.0123, at: NOW - 10 }, { coinId: bonk, price: 0.00003, at: NOW - 10 }]); await S.saveFacts(tx, [{ coinId: bonk, fact: "sell", answer: "yes", value: null, source: "t", block: null, checkedAt: NOW - 30 }]);
     await S.saveMark(tx, RH, { block: 5, hash: null, at: NOW, since: NOW - 9e5, ethUsd: 2_000 }); await S.saveMark(tx, SOL, { block: null, hash: null, at: NOW - 3, since: null, ethUsd: null });
     await S.makeDay(tx, "candle_1m", NOW); await tx.prepare("INSERT INTO candle_1m (coin_id, minute, open, high, low, close, usd, buys, sells, buyers) VALUES (?, ?, 1, 3, 1, 2, 5, 1, 0, 1), (?, ?, NULL, NULL, NULL, NULL, 5, 1, 0, 1)").run(frog, NOW - (NOW % 60), frog, NOW - (NOW % 60) - 60);
@@ -57,7 +57,7 @@ test("both chains come out as they were written, and the agents' file says the s
   const home = mkdtempSync(path.join(tmpdir(), "coins-pg-")), env = { MERRYMEN_FINDER: "1", MERRYMEN_FLEET_HOME: home };
   try {
     const said: string[] = []; await new Promise<void>((ok) => { const stop = startCoinFile({ env, home, db: async () => db, everyMs: 5, log: (l) => { said.push(l); stop!(); ok(); } }); }); assert.deepEqual(said, ["coin list for the agents: written"]);
-    assert.equal((JSON.parse(readFileSync(path.join(home, COIN_FILE), "utf8")) as { coins: unknown[] }).coins.length, 2); const pools = finderPools(Math.floor(Date.now() / 1000), env)!; assert.deepEqual(pools.map((p) => [p.tokenAddress, p.poolAddress, p.dex, p.volume24hUsd, p.buyers24h]), [[FROG, POOL, "uniswap-v3-robinhood", 700_000, 4_000]]);
+    assert.equal((JSON.parse(readFileSync(path.join(home, COIN_FILE), "utf8")) as { coins: unknown[] }).coins.length, 2); const pools = finderPools(Math.floor(Date.now() / 1000), env)!; assert.deepEqual(pools.map((p) => [p.tokenAddress, p.poolAddress, p.name, p.reserveUsd, p.volume24hUsd, p.buys24h, p.sells24h, p.buyers24h]), [[FROG, POOL, "FROG / USDG 0.3%", 120_000, 700_000, 9_000, 8_000, 4_000]]);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 

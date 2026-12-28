@@ -181,6 +181,12 @@ describe("public research observations beside the quick look", () => {
     assert.equal((await look(COIN)).kind, "candidate", "the cache stores only the public screen");
   });
 
+  it("figures of our own finder are named as ours, by the same screens", async () => {
+    const result = await createCoinLook(readers({ tokenPools: async () => [gp({ own: true })] }).r)(COIN);
+    assert.deepEqual([result.kind, result.source, result.research?.source], ["candidate", "finder", "finder"]);
+    assert.equal((await look1({ tokenPools: async () => [gp({ own: true, buyers24h: null })] })).kind, "too-quiet", "nothing is let through for being ours");
+  });
+
   it("missing, invalid and future index figures stay absent, never zero", async () => {
     const pool = gp({ priceUsd: Number.NaN, reserveUsd: null, fdvUsd: -1,
       volume24hUsd: Number.POSITIVE_INFINITY, change24hPct: -101,

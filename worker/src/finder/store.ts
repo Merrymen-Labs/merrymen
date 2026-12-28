@@ -10,8 +10,9 @@
  * `swap` and `candle_1m` lie in one piece for each day; an old day is dropped
  * whole. A time is seconds since 1970, by the chain's clock.
  */
-import { COIN_FACTS, pricesAgree, type CoinAnswer, type CoinCandle, type CoinClass, type CoinFact, type CoinFactName, type CoinNow, type CoinSnapshot } from "../../../packages/core/src/coins";
+import { COIN_FACTS, pricesAgree, type CoinAnswer, type CoinCandle, type CoinClass, type CoinFact, type CoinFactName, type CoinNow, type CoinSnapshot, type CoinWay } from "../../../packages/core/src/coins";
 import type { ChainRef } from "../../../packages/core/src/ids";
+import { CASH } from "../../../packages/core/src/tokens";
 import { tablePresent, type Db } from "../db";
 
 export const DAY = 86_400;
@@ -60,6 +61,8 @@ create index if not exists coin_now_busy on coin_now (usd_1h desc) where shown;
 create index if not exists coin_now_young on coin_now (made_at desc) where shown;
 create table if not exists finder_mark (
   source text primary key, block bigint, hash text, at bigint, since bigint, eth_usd float8, note text, beat_at bigint, fault text, fault_at bigint);
+alter table coin add column if not exists way_asked_at bigint;
+alter table coin_now add column if not exists buys_24h int, add column if not exists sells_24h int;
 `;
 
 type Q = Pick<Db, "prepare">;
@@ -144,14 +147,17 @@ export async function savePoolStates(db: Q, states: readonly PoolState[]): Promi
       size_usd = CASE WHEN x."sizeAt" IS NOT NULL THEN x."sizeUsd" ELSE p.size_usd END, size_at = coalesce(x."sizeAt", p.size_at)
     FROM jsonb_to_recordset(?::jsonb) AS x (id bigint, price float8, "priceAt" bigint, fee float8, "sizeUsd" float8, "sizeAt" bigint) WHERE p.id = x.id`).run(rows(states));
 }
-/** The pools whose money should be read again: a new one at once, the busiest coins every minute, the others every ten. */
+/** The pools whose money should be read again: a new one at once, those of the busiest coins every minute, the others every ten.
+ * When that is more than can be read, whoever is most overdue comes first, so that nobody waits for ever behind the many pools of
+ * the busiest; and before them the ways in (waysOf) older than five minutes, because an agent goes by what lies in those. */
 export async function poolsToMeasure(db: Q, chain: ChainRef, now: number, most: number): Promise<(KnownPool & { price: number | null; priceAt: number | null })[]> {
   return (await db.prepare(`
-    WITH busy AS (SELECT coin_id, row_number() OVER (ORDER BY coalesce(usd_1h, usd_5m) DESC) AS place FROM coin_now WHERE chain = ? AND (usd_1h > 0 OR usd_1h IS NULL OR shown)),
+    WITH busy AS (SELECT coin_id, shown, row_number() OVER (ORDER BY coalesce(usd_1h, usd_5m) DESC) AS place FROM coin_now WHERE chain = ? AND (usd_1h > 0 OR usd_1h IS NULL OR shown)),
       due AS (SELECT p.id, b.place - 1000000 AS place FROM pool p LEFT JOIN busy b ON b.coin_id = p.coin_id WHERE p.chain = ? AND p.size_at IS NULL
-        UNION ALL SELECT p.id, b.place FROM busy b JOIN pool p ON p.coin_id = b.coin_id WHERE p.size_at < ? - CASE WHEN b.place <= 200 THEN 60 ELSE 600 END)
+        UNION ALL SELECT p.id, -x.old / e.every - CASE WHEN b.shown AND x.old > 300 AND ${WAY} THEN 100000 ELSE 0 END FROM busy b JOIN pool p ON p.coin_id = b.coin_id
+          CROSS JOIN LATERAL (SELECT (? - p.size_at)::float8 AS old) x CROSS JOIN LATERAL (SELECT CASE WHEN b.place <= 200 THEN 60 ELSE 600 END AS every) e WHERE x.old > e.every)
     SELECT ${POOL_COLS}, p.price, p.price_at AS "priceAt", c.decimals, c.class, c.address AS coin FROM due JOIN pool p ON p.id = due.id JOIN coin c ON c.id = p.coin_id
-    WHERE c.decimals IS NOT NULL ORDER BY due.place, p.id LIMIT ?`).all(chain, chain, now, most)) as (KnownPool & { price: number | null; priceAt: number | null })[];
+    WHERE c.decimals IS NOT NULL ORDER BY due.place, p.id LIMIT ?`).all(chain, chain, ...WAY_IS, now, most)) as (KnownPool & { price: number | null; priceAt: number | null })[];
 }
 
 // ── trades ───────────────────────────────────────────────────────────────────
@@ -269,13 +275,46 @@ export async function refreshNow(db: Q, coins: readonly number[], now: number, s
 export async function busyCoins(db: Q, chain: ChainRef, day = false): Promise<number[]> {
   return ((await db.prepare(`SELECT coin_id FROM coin_now WHERE chain = ? AND (usd_1h > 0 OR usd_1h IS NULL${day ? " OR usd_24h > 0 OR change_1h <> 0 OR change_24h <> 0" : ""})`).all(chain)) as { coin_id: number }[]).map((r) => r.coin_id);
 }
-/** The whole day: dollars and people. Slower than the rest, so asked less often. */
+/** The whole day: dollars, trades and people. Slower than the rest, so asked less often. Trades larger than all the money
+ * behind the coin are no market here either (refreshNow): an hour later the coin is shown again, and its day would still
+ * count them. Then nothing of its day is known. */
 export async function refreshDay(db: Q, chain: ChainRef, now: number, since: number): Promise<void> {
   await db.prepare(`
-    WITH d AS (SELECT coin_id, sum(usd) AS usd, ${people("buy")} AS buyers FROM swap WHERE chain = ? AND at > ? GROUP BY coin_id)
-    UPDATE coin_now n SET usd_24h = CASE WHEN ? THEN coalesce(d.usd, 0) END, buyers_24h = CASE WHEN ? THEN CASE WHEN d.coin_id IS NULL THEN 0 ELSE d.buyers END END
-    FROM coin_now m LEFT JOIN d ON d.coin_id = m.coin_id WHERE m.coin_id = n.coin_id AND m.chain = ? AND (d.coin_id IS NOT NULL OR n.usd_24h IS DISTINCT FROM 0)`)
-    .run(chain, now - DAY, since <= now - DAY, since <= now - DAY, chain);
+    WITH d AS (SELECT coin_id, sum(usd) AS usd, count(*) FILTER (WHERE buy) AS buys, count(*) FILTER (WHERE NOT buy) AS sells, ${people("buy")} AS buyers FROM swap WHERE chain = ? AND at > ? GROUP BY coin_id)
+    UPDATE coin_now n SET usd_24h = CASE WHEN y.known THEN coalesce(d.usd, 0) END, buys_24h = CASE WHEN y.known THEN coalesce(d.buys, 0) END, sells_24h = CASE WHEN y.known THEN coalesce(d.sells, 0) END,
+      buyers_24h = CASE WHEN y.known THEN CASE WHEN d.coin_id IS NULL THEN 0 ELSE d.buyers END END
+    FROM coin_now m LEFT JOIN d ON d.coin_id = m.coin_id CROSS JOIN LATERAL (SELECT ?::boolean AND coalesce(d.usd <= m.size_usd * (d.buys + d.sells), d.coin_id IS NULL) AS known) y
+    WHERE m.coin_id = n.coin_id AND m.chain = ? AND (d.coin_id IS NOT NULL OR n.usd_24h IS DISTINCT FROM 0 OR n.buys_24h IS NULL)`)
+    .run(chain, now - DAY, since <= now - DAY, chain);
+}
+/** The fees at which an agent asks for a price (venues/uniswap.ts FEE_TIERS). A pool at another fee is one it never finds. */
+export const WAY_FEES = [100, 500, 3000, 10000];
+const WAY = `p.venue = 'uniswap-v3' AND p.quote = ANY(?::text[]) AND round(p.fee * 1000000) = ANY(?::float8[])`, WAY_IS = [[CASH.USDG, CASH.WETH].map((a) => a.toLowerCase()), WAY_FEES];
+/** What a column says that an older table does not have yet: null there, not a fault. The finder adds it when it starts. */
+const later = (row: string, col: string, type: string) => `(to_jsonb(${row}) ->> '${col}')::${type}`;
+/** What a pool held longer ago than this nobody knows any more. */
+export const WAY_SIZE_AGE_S = 900;
+/**
+ * For each coin the deepest pool an agent can trade it through: Uniswap v3,
+ * against dollars or wrapped ether, at one of the usual fees. Null: the chain
+ * was asked and there is none. No entry: not known.
+ */
+export async function waysOf(db: Q, coins: readonly number[]): Promise<Map<number, CoinWay | null>> {
+  if (!coins.length) return new Map();
+  const got = (await db.prepare(`SELECT DISTINCT ON (c.id) c.id AS "coinId", p.address AS pool, p.fee, p.quote, CASE WHEN p.size_at >= m.at - ${WAY_SIZE_AGE_S} THEN p.size_usd END AS "sizeUsd", p.made_at AS "madeAt"
+    FROM coin c LEFT JOIN finder_mark m ON m.source = c.chain LEFT JOIN pool p ON p.coin_id = c.id AND ${WAY}
+    WHERE c.id = ANY(?::bigint[]) AND (p.id IS NOT NULL OR ${later("c", "way_asked_at", "bigint")} IS NOT NULL)
+    ORDER BY c.id, p.size_usd DESC NULLS LAST, p.id`).all(...WAY_IS, [...coins])) as ({ coinId: number; pool: string | null } & Omit<CoinWay, "pool">)[];
+  return new Map(got.map(({ coinId, pool, ...way }) => [Number(coinId), pool ? { pool, ...way } : null]));
+}
+/** Coins on the list whose ways in were never asked of the chain, or not since `before`: the never asked first, then the busiest. Also those
+ * that have one: a deeper one in which nobody traded since we look is known to the exchange alone. */
+export async function coinsToAskWays(db: Q, chain: ChainRef, before: number, most: number): Promise<{ id: number; address: string }[]> {
+  return (await db.prepare(`SELECT c.id, c.address FROM coin_now n JOIN coin c ON c.id = n.coin_id WHERE n.shown AND n.chain = ? AND coalesce(c.way_asked_at, 0) < ?
+    ORDER BY c.way_asked_at NULLS FIRST, n.usd_1h DESC NULLS LAST, c.id LIMIT ?`).all(chain, before, most)) as { id: number; address: string }[];
+}
+export async function saveWaysAsked(db: Q, coins: readonly number[], at: number): Promise<void> {
+  if (coins.length) await db.prepare(`UPDATE coin SET way_asked_at = ? WHERE id = ANY(?::bigint[])`).run(at, [...coins]);
 }
 /** The pool that decides each coin's price today. */
 export async function mainPools(db: Q, coins: readonly number[]): Promise<Map<number, number>> {
@@ -286,10 +325,10 @@ export async function mainPools(db: Q, coins: readonly number[]): Promise<Map<nu
 
 /** For a chain whose trades are not read one by one: what an index says of a coin, written as it is. What is left out becomes not known. */
 export type NowRow = { coinId: number; chain: ChainRef; shown: boolean } & Partial<Pick<CoinNow, "price" | "priceAt" | "change5m" | "change1h" | "change24h" | "usd5m" | "usd1h" | "usd24h"
-  | "buys1h" | "sells1h" | "buyers1h" | "sellers1h" | "buyers24h" | "sizeUsd" | "valueUsd" | "madeAt" | "holders" | "topTen">>;
+  | "buys1h" | "sells1h" | "buyers1h" | "sellers1h" | "buys24h" | "sells24h" | "buyers24h" | "sizeUsd" | "valueUsd" | "madeAt" | "holders" | "topTen">>;
 const NOW_COLS = [["price", "price", "float8"], ["priceAt", "price_at", "bigint"], ["change5m", "change_5m", "float8"], ["change1h", "change_1h", "float8"], ["change24h", "change_24h", "float8"],
   ["usd5m", "usd_5m", "float8"], ["usd1h", "usd_1h", "float8"], ["usd24h", "usd_24h", "float8"], ["buys1h", "buys_1h", "int"], ["sells1h", "sells_1h", "int"], ["buyers1h", "buyers_1h", "int"],
-  ["sellers1h", "sellers_1h", "int"], ["buyers24h", "buyers_24h", "int"], ["sizeUsd", "size_usd", "float8"], ["valueUsd", "value_usd", "float8"], ["madeAt", "made_at", "bigint"], ["holders", "holders", "bigint"], ["topTen", "top_ten", "float8"]] as const;
+  ["sellers1h", "sellers_1h", "int"], ["buys24h", "buys_24h", "int"], ["sells24h", "sells_24h", "int"], ["buyers24h", "buyers_24h", "int"], ["sizeUsd", "size_usd", "float8"], ["valueUsd", "value_usd", "float8"], ["madeAt", "made_at", "bigint"], ["holders", "holders", "bigint"], ["topTen", "top_ten", "float8"]] as const;
 export async function saveNow(db: Q, list: readonly NowRow[]): Promise<void> {
   if (!list.length) return;
   const to = NOW_COLS.map(([, c]) => c).join(", ");
@@ -360,7 +399,7 @@ export async function coinSnapshot(db: Q, opts: { most?: number; also?: readonly
   const got = (await db.prepare(`
     WITH pick AS ((SELECT coin_id FROM coin_now WHERE shown ORDER BY usd_1h DESC NULLS LAST LIMIT ?)
       UNION SELECT c.id FROM coin c JOIN jsonb_to_recordset(?::jsonb) AS x (chain text, address text) ON c.chain = x.chain AND c.address = x.address)
-    SELECT c.id AS "coinId", c.chain, c.address, c.symbol, c.name, c.picture, c.class, c.launchpad, c.creator, ${NOW_COLS.map(([k, col]) => `n.${col} AS "${k}"`).join(", ")},
+    SELECT c.id AS "coinId", c.chain, c.address, c.symbol, c.name, c.picture, c.class, c.launchpad, c.creator, ${NOW_COLS.map(([k, col, type]) => `${col === "buys_24h" || col === "sells_24h" ? later("n", col, type) : `n.${col}`} AS "${k}"`).join(", ")},
       n.facts, n.facts_at AS "factsAt", n.second_price AS "secondPrice", n.second_at AS "secondAt"
     FROM pick JOIN coin c ON c.id = pick.coin_id JOIN coin_now n ON n.coin_id = c.id ORDER BY n.usd_1h DESC NULLS LAST, c.id`).all(opts.most ?? 1000, rows((opts.also ?? []).map((x) => ({ chain: x.chain, address: x.chain.startsWith("eip155:") ? x.address.toLowerCase() : x.address }))))) as NowSql[];
   return {
@@ -374,4 +413,37 @@ export async function coinSnapshot(db: Q, opts: { most?: number; also?: readonly
 export async function coinCandles(db: Q, coinId: number, size: "1m" | "1h", from: number, most = 500): Promise<CoinCandle[]> {
   const [table, col] = size === "1m" ? ["candle_1m", "minute"] : ["candle_1h", "hour"];
   return ((await db.prepare(`SELECT ${col} AS at, open, high, low, close, usd, buys, sells, buyers FROM ${table} WHERE coin_id = ? AND ${col} >= ? ORDER BY ${col} DESC LIMIT ?`).all(coinId, from, most)) as CoinCandle[]).reverse();
+}
+
+/** Five minutes, a full one: when it began, the price at its begin, its highest, its lowest, at its end, and the dollars of all trades. */
+export type ReviewBar = [time: number, open: number, high: number, low: number, close: number, usd: number];
+export type ReviewTrade = [block: number, logIndex: number, at: number, buy: 0 | 1, usd: number, price: number, trader: string | null, tx: string];
+export interface CoinReview { bars: ReviewBar[]; trades: ReviewTrade[] }
+const BAR = 300, BARS = 24;
+const short = (x: number) => Number(x.toPrecision(9));
+/**
+ * WHAT IS LOOKED AT BEFORE A COIN IS BOUGHT, for many coins in two questions: the
+ * last two hours in full five minutes, and the newest trades of the last hour. The
+ * price is the one of the coin's deepest pool. Five minutes without a trade there
+ * keep the price that stood, the first ones the last of the day before them: every
+ * trade is read, so nothing is missing in them.
+ */
+export async function reviewsOf(db: Q, coins: readonly number[], now: number, mostTrades: number): Promise<Map<number, CoinReview>> {
+  if (!coins.length) return new Map();
+  const end = Math.floor(now / BAR) * BAR, from = end - BARS * BAR, out = new Map<number, CoinReview>(coins.map((c) => [c, { bars: [], trades: [] }]));
+  const bars = (await db.prepare(`SELECT coin_id AS coin, minute - minute % ${BAR} AS time, (array_agg(open ORDER BY minute) FILTER (WHERE open IS NOT NULL))[1] AS open, max(high) AS high, min(low) AS low,
+      (array_agg(close ORDER BY minute DESC) FILTER (WHERE close IS NOT NULL))[1] AS close, sum(usd) AS usd
+    FROM candle_1m WHERE coin_id = ANY(?::bigint[]) AND minute >= ? AND minute < ? GROUP BY 1, 2
+    UNION ALL SELECT c.id, ${from - BAR}, NULL, NULL, NULL, k.close, 0 FROM unnest(?::bigint[]) AS c (id)
+      CROSS JOIN LATERAL (SELECT close FROM candle_1m WHERE coin_id = c.id AND minute < ? AND minute >= ? AND close IS NOT NULL ORDER BY minute DESC LIMIT 1) k`).all([...coins], from, end, [...coins], from, from - DAY)) as { coin: number; time: number; open: number | null; high: number; low: number; close: number; usd: number }[];
+  const by = new Map(bars.map((b) => [`${b.coin} ${b.time}`, b]));
+  for (const [coin, { bars: list }] of out) for (let t = from; t < end; t += BAR) {
+    const b = by.get(`${coin} ${t}`), stood = list.at(-1)?.[4] ?? by.get(`${coin} ${from - BAR}`)?.close, usd = short(Number(b?.usd ?? 0));
+    if (b && b.open !== null) list.push([t, b.open, b.high, b.low, b.close, usd]); else if (stood !== undefined) list.push([t, stood, stood, stood, stood, usd]);
+  }
+  const trades = (await db.prepare(`SELECT * FROM (SELECT coin_id AS coin, block, log_index AS i, at, buy, usd, price, '0x' || encode(trader, 'hex') AS trader, '0x' || encode(tx, 'hex') AS tx,
+      row_number() OVER (PARTITION BY coin_id ORDER BY block DESC, log_index DESC) AS place FROM swap WHERE coin_id = ANY(?::bigint[]) AND at > ? AND at <= ?) t WHERE place <= ? ORDER BY coin, place`)
+    .all([...coins], now - 3600, now, mostTrades)) as { coin: number; block: number; i: number; at: number; buy: boolean; usd: number; price: number; trader: string | null; tx: string }[];
+  for (const t of trades) out.get(Number(t.coin))!.trades.push([Number(t.block), t.i, Number(t.at), t.buy ? 1 : 0, short(t.usd), t.price, t.trader, t.tx]);
+  return new Map([...out].filter(([, r]) => r.trades.length));
 }

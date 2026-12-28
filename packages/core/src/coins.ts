@@ -109,6 +109,8 @@ export interface CoinNow {
   sells1h: number | null;
   buyers1h: number | null;
   sellers1h: number | null;
+  buys24h: number | null;
+  sells24h: number | null;
   buyers24h: number | null;
   sizeUsd: number | null;
   /** The price times all coins there are. */
@@ -127,6 +129,15 @@ export interface CoinNow {
   /** Do the two agree? See pricesAgree. */
   agree: CoinAnswer;
 }
+
+/**
+ * The pool an agent can really buy and sell a coin through, with the money in it
+ * (null: not measured lately) and when it was made (null: not known, mostly
+ * because it was there before anybody watched). A coin may have deeper pools
+ * that no agent can use.
+ * Null in its place: the chain was asked and there is none. Left out: not known.
+ */
+export interface CoinWay { pool: string; fee: number; quote: string; sizeUsd: number | null; madeAt: number | null }
 
 /** What agents and the Market read: the coins, and until when each chain was read. */
 export interface CoinSnapshot {
