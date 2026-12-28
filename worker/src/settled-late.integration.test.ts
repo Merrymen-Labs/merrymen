@@ -64,6 +64,7 @@ export function worker(o) {
   const addTrade = async (row) => (o.ledgerDown() ? false : reallyAddTrade(row));
   const cfg = { strategy: "trencher", tradeFeeBps: 30 };
   const watchTokens = [], lastLiquidityUsd = new Map();
+  let askedAnew = 0; const vaultMemory = { forget: () => { askedAnew++; } };
   const BLOCKS_PER_SEC = 10n, active = { executor: {}, agentId: o.id, grant: { smartAccount: o.id, chainId: 4663 }, client: o.client };
   const bookAddresses = () => [o.id, o.vault];
   const grantTrencher = () => ({ vault: o.vault });
@@ -92,7 +93,7 @@ ${cut("      for (const symbol of floorsOwed) {", "position is flat on-chain`);\
     return stamped;
   };
   return {
-    events, posts, told, log, floorsOwed, booksAfterLook,
+    events, posts, told, log, floorsOwed, booksAfterLook, askedAnew: () => askedAnew,
     look: () => runStrandedResolve(o.id), lost: () => { lastStrandedAt = 0; },
     resolve: (blocks = 1_000n) => resolveStrandedOps(o.id, o.client.chain, o.id, blocks),
     arm: () => reconcileInFlightAtArm(o.id, o.client, o.id, { custody: [o.vault], chainId: 4663 }),
@@ -214,6 +215,7 @@ describe("a lost buy", () => {
     assert.deepEqual(w.posts, [["dec-1", "landed"]]);
     assert.deepEqual(w.told, [["dec-1", "landed"]]);
     assert.deepEqual([...w.floorsOwed], [NAME], "its floor is graded at the next look");
+    assert.equal(w.askedAnew(), 1, "the vault is asked anew what the coin cost");
     await w.resolve();
     assert.equal((await a.basis()).costUsdg, usd(9.5), "and nothing is booked again");
   });

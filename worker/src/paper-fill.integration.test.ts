@@ -45,6 +45,7 @@ export function practice(agentId, watchTokens, prices) {
   const addEvent = async (_id, level, text) => { events.push({ level, text }); };
   const cfg = { paperStartUsdg: 1_000, slippageBps: 30, strategy: "steady-basket" };
   const perpLane = { serial: (work) => work() };
+  const vaultMemory = { forget: () => {} };
   const lastLiquidityUsd = new Map(), buysOntoDust = () => false, clearTrenchEntry = async () => {}, setTrenchEntry = async () => {};
   const paperPriceOf = (token) => ({ priceUsd: prices.get(token), stale: false });
 ${cut("  const paperSymbolOf = (", " ?? null;\n")}

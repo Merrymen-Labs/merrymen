@@ -125,6 +125,7 @@ import { ClosedTrades, classifyRevert, suppressionKey, suppressionLegs } from ".
 import { bookAddresses, custodyAddressesOf, provenanceCurves, strandedBasisSymbols, unreadHeldOnRecord } from "./custody";
 import { SponsorRefused } from "./paymaster";
 import { settleLateFill, type LateFill, type LateTrade } from "./settled-late";
+import { createVaultMemory } from "./vault-memory";
 import { DROP_PROOF_CONFIRMATIONS, findDroppedOps, findOrphanOps, resolveSubmittedOps, type RawLog, type ReconcileChain } from "./inflight-reconcile";
 import { ownerOperationRow, ownerOperationsNotice, type OwnerOperationReading } from "./owner-operations";
 import { holdAtCaps } from "./budget-seed";
@@ -1194,6 +1195,11 @@ async function main() {
     if (decisionId) tgDeliver(tgBook.onFill(decisionId, "dropped", paperActive()));
   };
   let autoTrench: Awaited<ReturnType<typeof discoverTrencherUniverse>> | null = null;
+  const vaultMemory = createVaultMemory(async (address, token) => {
+    const read = (functionName: "cost" | "entryAt") => active!.client.readContract({ address, abi: TRENCHER_VAULT_ABI, functionName, args: [token] });
+    const [cost, entryAt] = await Promise.all([read("cost"), read("entryAt")]);
+    return { cost, entryAt };
+  });
   let autoTrenchContext = "";
   let autoTrenchNext = 0;
   let autoTrenchBalances = new Map<string,bigint>();
@@ -7392,12 +7398,9 @@ async function main() {
       const custodyQty = autoTrenchBalances.get(t.address.toLowerCase());
       let entry = await getTrenchEntry(active.agentId, mode, t.symbol);
       if (custodyQty && autoTrench && mode === "live") {
-        const [cost,at] = await Promise.all([
-          active.client.readContract({address:autoTrench.custody.vault,abi:TRENCHER_VAULT_ABI,functionName:"cost",args:[t.address]}),
-          active.client.readContract({address:autoTrench.custody.vault,abi:TRENCHER_VAULT_ABI,functionName:"entryAt",args:[t.address]}),
-        ]);
+        const { cost, entryAt } = await vaultMemory.of(autoTrench.custody.vault, t.address, custodyQty);
         basis.qtyRaw=custodyQty; basis.costUsdg=cost;
-        if (!entry && at>0n) entry={entrySec:Number(at),liquidityUsd:0};
+        if (!entry && entryAt>0n) entry={entrySec:Number(entryAt),liquidityUsd:0};
       }
       if (basis.qtyRaw <= 0n || basis.costUsdg <= 0n) continue;
       if (!entry) continue; // not a trench entry — another strategy's position
@@ -9618,6 +9621,7 @@ async function main() {
       "fill_side" | "fill_qty_raw" | "fill_cash_usdg" | "fill_price_usd" | "realized_pnl_usdg" | "basis_source"
     >
   > {
+    vaultMemory.forget();
     const prev = await getBasis(agentId, mode, f.symbol);
     const r = applyFill(prev, { side: f.side, qtyRaw: f.qtyRaw, cashUsdg: f.cashUsdg });
     await setBasis(agentId, mode, f.symbol, r.basis);
