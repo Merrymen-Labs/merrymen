@@ -6,8 +6,17 @@
 import type { ArtName } from "../../kit";
 import type { Dial } from "./reads";
 
-export const THING_IDS = ["me", "real", "buys", "much", "birds", "apps", "orders", "coins", "mind", "bell", "box", "perps", "solana", "account"] as const;
+/** Two ropes. In front hangs what a person has to decide; behind the last tool there hangs everything the agent settles by itself until somebody wants it otherwise. */
+export const ROPES = { front: ["me", "much", "birds", "bell", "account"], experts: ["real", "buys", "coins", "mind", "orders", "apps", "perps", "solana", "box"] } as const;
+export type RopeId = keyof typeof ROPES;
+export const THING_IDS = [...ROPES.front, ...ROPES.experts] as const;
 export type ThingId = (typeof THING_IDS)[number];
+export const ropeOf = (id: ThingId): RopeId => ((ROPES.front as readonly string[]).includes(id) ? "front" : "experts");
+/** The tool on each rope that lets the other one down: called like the rope it leads to. */
+export const DOORS = { experts: { art: "chestShut", to: "real" }, front: { art: "back", to: "me" } } as const satisfies Record<RopeId, { art: ArtName; to: ThingId }>;
+/** What hangs on a rope: the way in hangs last, the way back first. */
+export const hangs = (rope: RopeId, has: (id: ThingId) => boolean): (ThingId | RopeId)[] => { const own = (ROPES[rope] as readonly ThingId[]).filter(has); return rope === "front" ? [...own, "experts"] : ["front", ...own]; };
+export const isDoor = (id: ThingId | RopeId | undefined): id is RopeId => id !== undefined && Object.hasOwn(DOORS, id);
 
 /** How a figure is shown and set. `per` is how many of the server's units one shown unit has: 1% is 100 of them. */
 export interface Figure { unit: "usd" | "big" | "pct" | "min" | "sec" | "count"; per: number; min: number; max: number; stops: readonly number[]; decimals?: number; /** The word that stands for zero, where zero is not simply nothing. */ zero?: "zNever" | "zOff" | "zNoGuard" | "zNoFloor" | "zNoLimit" | "zNothing" | "zAny" | "zNoFee" }
@@ -115,7 +124,7 @@ export const LINES = {
   // Perps, Solana
   perps: { thing: "perps", keys: ["perpsEnabled", "perpsDriver", "perpsMarkets"], art: "target", apart: true },
   solana: { thing: "solana", keys: [], art: "sun", apart: true },
-  // For experts
+  // Fine tuning
   lookevery: { thing: "box", keys: ["tickSeconds"], art: "glass", figure: { unit: "sec", per: 1, min: 15, max: 3600, stops: [15, 30, 60, 120, 300], decimals: 0 } },
   slip: { thing: "box", keys: ["slippageBps"], art: "arrow", figure: pct(0.01, 10, [0.5, 1, 2, 3, 5]) },
   impact: { thing: "box", keys: ["maxImpactBps"], art: "stone", guard: true, figure: pct(0, 100, [0, 1, 2, 3, 5, 10], "zNoGuard") },
@@ -180,6 +189,7 @@ export type Open = { thing: ThingId; line: LineId | null; ask: boolean };
 export function openOf(hash: string | null | undefined): Open {
   const id = (hash ?? "").replace(/^#/, "").toLowerCase(), old = Object.hasOwn(OLD, id) ? OLD[id] : undefined; if (old === "ask") return { thing: "me", line: null, ask: true };
   const bare = id.replace(/-$/, ""), line = old ?? (Object.hasOwn(LINES, bare) && (bare !== id || !(THING_IDS as readonly string[]).includes(id)) ? (bare as LineId) : null); if (line) return { thing: LINES[line].thing, line, ask: false };
+  if (id === "experts") return { thing: DOORS.experts.to, line: null, ask: false };
   // A thing and its first line may share a name: the thing at rest is what a person who walks there means.
   return { thing: (THING_IDS as readonly string[]).includes(id) ? (id as ThingId) : "me", line: null, ask: false };
 }

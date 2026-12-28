@@ -17,6 +17,7 @@ import { Bell } from "./things/bell";
 import { Gate } from "./things/gate";
 import { Hunt } from "./things/hunt";
 import { PictureLine } from "./things/me";
+import { Much } from "./things/much";
 import { Orders } from "./things/orders";
 import { PerpsRules } from "./things/perps";
 import { TelegramBody } from "./things/telegram";
@@ -36,10 +37,10 @@ export function Thing({ id, tent, one, why, next, perps, solana }: { id: ThingId
   const say = useWords("settings", SETTINGS), open = useOpenLine(), said = saidIn(one);
   const rest = linesOf(id).filter((x) => !said.includes(x) && hasLine(x, { hosted: tent?.f.hosted ?? true, fomo: tent?.form.fomoOn === true, fleetOnly: tent?.form.fomoFleetOnly === true, perps, solana, phase: tent ? "ready" : "out" })), parts = PARTS[id];
   return <>
-    {one && <Head {...one} say={say} />}{why && <p className="s-why">{why}</p>}{next}
+    {/* What keeps him from trading stands first: on a small phone the rest of the page is below the edge. */ why && <p className="s-why">{why}</p>}{one && <Head {...one} say={say} />}{next}
     {open && said.includes(open) && !OPEN_BODY.has(open) && <Under key={open} id={open} say={say}><Control id={open} say={say} /></Under>}
     {tent || id === "perps" ? <Body id={id} say={say} perps={perps} /> : null}
-    {id === "account" ? <Account say={say} /> : id === "bell" ? <Bell say={say} /> : tent && !parts ? <Monologue ids={rest.filter((x) => !OPEN_BODY.has(x))} tent={tent} say={say} /> : null}
+    {id === "account" ? <Account say={say} /> : id === "bell" ? <Bell say={say} /> : tent && id === "much" ? <Much tent={tent} rest={rest} say={say} /> : tent && !parts ? <Monologue ids={rest.filter((x) => !OPEN_BODY.has(x))} tent={tent} say={say} /> : null}
     {tent && id === "me" ? <div className="s-lines s-lines-on"><PictureLine say={say} /></div> : null}
     {tent && parts ? parts.map((p) => { const ids = p.ids.filter((x) => rest.includes(x)); return ids.length ? <section key={p.title} className="s-part" aria-label={say(p.title)}><PartTitle>{say(p.title)}</PartTitle>{p.title === "p_fomo" && tent.form.fomoFleetOnly ? <p className="s-means">{say("fomo_fleet")}</p> : null}<Monologue ids={ids} tent={tent} say={say} /></section> : null; }) : null}
     {tent && id === "birds" && tent.f.hosted ? <section className="s-part" aria-label={say("p_x")}><PartTitle>{say("p_x")}</PartTitle><XPart /></section> : null}

@@ -10,7 +10,7 @@ import { SETTINGS } from "./words";
 import { APART, SECRETS } from "./keep";
 import { ELSEWHERE, find, indexOf, lineForKey } from "./find";
 import { hasLine, type House } from "./has";
-import { LINE_IDS, LINES, lineHref, lineOf, OLD, openOf, THING_IDS, THINGS, thingHref, type LineId } from "./table";
+import { LINE_IDS, LINES, lineHref, lineOf, OLD, openOf, ropeOf, THING_IDS, THINGS, thingHref, type LineId } from "./table";
 
 const say = ((key: string, holes: Record<string, string | number> = {}) => (SETTINGS as Record<string, string>)[key]!.replace(/\{(\w+)\}/g, (_, k: string) => String(holes[k] ?? ""))) as never as Parameters<typeof indexOf>[0];
 const everything: House = { hosted: false, fomo: true, fleetOnly: false, perps: true, solana: true, phase: "ready" }, theirs: House = { ...everything, hosted: true };
@@ -65,7 +65,7 @@ it("every thing on the rope has its lines, and its first sentence is one of them
 it("what the hosted server drops from a save is not drawn there, and is drawn on a machine of one's own", () => {
   const forbidden = new Set<string>(HOSTED_FORBIDDEN_SETTING_FIELDS); for (const id of LINE_IDS) { const l = lineOf(id), only = l.keys.length > 0 && l.keys.every((k) => forbidden.has(k)); if (only) { assert.ok(!hasLine(id, theirs), `${id} would be drawn although a save drops it`); assert.ok(hasLine(id, everything), id); } }
 });
-it("practice sits under For experts and nowhere else", () => { assert.equal(LINES.practice.thing, "box"); assert.equal(LINES.practicemoney.thing, "box"); for (const id of LINE_IDS) if ((lineOf(id).keys as readonly string[]).some((k) => k.startsWith("paper"))) assert.equal(lineOf(id).thing, "box"); });
+it("practice sits under Fine tuning, behind For experts, and nowhere else", () => { assert.equal(LINES.practice.thing, "box"); assert.equal(LINES.practicemoney.thing, "box"); assert.equal(ropeOf("box"), "experts"); for (const id of LINE_IDS) if ((lineOf(id).keys as readonly string[]).some((k) => k.startsWith("paper"))) assert.equal(lineOf(id).thing, "box"); });
 it("a visitor reaches only what works without a sign-in, and the way to sign in", () => { const seen = LINE_IDS.filter((id) => hasLine(id, { ...theirs, phase: "out" })); assert.deepEqual(seen.sort(), ["calm", "language", "look", "signin", "sound", "tour"].sort()); });
 it("nothing is left out because it is off or was not read: only where a place does not offer it", () => { const gone = LINE_IDS.filter((id) => !hasLine(id, { ...theirs, fomo: false, perps: false, solana: false })).sort(), with_ = LINE_IDS.filter((id) => !hasLine(id, theirs)).sort(); assert.deepEqual(gone.filter((id) => !with_.includes(id)), ["fomo", "fomoact", "fomowatch", "perps", "solana"].sort()); });
 

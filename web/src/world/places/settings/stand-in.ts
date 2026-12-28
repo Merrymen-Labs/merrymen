@@ -28,6 +28,10 @@ export interface Standing {
   fomo?: boolean; perps?: boolean; solana?: boolean;
   /** The agent's own answer, and why nothing runs it. */
   status?: Record<string, unknown>; down?: "expired" | "stopped" | "recovery" | "not-started" | null; stopped?: { name: string; slug: string } | null;
+  /** How the agent is, decided once for the whole app. */
+  state?: { kind: string; touch?: string };
+  /** The account has not answered yet. */
+  account?: "reading";
   /** Merrymen has no agent for this login. */
   none?: boolean;
   /** What this browser kept from an earlier visit. */
@@ -101,8 +105,8 @@ async function drawIt(at: string, first: Standing, who: { is: `0x${string}` | nu
   }) as typeof fetch);
 
   const show: Show = { again() {}, glance() {}, kept: (line) => { nods.push(line); }, came() {}, ordered() {}, quiet: () => () => {} };
-  const shell = () => { const exists = !now.none && who.is !== null && !now.stopped; return { account: { session: { hosted: now.hosted !== false, address: now.hosted === false ? null : who.is }, status: { exists, grant: null, liveBlocker: null, ...now.status } }, accountFailed: false, mineSlug: exists ? "robin" : null, stoppedAgent: now.stopped ?? null, chat: { refreshSettings() { refreshed.chat++; } }, agentDown: now.down ?? null, owner: { kind: exists ? "live" : now.stopped ? "stopped-stored" : "none" }, banner: null, recovery: null, autonomy: null, refreshAccount() {}, invalidateOwnerView() {} } as never; };
-  const how = (): Now => ({ s: { kind: "looking" }, feed: null, why: null, stop: { phase: "idle", offered: false }, nowMs: Date.now(), checked: false, simulated: false, owner: who.is }) as unknown as Now;
+  const shell = () => { const exists = !now.none && who.is !== null && !now.stopped; return { account: now.account ? null : { session: { hosted: now.hosted !== false, address: now.hosted === false ? null : who.is }, status: { exists, grant: null, liveBlocker: null, ...now.status } }, accountFailed: false, mineSlug: exists ? "robin" : null, stoppedAgent: now.stopped ?? null, chat: { refreshSettings() { refreshed.chat++; } }, agentDown: now.down ?? null, owner: { kind: exists ? "live" : now.stopped ? "stopped-stored" : "none" }, banner: null, recovery: null, autonomy: null, refreshAccount() {}, invalidateOwnerView() {} } as never; };
+  const how = (): Now => ({ s: now.state ?? { kind: "looking" }, feed: null, why: null, stop: { phase: "idle", offered: false }, nowMs: Date.now(), checked: false, simulated: false, owner: who.is }) as unknown as Now;
   const { default: Settings } = await import("./index");
   const tree = () => h(Address, null, h(ShowIs, { value: show }, h(Framed, { solana: now.solana === true, perps: now.perps === true, children: h(OwnerIs, { shell: shell(), children: h(NowIs, { value: how() }, h(Settings)) }) })));
   await page.render(tree()); await settle();

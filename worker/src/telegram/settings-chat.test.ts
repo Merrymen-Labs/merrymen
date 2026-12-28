@@ -210,7 +210,7 @@ describe("launchpad buying — where it is, by every name it goes by", () => {
     assert.match(p.text, /button below opens it/);
     assert.ok(p.text.includes(`“${PAGE.scout_n}” on (just above it), with its budget and its most for one coin`), p.text);
     assert.ok(p.text.includes(`“${PAGE.real_on}” on`), p.text);
-    assert.ok(p.text.includes(`“${PAGE.vault_n}” in Settings → ${PAGE.box}`), p.text);
+    assert.ok(p.text.includes(`“${PAGE.vault_n}” in Settings → ${PAGE.experts}`), p.text);
     assert.match(p.text, /re-signed/);
   });
 

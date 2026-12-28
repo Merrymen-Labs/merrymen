@@ -44,7 +44,7 @@ describe("new trades can always be switched off", () => {
 describe("where it stands", () => {
   it("on the rope where Perps is offered; elsewhere only for whoever came for it", async () => {
     const tool = () => p.container.querySelector('a[href="/settings#perps"]');
-    await open({ perps: true }, "/settings"); assert.ok(tool()); await p.done(); await open({ perps: false }, "/settings"); assert.equal(tool(), null); assert.deepEqual(p.sent.filter((s) => /perps/.test(s.url)), [], "and nobody else is asked about it"); await p.done(); await open({ perps: false }); assert.ok(tool());
+    await open({ perps: true }, "/settings#experts"); assert.ok(tool()); await p.done(); await open({ perps: false }, "/settings#experts"); assert.equal(tool(), null); assert.deepEqual(p.sent.filter((s) => /perps/.test(s.url)), [], "and nobody else is asked about it"); await p.done(); await open({ perps: false }); assert.ok(tool());
   });
   it("nobody is signed in: nothing of it is read, and there is nothing to press", async () => { await open({ perps: true, owner: null }); assert.deepEqual(p.sent.filter((s) => s.url === OWN), []); assert.equal(door(), null); assert.equal(p.find(SHUT), null); });
 });

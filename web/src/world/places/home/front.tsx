@@ -29,6 +29,7 @@ import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
 import { Wind } from "./wind";
 import { useHelp } from "../../parts/what-helps";
+import { HEADS } from "./heads";
 import { HOME } from "./words";
 import { noFeeKey, recordedAs, unreachedKey, worthOf } from "./worth";
 
@@ -125,7 +126,6 @@ export default function Front() {
 }
 
 type Key = keyof typeof HOME; type Words = ReturnType<typeof useWords<typeof HOME>>;
-const HEADS: Partial<Record<string, Key>> = { reading: "reading", check: "check", stopped: "stopped", picked: "picked", "picked-late": "late", old: "old", chain: "chain", wide: "wide", held: "held", "not-open": "notOpen", "no-executor": "noExecutor", "switched-off": "switchedOff", "no-money": "noMoney", unread: "unread", "no-trades": "noTrades", never: "never" };
 const WHYS: Partial<Record<string, Key>> = { unreached: "unreachedWhy", check: "checkWhy", stopping: "stoppingWhy", stopped: "stoppedWhy", ended: "endedWhy", picked: "pickedWhy", "picked-late": "lateWhy", old: "oldWhy", chain: "chainWhy", wide: "wideWhy", silent: "silentWhy", held: "heldWhy", "not-open": "notOpenWhy", "no-executor": "noExecutorWhy", "switched-off": "switchedOffWhy", "no-money": "noMoneyWhy", "no-fee": "noFeeWhy", unread: "unreadWhy", never: "neverWhy" };
 
 /** The number in the sky, and what kind of number it is. */

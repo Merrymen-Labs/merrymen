@@ -74,16 +74,18 @@ function useOpen(ask: boolean): boolean | null {
 export type Phase = { kind: "reading" } | { kind: "unread"; retry: () => void } | { kind: "out" } | { kind: "ready" };
 /** Reads the settings once and holds them. What is drawn inside stays as it is while they arrive: nobody loses the word they were writing. */
 export function Tented({ children }: { children: (phase: Phase, look: Look | null, wear: ReturnType<typeof useMyLook>) => ReactNode }) {
-  const shell = useOwner(), { account, mineSlug, stoppedAgent, chat, agentDown } = shell, status = account?.status, session = account?.session ?? null, slug = mineSlug ?? stoppedAgent?.slug ?? (session && !session.hosted ? status?.grant?.smartAccount ?? null : null);
-  const read = useSettingsForm({ slug: mineSlug ?? null, onSaved: chat.refreshSettings, agentDown, liveBlocker: status?.liveBlocker ?? null }), out = (session !== null && session.hosted && !session.address) || (read.ready && read.view.owner === ""), form: Form | null = read.ready && !out ? read : null;
+  const shell = useOwner(), { account, mineSlug, stoppedAgent, chat, agentDown, accountFailed } = shell, status = account?.status, session = account?.session ?? null, slug = mineSlug ?? stoppedAgent?.slug ?? (session && !session.hosted ? status?.grant?.smartAccount ?? null : null);
+  const read = useSettingsForm({ slug: mineSlug ?? null, onSaved: chat.refreshSettings, agentDown, liveBlocker: status?.liveBlocker ?? null }), out = (session !== null && session.hosted && !session.address) || (read.ready && read.view.owner === "");
+  // Before it was asked once what was signed, a figure would be too high for a moment, and what keeps him from trading would come later and push the page down.
+  const asked = useRef(false); if (account || accountFailed) asked.current = true; const form: Form | null = read.ready && !out && asked.current ? read : null;
   const mine = useMyLook(slug, session?.address ?? null), exists = status?.exists === true, opening = useOpen(form !== null && !!session?.address && status !== undefined && !exists);
-  const theirs = exists ? status.liveBlocker === "sells-only" ? false : !realTradingHeld(status.liveBlocker) : status ? opening : null, tent = useKeeping(form, { theirs, blocker: status?.liveBlocker ?? null, look: mine.look, later: !!stoppedAgent || agentDown !== null, down: agentDown !== null });
+  const theirs = exists ? status.liveBlocker === "sells-only" ? false : !realTradingHeld(status.liveBlocker) : status ? opening : null, caps = status?.grant?.caps, signed = caps && Number.isFinite(caps.perTradeUsdg) && Number.isFinite(caps.dailyUsdg) ? { each: caps.perTradeUsdg, day: caps.dailyUsdg } : status ? (exists ? null : ("none" as const)) : accountFailed ? null : undefined, tent = useKeeping(form, { signed, theirs, blocker: status?.liveBlocker ?? null, look: mine.look, later: !!stoppedAgent || agentDown !== null, down: agentDown !== null });
   const phase: Phase = out ? { kind: "out" } : form ? { kind: "ready" } : !read.ready && read.loadError ? { kind: "unread", retry: read.retry } : { kind: "reading" };
   return <Ctx.Provider value={tent}>{children(phase, mine.look, mine)}</Ctx.Provider>;
 }
 
 const NONE: Change[] = [], nobody = () => {};
-function useKeeping(form: Form | null, { theirs, blocker, look, later, down }: { theirs: boolean | null; blocker: string | null; look: Look | null; later: boolean; down: boolean }): Tent | null {
+function useKeeping(form: Form | null, { signed, theirs, blocker, look, later, down }: { signed: Facts["signed"]; theirs: boolean | null; blocker: string | null; look: Look | null; later: boolean; down: boolean }): Tent | null {
   const say = useWords("settings", SETTINGS), spoken = useSpoken(), show = useShow(), now = useRef(form); now.current = form;
   const changes = useMemo(() => (form ? changesOf(form) : NONE), [form]), saving = form?.status === "saving…", busy = saving || !!form?.telegramCreating;
   const [after, setAfter] = useState<{ kind: "kept" | "failed"; notes: string[]; unsure?: boolean } | null>(null), [old, setOld] = useState<Change[] | null>(null), sent = useRef<{ changes: Change[]; line: string; view: Form["view"] | undefined } | null>(null), lone = useRef(false), [solo, setSolo] = useState(false), [found, setFound] = useState(0);
@@ -93,8 +95,8 @@ function useKeeping(form: Form | null, { theirs, blocker, look, later, down }: {
   const f = useMemo<Facts | null>(() => (form ? {
     v: standing(form), saved: { ...form.view.defaults, ...Object.fromEntries(Object.entries(form.view.values).filter(([, v]) => v !== null && v !== undefined)) } as Record<string, unknown>, hosted: form.view.owner !== null, hold: liveHoldOf(blocker), theirs, telegram: telegramRow(form.tg), deaf: down && form.tg?.listening?.state !== "live",
     secrets: form.view as unknown as Facts["secrets"], listed: form.listedCoins, mind: { name: form.prov?.label ?? form.llmProviderVal, model: form.providerModelVal || null, own: form.prov?.label ?? form.llmProviderVal, needsKey: form.providerNeedsKey, keyField: form.providerKeyField },
-    look, offsetMin: new Date().getTimezoneOffset(),
-  } : null), [form, theirs, blocker, look, down]);
+    look, signed, offsetMin: new Date().getTimezoneOffset(),
+  } : null), [form, theirs, blocker, look, down, signed && signed !== "none" ? `${signed.each}/${signed.day}` : signed]);
 
   /** What he nods to: the one or two sentences that changed, as they are now, or how many. */
   const lineOfChange = (cs: readonly Change[]) => {

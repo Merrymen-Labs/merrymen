@@ -7,7 +7,7 @@ import type { Look } from "../../look";
 import type { LiveHold } from "@/lib/live-trading-words";
 import type { TelegramRow } from "@/terminal/agent-status";
 import { figureText, hereHour, hourText, list, money, percent, type Speak } from "./figures";
-import { HUNT, huntBuyUsdg, isWay, WAYS } from "./reads";
+import { HUNT, huntBuyUsdg, isWay, onlyGuards, WAYS } from "./reads";
 import { lineOf, type LineId, type ThingId } from "./table";
 import type { Word } from "./words";
 
@@ -33,9 +33,14 @@ export interface Facts {
   /** The AI's name and its own model, and whether it needs a key. */
   mind: { name: string; model: string | null; own: string; needsKey: boolean; keyField: string };
   look: Look | null;
+  /** What the signed permission allows for one buy and for a day. "none": nothing is signed. Null: not read. Left out: it is being read. */
+  signed?: { each: number; day: number } | "none" | null;
   /** Minutes this browser's clock is behind UTC (Date.getTimezoneOffset). */
   offsetMin: number;
 }
+
+/** On a machine of one's own nobody lends the AI a key: a way that thinks each trade through then trades nothing. */
+export const keyless = (f: Facts): boolean => !f.hosted && f.mind.needsKey && wayOf(f.v) === "llm-strategist" && f.secrets[f.mind.keyField]?.set === false;
 
 const num = (f: Facts, key: string): number => Number(f.v[key] ?? 0);
 const yes = (f: Facts, key: string): boolean => f.v[key] === true;
@@ -125,18 +130,43 @@ export function telegram(f: Facts, say: Speak): Tale {
   }
 }
 
-/** How boldly he buys, and when he sells, told by the way he really trades: a stop loss that nothing reads is never said to be set. */
+/** What one buy is set to, the way he really trades, and the line that says so. Null for a way somebody wrote. */
+function oneBuy(f: Facts): { set: number; line: LineId } | null {
+  const way = wayOf(f.v); if (!isWay(way)) return null; const fast = yes(f, "trencherFastEnabled"), ai = num(f, "llmMaxActionUsdg");
+  return way === "trencher" ? { set: huntBuyUsdg(fast, ai), line: "fast" } : way === "llm-strategist" ? { set: ai, line: "aisize" } : way === "weekend-gap" ? { set: num(f, "gapEnterBudgetUsdg"), line: "gap" } : { set: num(f, "buyPerTickUsdg"), line: "size" };
+}
+/** What was signed, as far as it was read. */
+const wall = (f: Facts) => (f.signed && f.signed !== "none" ? f.signed : null);
+/** The most that can come of it: a buy gets past neither limit; the money for one shut market is several buys. */
+const least = (b: { set: number; line: LineId }, w: { each: number; day: number }) => Math.min(b.set, w.day, b.line === "gap" ? Infinity : w.each);
+const LIMITS = { line: "signed", href: "/limits" } as const;
+
+/** How much he puts into one buy, the most for a day, and how bold he is. A figure is the smaller of what is set and what was signed; where that was not read, only what is set is said. */
 export function much(f: Facts, say: Speak): First {
-  const way = wayOf(f.v), $ = (key: string) => money(num(f, key)), pc = (key: string) => percent(num(f, key) / 100, say); if (!isWay(way)) return { word: "much_file", golds: { a: { text: say("much_fileV"), line: "size" } } };
-  const up = num(f, "takeProfitBps"), down = num(f, "strategistStopLossBps"), size = { text: $("buyPerTickUsdg"), line: "size" as const };
+  const way = wayOf(f.v), b = oneBuy(f), w = wall(f), day = w && { text: money(w.day), ...LIMITS };
+  if (!b) { const v = { text: say("much_fileV"), line: "size" as const }; return w ? { word: "much_fileS", golds: { v, a: { text: money(Math.min(w.each, w.day)), ...LIMITS }, day: day! } } : { word: "much_file", golds: { v } }; }
+  if (!w || !day) return { word: b.line === "gap" ? "gap_s" : "size_s", golds: { v: { text: money(b.set), line: b.line } } };
+  const golds = { a: { text: money(least(b, w)), line: b.line }, day }; if (b.line === "gap") return { word: "much_gap", golds }; if (onlyGuards(way)) return { word: "much_plain", golds };
+  const at = levelNow(f.v); return { word: at ? "much_bold" : "much_hand", golds: { ...golds, level: { text: say(at ? (`level_${at}` as Word) : "level_hand"), line: "level" } } };
+}
+/** Whose word a limit is, in half a sentence: what was signed is changed by signing. */
+export function limited(f: Facts, say: Speak): First | null {
+  if (f.signed === undefined) return null; const b = oneBuy(f), w = wall(f); if (!w) return f.signed === "none" ? { word: "much_new", golds: {} } : { word: "much_unread", golds: { v: { text: say("much_unreadV"), ...LIMITS } } };
+  return b && least(b, w) < b.set ? { word: "much_held", golds: { v: { text: money(least(b, w)), ...LIMITS } }, vars: { set: money(b.set) } } : { word: "much_day", golds: {} };
+}
+/** How this way sells where no line of its own says it. `loud`: it leaves something to whoever owns it, so it is said without being asked. */
+export function sells(f: Facts, say: Speak): (First & { loud?: true }) | null {
+  const way = wayOf(f.v); if (!isWay(way)) return null; const up = num(f, "takeProfitBps") > 0, down = num(f, "strategistStopLossBps") > 0;
   switch (WAYS[way].sells) {
-    case "up": return up > 0 ? { word: "much_up", golds: { a: size, b: { text: pc("takeProfitBps"), line: "profit" } } } : { word: "much_upNever", golds: { a: size, b: { text: say("much_never"), line: "profit" } } };
-    case "both": { const a = { text: $("llmMaxActionUsdg"), line: "aisize" as const }; if (!up && !down) return { word: "much_aiNone", golds: { a, b: { text: say("much_none"), line: "loss" } } }; return { word: "much_ai", golds: { a, b: { text: up && down ? say("much_two", { up: pc("takeProfitBps"), down: pc("strategistStopLossBps") }) : up ? say("much_upOnly", { up: pc("takeProfitBps") }) : say("much_downOnly", { down: pc("strategistStopLossBps") }), line: up ? "profit" : "loss" } } }; }
-    case "own": { const fast = yes(f, "trencherFastEnabled"), h = fast ? HUNT.fast : HUNT.slow; return { word: "much_own", golds: { a: { text: money(huntBuyUsdg(fast, num(f, "llmMaxActionUsdg"))), line: "fast" }, b: { text: say("much_two", { up: percent(h.upPct, say), down: percent(h.downPct, say) }), line: "fast" } } }; }
-    case "open": return { word: "much_gap", golds: { a: { text: $("gapEnterBudgetUsdg"), line: "gap" } } };
-    case "trim": return { word: "much_trim", golds: { a: size } };
-    default: return { word: "much_dip", golds: { a: size } };
+    case "up": return up ? null : { word: "much_upNever", golds: {}, loud: true }; case "both": return up || down ? null : { word: "much_aiNone", golds: {}, loud: true }; case "never": return { word: "much_dip", golds: {}, loud: true };
+    case "own": { const h = yes(f, "trencherFastEnabled") ? HUNT.fast : HUNT.slow; return { word: "much_own", golds: { v: { text: say("much_two", { up: percent(h.upPct, say), down: percent(h.downPct, say) }), line: "fast" } } }; }
+    case "open": return { word: "much_opens", golds: {} }; default: return { word: "much_trim", golds: {} };
   }
+}
+/** What he settles by himself, and out of what: true for the way he trades. The golden word leads to where that is set. */
+export function decides(f: Facts, say: Speak): First {
+  const way = wayOf(f.v); if (!isWay(way)) return { word: "does_file", golds: { v: { text: say("does_fileV"), line: "way" } } }; if (way === "trencher") return { word: "does_hunt", golds: { v: { text: say("does_huntV"), line: "way" } } };
+  return { word: way === "llm-strategist" ? "does_ai" : "does_list", golds: { v: { text: say(strings(f.v.basketSymbols).length ? "does_mine" : "does_theirs"), line: "basket" } } };
 }
 
 export function buys(f: Facts, say: Speak): First {

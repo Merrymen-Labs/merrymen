@@ -21,15 +21,15 @@ const PAGE = "../../web/src/world/places/settings/";
 /** By a name put together here, so that the worker's type check does not walk into the web app's drawings. */
 const page = (file: string) => import(new URL(`${PAGE}${file}`, import.meta.url).href);
 const { SETTINGS } = (await page("words.ts")) as { SETTINGS: Record<string, string> };
-const { LINES, THING_IDS } = (await page("table.ts")) as { LINES: Record<string, { thing: string }>; THING_IDS: readonly string[] };
+const { LINES, ROPES, THING_IDS } = (await page("table.ts")) as { LINES: Record<string, { thing: string }>; ROPES: { experts: readonly string[] }; THING_IDS: readonly string[] };
 
-/** What a thing is called on the page, in a wide window and in a small one. */
-const THINGS = new Map(THING_IDS.flatMap((id) => [SETTINGS[id], SETTINGS[`${id}Short`]].filter((n): n is string => !!n).map((n) => [n, id] as const)));
+/** What a thing is called on the page, in a wide window and in a small one. “For experts” is the way to everything that hangs behind it. */
+const THINGS = new Map([...THING_IDS, "experts"].flatMap((id) => [SETTINGS[id], SETTINGS[`${id}Short`]].filter((n): n is string => !!n).map((n) => [n, id] as const)));
 /** What is pressed under a line, where that has a name of its own. */
 const PRESSED: Readonly<Record<string, readonly string[]>> = { hunt: ["hunt_bow", "hunt_try"] };
 /** What a line is called: its name, the words on its own switch, or what is pressed there. */
 const namesOf = (line: string) => [`${line}_n`, `${line}_l`, `${line}_on`, ...(PRESSED[line] ?? [])].map((k) => SETTINGS[k]).filter((n): n is string => !!n);
-const under = (thing: string) => Object.keys(LINES).filter((line) => LINES[line]!.thing === thing).flatMap(namesOf);
+const under = (thing: string) => Object.keys(LINES).filter((line) => (thing === "experts" ? ROPES.experts.includes(LINES[line]!.thing) : LINES[line]!.thing === thing)).flatMap(namesOf);
 
 const WHERE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world", "README.md", "strategies/README.md", "docs/mcp", "docs/fomo.md", "docs/perps.md", "docs/telegram-web-creation.md", "docs/tg-groups.md", "docs/x-posting.md", "plugins"];
 /**

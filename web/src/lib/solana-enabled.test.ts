@@ -135,7 +135,9 @@ describe("the Solana switch", () => {
     assert.match(read("world/places/money/more.tsx"), /offered\??\.solana && signed && line\("door", say\("solana"\)/);
     assert.match(read("world/places/settings/has.ts"), /if \(id === "solana"\) return h\.solana;/);
     assert.match(read("world/places/settings/front.tsx"), /solana = !!offered\.solana;/);
-    assert.match(read("world/places/settings/front.tsx"), /THING_IDS\.filter\(\(id\) => \(id === "perps" \? perps \|\| came : id === "solana" \? solana : true\)\)/);
+    const front = read("world/places/settings/front.tsx");
+    assert.match(front, /const offers = \(id: ThingId\) => \([^;]*id === "solana" \? solana : true\)/);
+    assert.match(front, /hangs\(rope, offers\)/);
   });
 });
 

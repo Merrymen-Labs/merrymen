@@ -6,7 +6,7 @@
 import { buildProposal, SETTINGS_CATALOG, understandSettingsText, type CatalogEntry } from "@merrymen/core";
 import type { ArtName } from "../../kit";
 import type { Speak } from "./figures";
-import { LINE_IDS, LINES, lineHref, lineOf, type Line, type LineId, type ThingId } from "./table";
+import { LINE_IDS, LINES, lineHref, lineOf, ropeOf, type Line, type LineId, type ThingId } from "./table";
 import type { Word } from "./words";
 
 /** What is kept elsewhere and looked for here. */
@@ -44,7 +44,7 @@ const ENTRIES = new Map<string, CatalogEntry>(SETTINGS_CATALOG.map((e) => [e.key
 export function indexOf(say: Speak, has: (id: LineId) => boolean): Entry[] {
   const out: Entry[] = []; for (const id of LINE_IDS) {
     if (!has(id)) continue; const l: Line = lineOf(id), name = say(`${id}_n` as Word), old = `${id}_o` as Word, cat = l.keys.map((k) => ENTRIES.get(k)).concat(Object.entries(UNDER).filter(([, at]) => at === id).map(([k]) => ENTRIES.get(k))).filter((e): e is CatalogEntry => !!e), many = id === "level" || id === "hunt";
-    out.push({ id, line: id, thing: l.thing, art: l.art, href: id === "look" ? "/wardrobe" : lineHref(id), name, fields: [[flat(name), 9], [flat(MEANT[id] ?? ""), 10], [flat(OLD_NAMES.has(old) ? say(old) : ""), 7], ...(many ? [] : cat.map((e): [string, number] => [flat(e.label), 7])), ...(many ? [] : cat.flatMap((e) => e.words.map((w): [string, number] => [flat(w), 8]))), [flat(EXTRA[id] ?? ""), 5], ...(many ? [] : cat.map((e): [string, number] => [flat(e.help), 1])), [flat(say(l.thing)), 2]] });
+    out.push({ id, line: id, thing: l.thing, art: l.art, href: id === "look" ? "/wardrobe" : lineHref(id), name, fields: [[flat(name), 9], [flat(MEANT[id] ?? ""), 10], [flat(OLD_NAMES.has(old) ? say(old) : ""), 7], ...(many ? [] : cat.map((e): [string, number] => [flat(e.label), 7])), ...(many ? [] : cat.flatMap((e) => e.words.map((w): [string, number] => [flat(w), 8]))), [flat(EXTRA[id] ?? ""), 5], ...(many ? [] : cat.map((e): [string, number] => [flat(e.help), 1])), [flat(say(l.thing)), 2], [ropeOf(l.thing) === "experts" ? flat(say("experts")) : "", 1]] });
   }
   for (const id of Object.keys(ELSEWHERE) as ElseId[]) { const e: { art: ArtName; href: string; words: string; first?: string } = ELSEWHERE[id], name = say(`go_${id}` as Word); out.push({ id, line: null, thing: null, art: e.art, href: e.href, name, fields: [[flat(name), 8], [flat(e.words), 5], [flat(e.first ?? ""), 12]] }); } return out;
 }

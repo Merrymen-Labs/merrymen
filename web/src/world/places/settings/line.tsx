@@ -15,7 +15,7 @@ import { glide, whileItGrows } from "./glide";
 import { useMaybeTent } from "./form";
 import { isWay, WAYS, wayReads } from "./reads";
 import { lineHref, lineOf, thingHref, type LineId } from "./table";
-import { wayOf, type Tale } from "./tell";
+import { wayOf, type First, type Tale } from "./tell";
 import type { Word } from "./words";
 
 /** Opening is one step in the history, however many lines are opened after it: so Back closes, and so does the word itself. */
@@ -64,6 +64,8 @@ export function Under({ id, say, children, bare }: { id: LineId; say: Speak; chi
 export const MEANS: ReadonlySet<LineId> = new Set<LineId>(["name", "picture", "signed", "token", "size", "aisize", "gap", "loss", "idle", "chatsize", "chatmay", "chatsend", "chatday", "chats", "notify", "every", "groups", "groupcoins", "chatty", "xvoice", "xwallet", "xaddresses", "xresults", "apps", "downloads", "orders", "fast", "scan", "focus", "scoutall", "scouteach", "launches", "launchsize", "launchmax", "launchhold", "launchexit", "fomo", "fomowatch", "fomoact", "ai", "aikey", "aievery", "sound", "calm", "language", "solana", "lookevery", "slip", "impact", "pool", "jump", "raised", "smallest", "desk", "venue", "fee", "vault", "breaker", "v4", "pons", "practice", "practicemoney", "streams", "chainkeys", "voicenotes", "signin", "leave", "huntlive"]);
 
 /** The first sentence of a thing: big, and it may have two golden words. */
-export function Head({ word, golds, vars, say }: { word: Word; golds: Record<string, { text: string; line: LineId | null; href?: string }>; vars?: Record<string, string | number>; say: Speak }) {
-  return <Say as="h1" size="l">{say.with(word, { ...vars, ...Object.fromEntries(Object.entries(golds).map(([k, g]) => [k, g.line ? <Word1 key={k} id={g.line} href={g.href}>{g.text}</Word1> : g.text])) })}</Say>;
+export function Head({ word, golds, vars, say }: First & { say: Speak }) {
+  return <Say as="h1" size="l">{said({ word, golds, vars }, say)}</Say>;
 }
+/** A sentence with its golden words in place. */
+export const said = ({ word, golds, vars }: First, say: Speak): ReactNode => say.with(word, { ...vars, ...Object.fromEntries(Object.entries(golds).map(([k, g]) => [k, g.line ? <Word1 key={k} id={g.line} href={g.href}>{g.text}</Word1> : g.text])) });
