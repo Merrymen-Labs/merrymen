@@ -155,15 +155,18 @@ export async function quoteTrade(input: QuoteInput, c: PublicClient = quoteClien
 
   const tokenIn = input.side === "buy" ? USDG : input.token;
   const tokenOut = input.side === "buy" ? input.token : USDG;
+  const sale = input.side === "sell";
+  // Not "no pool": nobody answered. A sale is quoted on the best way that was heard, as the agent would sell it.
+  const unread: TradeQuote = { ...base, why_not: "the chain could not be read right now; try again shortly", caveats: [...base.caveats, "RPC read failed"] };
   let route: Quote | null = null;
   let block: bigint | null = null;
   try {
     [route, block] = await Promise.all([
-      bestRoute(c, { tokenIn, tokenOut, amountIn, via: multihop ? WETH : undefined, v4 }),
+      bestRoute(c, { tokenIn, tokenOut, amountIn, via: multihop ? WETH : undefined, v4, sale }),
       c.getBlockNumber().catch(() => null),
     ]);
   } catch {
-    return { ...base, why_not: "the chain could not be read right now; try again shortly", caveats: [...base.caveats, "RPC read failed"] };
+    return unread;
   }
   base.block_number = block === null ? null : block.toString();
   if (!route) {
@@ -172,7 +175,12 @@ export async function quoteTrade(input: QuoteInput, c: PublicClient = quoteClien
   }
   const outDecimals = input.side === "buy" ? decimals : 6;
   const probeIn = probeAmountIn(amountIn);
-  const probeOut = probeIn === null ? null : await requoteRoute(c, route, { tokenIn, tokenOut, amountIn: probeIn }).catch(() => null);
+  let probeOut: bigint | null = null;
+  try {
+    if (probeIn !== null) probeOut = await requoteRoute(c, route, { tokenIn, tokenOut, amountIn: probeIn, sale });
+  } catch {
+    return unread;
+  }
   const impact = probeIn === null || probeOut === null ? null : impactBps({ amountIn, amountOut: route.amountOut, probeIn, probeOut });
   const verdict = judgeImpact({ bps: impact, maxBps: cap, isExit: input.side === "sell" });
   const minOut = minOutWithSlippage(route.amountOut, slippage);

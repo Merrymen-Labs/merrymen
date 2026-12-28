@@ -19,6 +19,9 @@ const HOOK = "0x00000000000000000000000000000000000000f1" as const;
 const HOOKED: PoolKey = { currency0: USDG, currency1: MEME, fee: 8388608, tickSpacing: 200, hooks: HOOK };
 const VANILLA: PoolKey = { currency0: USDG, currency1: MEME, fee: 3000, tickSpacing: 60, hooks: NO_HOOKS };
 
+/** As the chain says it: anything else would be a node that did not answer. */
+const noPool = () => new Error("execution reverted");
+
 /**
  * A client whose simulateContract answers only the v4 quoter, per pool key —
  * everything else (the v3 quoter, slot0 scans) "has no pool" (throws), which
@@ -38,16 +41,16 @@ function stubClient(quotes: (args: { hooks: string; tokenIn: string; amountIn: b
         };
         const tokenIn = p.zeroForOne ? p.poolKey.currency0 : p.poolKey.currency1;
         const out = quotes({ hooks: p.poolKey.hooks.toLowerCase(), tokenIn: tokenIn.toLowerCase(), amountIn: p.exactAmount });
-        if (out === null) throw new Error("no pool");
+        if (out === null) throw noPool();
         return { result: [out, 21_000n] };
       }
-      throw new Error("no pool"); // v3 quoter, slot0 scans: nothing exists
+      throw noPool(); // v3 quoter, slot0 scans: nothing exists
     },
     readContract: async () => {
-      throw new Error("no pool"); // findV4Pool's slot0 reads: no vanilla pool
+      throw noPool(); // findV4Pool's slot0 reads: no vanilla pool
     },
     multicall: async () => {
-      throw new Error("no pool");
+      throw noPool();
     },
   } as unknown as PublicClient;
 }

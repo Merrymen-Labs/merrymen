@@ -4,6 +4,7 @@
  * about it. Only for looking: nothing here can ask an agent for it, so no button says so.
  */
 import { useMemo, useState } from "react";
+import type { SeenOne } from "@/lib/coins";
 import type { Bar } from "@/terminal/bars";
 import { useFrame, useOwner } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
@@ -15,7 +16,7 @@ import { agoInFull, agoWords } from "../../logic/when";
 import { useWords } from "../../words";
 import { ChainMark, type BothWords } from "./both";
 import { Facts } from "./facts";
-import { change, changeSaid, many, price, tone } from "./figures";
+import { change, changeSaid, many, price, short, tone } from "./figures";
 import { landOf } from "./land";
 import { Own } from "./rows";
 import { LandLayer, useWalk } from "./slope";
@@ -68,6 +69,12 @@ export function Far({ id }: { id: string }) {
 
 /** Whether two sources say one price. */
 export const Agree = ({ row, say }: { row: FoundRow; say: BothWords }) => (row.agree === "no" ? <Note tone="warn">{say("checkingWhy")}</Note> : row.agree === "unknown" ? <p className="mk-small">{say("oneSourceWhy")}</p> : null);
+
+/** What agents would buy it through, where that is nothing or much less than the pool shown above. */
+export const WayIn = ({ one, say }: { one: Pick<SeenOne, "way" | "coin"> | null; say: BothWords }) => {
+  const way = one?.way, usd = way?.sizeUsd ?? null; if (way === null) return <p className="mk-small">{say("wayNone")}</p>;
+  return usd !== null && usd < (one?.coin?.sizeUsd ?? 0) / 2 ? <p className="mk-small">{say("waySmall", { usd: short(usd) })}</p> : null;
+};
 
 /** Four questions and who holds it. A question nobody has answered stands there as that, and never as good news. */
 const ASKED = { sell: ["sellYes", "sellNo", "sellNot", "yes"], mint: ["mintYes", "mintNo", "mintNot", "no"], stop: ["stopYes", "stopNo", "stopNot", "no"], lock: ["lockYes", "lockNo", "lockNot", "yes"] } as const satisfies Record<CoinFactName, readonly [keyof typeof BOTH, keyof typeof BOTH, keyof typeof BOTH, "yes" | "no"]>;

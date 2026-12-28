@@ -12,12 +12,16 @@
  * market is still answering, waited for two seconds at most, and when they do
  * not come no other coin loses its answer.
  *
+ * What agents can buy a coin through is the coin finder's to say. Where there is
+ * none, or it does not answer in time, nothing is known and nothing is said.
+ *
  * Throws when the permission, the settings or the ledger could not be read,
  * and when the ledger says nothing at all: only the market may take its time.
  * Without the settings an owner's own coins are unknown, and "you haven't
  * allowed me" would be said about a coin they allowed.
  */
-import { canBuy, putsOnList, type CanBuy } from "../can-buy";
+import { canBuy, putsOnList, type CanBuy, type WayIn } from "../can-buy";
+import { waysInOf } from "../coins";
 import { withReadDb } from "../ledger";
 import type { OwnAgent } from "../own-agent";
 import { perRouteLimiter } from "../route-guard";
@@ -30,6 +34,7 @@ import { reasonsOf } from "./why-quiet";
 
 const MARKET_WAIT_MS = 4_000;
 const NAME_WAIT_MS = 2_000;
+const WAY_WAIT_MS = 2_000;
 const MAINNET = 4663;
 /**
  * New coins read from the chain for one owner in a minute: two full questions.
@@ -48,6 +53,7 @@ export async function readCanBuy(agent: OwnAgent, addresses: readonly string[], 
   const market = factsOf(addresses, chainId, ownList);
   // It may fail before anybody waits for it.
   market.catch(() => {});
+  const looked = chainId === MAINNET ? waysInTime(addresses) : null;
   const own = await whileItAnswers(PART_MS, withReadDb(async (db) => ({
     // Energy holds back what the agent starts by itself, never an order its owner gives.
     reasons: await reasonsOf(db, agent, { energySpent: false, now }),
@@ -57,12 +63,13 @@ export async function readCanBuy(agent: OwnAgent, addresses: readonly string[], 
     account, chainId: grant?.chainId ?? null, expiresAt: grant?.expiresAt ?? null,
     features: grant?.grantFeatures ?? [], grantTokens: (grant?.grantTokens ?? []).map((t) => t.toLowerCase()),
   };
+  const ways = await looked;
   const judge = (f: TokenFacts, nameIsTaken = false): CanBuy => {
     const view = judgeEligibility({
       address: f.address, agent: signed, settings, facts: f, mode: modeOf(own.row?.mode), liveBlocker: own.row?.live_blocker ?? null, now,
     });
     if (nameIsTaken) view.flags.push("impersonates_trusted_ticker");
-    return canBuy(view, own.reasons, f.row, agent.poolFloorUsdg);
+    return canBuy(view, own.reasons, f.row, agent.poolFloorUsdg, ways?.get(f.address));
   };
 
   // Whether a coin is on the list needs no market, so its name is asked for before the market has answered.
@@ -80,6 +87,10 @@ export async function readCanBuy(agent: OwnAgent, addresses: readonly string[], 
   });
   return Object.fromEntries(await Promise.all(answers));
 }
+
+/** What agents can buy each coin through, as far as that is known in time. */
+export const waysInTime = (addresses: readonly string[]): Promise<Map<string, WayIn | null>> =>
+  inTime(waysInOf(addresses), WAY_WAIT_MS).catch(() => new Map<string, WayIn | null>());
 
 /** What the coin calls itself. Null: it did not answer in time or not at all, or this owner asked for too many new ones. */
 async function nameOf(address: string, asker: string): Promise<TokenIdentity | null> {

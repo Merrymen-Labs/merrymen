@@ -17,6 +17,7 @@ export const REFUSED = {
   "transfer-recipient-allowlist": "That address is not in the permission you signed.",
   "no-gas": "I had no ETH for the network fee.",
   "no-route": "I found no way to trade it.",
+  "route-unread": "The chain didn't answer when I looked for a way to trade it, so I left it for now.",
   "no-quote": "I got no price for it.",
   "no-liquidity": "There was too little in its pool to fill my order.",
   "sell-locked": "A test sale of it was refused. I could have bought it, but not sold it again.",

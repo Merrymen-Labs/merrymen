@@ -197,6 +197,7 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   "burns-too-much": "UNSUPPORTED_ROUTE",
   // Nobody could say, which is not a no.
   "rehearsal-unread": "RESEARCH_INCOMPLETE",
+  "route-unread": "RESEARCH_INCOMPLETE",
   "no-quote": "UNSUPPORTED_ROUTE",
   "router-migrated": "UNSUPPORTED_ROUTE",
   "no-curve-adapter": "UNSUPPORTED_ROUTE",

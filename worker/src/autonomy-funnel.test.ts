@@ -152,6 +152,7 @@ describe("stageOf: every refusal its producers write is placed on purpose", () =
       "class-sell-needs-vault": "exec",
       "no-class-vault": "exec",
       "no-route": "market",
+      "route-unread": "market",
       "no-quote": "market",
       "impact-unknown": "market",
       "energy-no-quote": "market",

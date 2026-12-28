@@ -781,9 +781,13 @@ async function admit(ep: Endpoint, canSkip: boolean, signal?: AbortSignal | null
       // rate-limited windows while the endpoint, measured at the same moment,
       // was serving 50/s cleanly — a limiter blaming the upstream for its own
       // caution, which is untunable because every symptom points away from it.
-      throw new Error(
-        `${DECLINED_MARKER}: not sent — the endpoint refused this process ${ep.state.strikes} time(s) ` +
-          `in a row, holding off ${d.ms}ms. Asking again now is what caused it.`,
+      throw Object.assign(
+        new Error(
+          `${DECLINED_MARKER}: not sent — the endpoint refused this process ${ep.state.strikes} time(s) ` +
+            `in a row, holding off ${d.ms}ms. Asking again now is what caused it.`,
+        ),
+        // Of a pause that another process was asked for `d.ms` knows five seconds at most (adoptShared).
+        { retryAfterMs: Math.max(d.ms, (shared(ep, now) ?? 0) - now) },
       );
     }
     await new Promise((r) => setTimeout(r, d.ms));

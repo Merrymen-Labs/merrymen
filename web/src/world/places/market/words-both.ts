@@ -29,6 +29,7 @@ export const BOTH = {
   stopNo: "Nobody can stop people from moving it.", stopYes: "Somebody can stop people from moving it.", stopNot: "Not known: if somebody can stop people from moving it.",
   lockYes: "The money in its pool cannot be taken out.", lockNo: "Somebody can take the money out of its pool.", lockNot: "Not known: if somebody can take the money out of its pool.",
   holders: "{n} addresses hold it.", holdersNot: "Not known: how many hold it.", topTen: "The ten largest hold {share} of it.", topTenNot: "Not known: how much the ten largest hold.",
+  wayNone: "No agent can buy it: it only trades in pools they can't use.", waySmall: "The pool agents would buy it through has {usd} in it.",
   oneSourceWhy: "Only one source has told us its price lately.",
   checkingWhy: "Two sources say two different prices for it, so its price is being checked.",
 } as const;

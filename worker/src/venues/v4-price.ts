@@ -267,14 +267,15 @@ export async function readV4PriceForKey(
       (probeUsdg * 10n ** BigInt(args.quoteDecimals) * 100_000_000n) / (args.quoteUsd8 * 1_000_000n);
     const out =
       probeRawQuote > 0n
-        ? await quoteV4(client, { key: args.key, tokenIn: quoteAsset, amountIn: probeRawQuote })
+        ? await quoteV4(client, { key: args.key, tokenIn: quoteAsset, amountIn: probeRawQuote }).catch(() => null)
         : null;
     const back = out
-      ? await quoteV4(client, { key: args.key, tokenIn: args.token, amountIn: out.amountOut })
+      ? await quoteV4(client, { key: args.key, tokenIn: args.token, amountIn: out.amountOut }).catch(() => null)
       : null;
     // A pool that will not quote the way out is not a pool to value. Report a
     // round trip that fails the guard rather than a null, which the caller would
-    // read as "there is no v4 pool here" — a different fact.
+    // read as "there is no v4 pool here" — a different fact. One that nobody
+    // answered for is held to the same: it is not valued on a guess.
     const trip = back ? (roundTripBps(probeRawQuote, back.amountOut) ?? 10_000) : 10_000;
 
     return {

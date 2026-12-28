@@ -18,12 +18,13 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, before, mock, test, type TestContext } from "node:test";
-import { CASH, TRADEABLE_V2 } from "@merrymen/core";
+import { CASH, CHAINS, TRADEABLE_V2 } from "@merrymen/core";
 import { lookFrom } from "@/world/look";
 import { makePgDb, wrapSqlite, type Db } from "../../../worker/src/db";
 import { writeFleetHeartbeat } from "../../../worker/src/fleet-heartbeat";
 import { getGrantStore } from "../../../worker/src/grant-store";
 import { getIdentityStore } from "../../../worker/src/identity-store";
+import * as finder from "../../../worker/src/finder/store";
 import { getSettingsStore } from "../../../worker/src/settings-store";
 import { applyLedgerSchema } from "../../../worker/src/store";
 import { emptyGeckoBuckets } from "../../../worker/src/venues/geckoterminal";
@@ -202,6 +203,26 @@ async function everyRead(t: TestContext, db: Db): Promise<void> {
     setMarketReadersForTest(readers);
     const { coins } = await ask<{ coins: Record<string, { code: string; token?: null }> }>(GET.eligible, `/api/eligible?addresses=${PEPE},${WOOF}`);
     assert.deepEqual([coins[PEPE]!.code, coins[WOOF]!.code, coins[WOOF]!.token], ["ready", "not-allowed", null]);
+    if (!process.env.DATABASE_URL) return; // the coin finder writes into Postgres only
+
+    process.env.MERRYMEN_FINDER = "1";
+    try {
+      const codes = async () => { const b = await ask<{ coins: Record<string, { code: string; fix: string | null; token?: null }> }>(GET.eligible, `/api/eligible?addresses=${PEPE},${WOOF}`); return [PEPE, WOOF].map((a) => b.coins[a]!.code); };
+      assert.deepEqual(await codes(), ["ready", "not-allowed"], "a finder without its tables knows nothing");
+      await db.exec(finder.COIN_SCHEMA);
+      const chain = CHAINS.robinhood, ids = await finder.saveCoins(db, [PEPE, WOOF].map((address) => ({ chain, address, firstSeen: now })));
+      await finder.saveNow(db, [...ids.values()].map((coinId) => ({ coinId, chain, shown: true, price: 1, priceAt: now })));
+      const pool = { chain, hook: null, coinFirst: true, spacing: 60, goal: null, madeAt: now };
+      await finder.savePools(db, [{ ...pool, address: `0x${"71".repeat(20)}`, coinId: ids.get(PEPE)!, venue: "uniswap-v3", fee: 0.003, quote: CASH.WETH.toLowerCase() }, { ...pool, address: `0x${"72".repeat(32)}`, coinId: ids.get(WOOF)!, venue: "uniswap-v4", fee: 0.01, quote: `0x${"0".repeat(40)}` }]);
+      assert.deepEqual(await codes(), ["ready", "not-allowed"], "nobody asked the chain yet");
+      await finder.saveWaysAsked(db, [ids.get(WOOF)!], now);
+      assert.deepEqual(await codes(), ["ready", "no-way-in"]);
+      await finder.saveMark(db, chain, { block: 1, hash: null, at: now, since: now, ethUsd: null });
+      await db.prepare("UPDATE pool SET size_usd = 6, size_at = ? WHERE coin_id = ?").run(now, ids.get(PEPE)!);
+      assert.deepEqual(await codes(), ["not-checked", "no-way-in"], "the index saw $90,000 in another one");
+    } finally {
+      delete process.env.MERRYMEN_FINDER;
+    }
   });
 
   await t.test("the last real trade anybody may see, with its coin", async () => {

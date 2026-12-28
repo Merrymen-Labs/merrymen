@@ -477,8 +477,8 @@ export class BuyRehearsals {
 
   /**
    * THE SAME QUESTION FOR PRETEND MONEY, from the route on: the money is put into
-   * the account for the simulation alone. A route that was not found is unread
-   * and not a no: the quoter says the same of a busy node.
+   * the account for the simulation alone. Without a route there is nothing to
+   * try, whether there is none or nobody answered: unread, and not a no.
    */
   async rehearsePaper(
     client: PublicClient,
@@ -488,7 +488,7 @@ export class BuyRehearsals {
     if (known) return known;
     const pay = CASH.USDG as Address;
     const legs = { tokenIn: pay, tokenOut: t.token };
-    const quote = await bestRoute(client, { ...legs, amountIn: t.amountIn, via: CASH.WETH as Address, v4: t.v4Keys !== null, v4Keys: t.v4Keys ?? [] });
+    const quote = await bestRoute(client, { ...legs, amountIn: t.amountIn, via: CASH.WETH as Address, v4: t.v4Keys !== null, v4Keys: t.v4Keys ?? [] }).catch(() => null);
     if (!quote) return NOBODY_SAID;
     const build = (q: Quote, tokenIn: Address, tokenOut: Address, amountIn: bigint, deadline: bigint) =>
       buildTradeCalls({ quote: q, tokenIn, tokenOut, recipient: t.account, amountIn, minAmountOut: 1n, deadline: Number(deadline) });

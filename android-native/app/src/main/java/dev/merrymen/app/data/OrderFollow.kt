@@ -182,6 +182,7 @@ val REJECT_RULE_LABELS: Map<String, String> = mapOf(
   "transfer-recipient-allowlist" to "that recipient is not in its signed permissions",
   "no-gas" to "the account had no gas",
   "no-route" to "no route to trade it",
+  "route-unread" to "the chain did not answer when it looked for a way to trade it, so nothing was traded",
   "no-quote" to "no price could be quoted",
   "no-liquidity" to "not enough liquidity to fill",
   "sell-locked" to "a test sale of that coin into its pool was refused, so it could have been bought but not sold back",

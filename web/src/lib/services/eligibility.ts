@@ -43,6 +43,7 @@ import {
   shortAddress,
   type AssetMode,
 } from "@merrymen/core";
+import type { WayIn } from "../can-buy";
 import { ENERGY_RESERVE_WHY } from "../energy-reserve";
 import type { Db } from "../../../../worker/src/db";
 import { classRouteLooks } from "../../../../worker/src/class-entry-gate";
@@ -78,6 +79,7 @@ export interface EligibilityAgent {
 
 export type CheckResult = "pass" | "fail" | "unknown" | "not_applicable";
 export type CheckName =
+  | "way_in"
   | "permission_signed"
   | "permission_current"
   | "grant_can_sell"
@@ -215,6 +217,8 @@ export function judgeEligibility(o: {
   mode: Book;
   /** The rule on the agent's row (`live_blocker`), for Merrymen's own holds: they refuse a buy whatever the checks say. */
   liveBlocker?: string | null;
+  /** What agents can buy the coin through (lib/coins.ts waysInOf). Null: nothing. Left out: not known, and then nothing is said of it. */
+  way?: WayIn | null;
   now: number;
 }): EligibilityView {
   const a = o.address.toLowerCase();
@@ -240,6 +244,11 @@ export function judgeEligibility(o: {
   const checks: EligibilityCheck[] = [];
   const add = (check: CheckName, result: CheckResult, detail: string) => checks.push({ check, result, detail });
   const checkNamed = (name: CheckName) => checks.find((c) => c.check === name)!;
+
+  // ── a pool any agent can use ──
+  // Our own stocks have pools that were tried, and neither cash nor the energy reserve is bought.
+  const noWay = o.way === null && mainnet && !stock && a !== USDG && !isEnergyReserveToken(a);
+  if (noWay) add("way_in", "fail", "It only trades in pools no agent can use, so no agent can buy it. Adding it or signing again would not change that.");
 
   // ── the permission ──
   if (!o.agent.account) add("permission_signed", "fail", "No trading permission has been signed for this agent, so it cannot trade anything.");
@@ -272,8 +281,8 @@ export function judgeEligibility(o: {
       ? (TRADEABLE_SYMBOLS as readonly string[]).includes(stock.symbol)
         ? "This signature carries only the legacy QQQ/NVDA/TSLA set; re-signing the permission adds the wider tradable set."
         : "This stock token has no pool the agent can sell into, so no signature covers it."
-      : "Adding it by its address in Settings → What I buy and re-signing the permission would cover it.";
-    add("grant_can_sell", "fail", `The signed permission cannot approve this token for a sale, so the worker refuses to buy it: a position it could open and never close ("no-exit"). ${why}`);
+      : noWay ? "" : "Adding it by its address in Settings → What I buy and re-signing the permission would cover it.";
+    add("grant_can_sell", "fail", `The signed permission cannot approve this token for a sale, so the worker refuses to buy it: a position it could open and never close ("no-exit"). ${why}`.trimEnd());
   }
 
   // ── what the worker watches (worker policy.ts `asset-allowlist`) ──
@@ -284,7 +293,7 @@ export function judgeEligibility(o: {
   else if (watched) add("watched_by_agent", "pass", watched.origin === "basket" ? "It is a stock token in the agent's basket, so the worker watches it." : watched.origin === "official" ? "It is an official coin the worker watches." : "It is one of the owner's own tokens, so the worker watches it.");
   else if (droppedSelf) add("watched_by_agent", "fail", `The owner added it, but the worker does not watch it. ${droppedSelf.why}`);
   else if (stock) add("watched_by_agent", "fail", "It is a registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it. The owner can add it to the basket (“My list” in Settings → What I buy).");
-  else add("watched_by_agent", "fail", "The worker only trades USDG and the tokens it watches: basket stock tokens, official coins and the owner's own tokens. This is none of them; the owner can add it by its address in Settings → What I buy (and must then re-sign).");
+  else add("watched_by_agent", "fail", "The worker only trades USDG and the tokens it watches: basket stock tokens, official coins and the owner's own tokens. This is none of them" + (noWay ? "." : "; the owner can add it by its address in Settings → What I buy (and must then re-sign)."));
 
   // ── the basket: "know about this" is not "trade this" (registry.ts legsForUniverse) ──
   if (!watched) add("in_strategy_basket", "not_applicable", "Not watched, so not a strategy leg.");
@@ -406,7 +415,7 @@ export function judgeEligibility(o: {
 
   // ── verdict ──
   const by = checkNamed;
-  const hard = (["permission_signed", "permission_current", "asset_mode", "trading_not_paused"] as const).map(by).filter((c) => c.result === "fail");
+  const hard = (["way_in", "permission_signed", "permission_current", "asset_mode", "trading_not_paused"] as const).map(by).filter((c) => c?.result === "fail");
   const hardUnknown = (["permission_current", "trading_not_paused"] as const).map(by).filter((c) => c.result === "unknown");
   const routeFails = (["watched_by_agent", "grant_can_sell"] as const).map(by).filter((c) => c.result === "fail");
   const price = by("price_guard");
@@ -525,6 +534,7 @@ export async function checkEligibility(db: Db | null, o: {
   agent: EligibilityAgent;
   settings: SettingsView | null;
   facts: TokenFacts;
+  way?: WayIn | null;
   now: number;
 }): Promise<EligibilityView> {
   const row = db && o.agent.account ? await readAgentRow(db, o.agent.account) : null;

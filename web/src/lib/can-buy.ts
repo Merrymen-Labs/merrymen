@@ -3,8 +3,8 @@
  * change it.
  *
  * services/eligibility.ts has the checks and this picks the first that fails,
- * in an owner's order: what this coin is, the permission and what Merrymen
- * holds back, what no signature can change, what the owner has not allowed,
+ * in an owner's order: what this coin is and whether any agent can get at it,
+ * the permission and what Merrymen holds back, what no signature can change, what the owner has not allowed,
  * the price, and last what is the same for every coin today. The sentences
  * about the agent itself are why-quiet.ts's, so two screens never disagree.
  *
@@ -38,6 +38,7 @@ export const putsOnList = (fix: Fix | null): boolean => fix === "list" || fix ==
 const COINS = {
   "my-energy": { can: "no", whose: "nobody", fix: null, say: "That is my energy, not a coin to trade." },
   "my-dollars": { can: "no", whose: "nobody", fix: null, say: "Those are the dollars I buy with." },
+  "no-way-in": { can: "no", whose: "nobody", fix: null, say: "It only trades in pools I can't use, so I can't buy it." },
   "no-way-out": { can: "no", whose: "nobody", fix: null, say: "I could never sell it again, so I won't buy it." },
   halted: { can: "no", whose: "nobody", fix: null, say: "Trading in it is halted." },
   "shared-name": { can: "no", whose: "nobody", fix: null, say: "Another coin I know has this name. I won't risk the wrong one." },
@@ -60,7 +61,7 @@ const COINS = {
 export type CoinCode = keyof typeof COINS;
 export const COIN_CODES = Object.keys(COINS) as readonly CoinCode[];
 
-/** The agent's own reasons that refuse every coin, and what its owner can press. Said before anything about the coin. */
+/** The agent's own reasons that refuse every coin, and what its owner can press. Said before anything the owner could do about the coin. */
 export const SAID_FIRST: Partial<Record<WhyCode, Fix | null>> = {
   "never-signed": "sign", stopped: "sign", "permission-ended": "sign", "dead-policy": "sign", "wrong-chain": "sign", "grant-too-wide": "sign",
   "held-for-check": null, "rollout-hold": null, "real-trading-not-open": null, "sells-only": null, "no-executor": null,
@@ -92,12 +93,18 @@ export interface CoinPool {
   reserveUsd: number | null;
 }
 
+/** What an agent can buy a coin through, with the money in it. Null inside: not measured. */
+export interface WayIn {
+  sizeUsd: number | null;
+}
+
 /**
  * `reasons` are the agent's own, all that hold now: the first may explain a
  * quiet day and refuse no order, while a later one does. `pool` is what the
  * coin index says of the coin, `floorUsdg` the pool size this owner's agent asks for.
+ * `way`: null when no agent can get at the coin, undefined when that is not known.
  */
-export function canBuy(v: EligibilityView, reasons: readonly WhyQuiet[], pool: CoinPool | null, floorUsdg: number): CanBuy {
+export function canBuy(v: EligibilityView, reasons: readonly WhyQuiet[], pool: CoinPool | null, floorUsdg: number, way?: WayIn | null): CanBuy {
   const is = (name: CheckName) => v.checks.find((c) => c.check === name)?.result ?? "unknown";
   const coin = (code: CoinCode): CanBuy => ({ code, ...COINS[code] });
   const agent = (fixes: typeof SAID_FIRST): CanBuy | null => {
@@ -108,6 +115,8 @@ export function canBuy(v: EligibilityView, reasons: readonly WhyQuiet[], pool: C
 
   if (isEnergyReserveToken(v.address)) return coin("my-energy");
   if (v.address === CASH.USDG.toLowerCase()) return coin("my-dollars");
+  // Before any signature: none would change it. Our own stocks have pools that were tried.
+  if (!stock && way === null) return coin("no-way-in");
   const first = agent(SAID_FIRST);
   if (first) return first;
   if (stock && !(TRADEABLE_SYMBOLS as readonly string[]).includes(stock.symbol)) return coin("no-way-out");
@@ -124,11 +133,14 @@ export function canBuy(v: EligibilityView, reasons: readonly WhyQuiet[], pool: C
   if (!listed) return coin("not-on-list");
   if (is("asset_mode") === "fail") return coin(v.settings_used.asset_mode === "stocks" ? "told-stocks-only" : "told-coins-only");
 
+  // The dollars that lie in the way in, while the worker measures its depth at the price of now. A pool with
+  // little in it may still be deep enough there, so this is no "no", but no "yes" on a bigger pool's word either.
+  const thin = !stock && way?.sizeUsd != null && way.sizeUsd < floorUsdg && !(v.settings_used.scout_enabled && v.settings_used.scout_budget_usdg);
   const price = priceOf(is("price_guard"), is("scout_budget"), pool, floorUsdg);
   if (price === "no") return coin("no-trusted-price");
   const last = agent(SAID_LAST);
   if (last) return last;
-  return coin(price === "unknown" || is("trading_not_paused") === "unknown" || is("permission_current") === "unknown" ? "not-checked" : "ready");
+  return coin(price === "unknown" || thin || is("trading_not_paused") === "unknown" || is("permission_current") === "unknown" ? "not-checked" : "ready");
 }
 
 /**

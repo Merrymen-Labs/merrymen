@@ -20,10 +20,8 @@
  * from a closed union of string literals plus the one bit callers actually
  * branch on, `retryable`, which `revert.ts` established.
  *
- * STAGE A USES IT IN EXACTLY ONE PLACE: `getLogsAdaptive`. Rewiring the quote
- * helpers onto it is deliberately a separate change, because altering what a
- * 429 MEANS at the same time as altering how often we make requests would make
- * the fleet measurement that follows uninterpretable.
+ * The quote helpers (venues/uniswap.ts, venues/uniswap-v4.ts) ask it one thing:
+ * `chainAnswered`. A no of the pool is an answer; everything else is no answer.
  */
 
 import { redactUrls } from "./redact-urls";
@@ -84,7 +82,7 @@ export interface RpcErrorVerdict {
    * surfaced once is a bug report. When in doubt, stop.
    */
   retryable: boolean;
-  /** Milliseconds the provider asked us to wait, when it said so. */
+  /** Milliseconds the provider asked us to wait, when it said so. Of a `declined` one: what is left of that pause. */
   retryAfterMs?: number;
   /** The original text, bounded, for a log line a person will read. */
   detail: string;
@@ -182,7 +180,7 @@ export function classifyRpcError(e: unknown): RpcErrorVerdict {
   // mistaken for a refused one. It carries a marker rather than a phrase so it
   // cannot be produced by anything upstream.
   if (lower.includes(DECLINED_MARKER)) {
-    return { kind: "declined", retryable: false, detail };
+    return { kind: "declined", retryable: false, retryAfterMs: (e as { retryAfterMs?: number }).retryAfterMs, detail };
   }
 
   // ── quota exhausted ───────────────────────────────────────────────────
@@ -257,6 +255,28 @@ export function classifyRpcError(e: unknown): RpcErrorVerdict {
   }
 
   return { kind: "other", retryable: false, detail };
+}
+
+/** What lies under viem's wrapping: the node's own code and words, or the refusal with its status and headers. */
+export function underneath(e: unknown): unknown {
+  let x = e as { cause?: unknown } | null | undefined;
+  for (let i = 0; i < 12 && x?.cause && typeof x.cause === "object"; i++) x = x.cause as { cause?: unknown };
+  return x;
+}
+
+/**
+ * DID THE CHAIN ANSWER? A revert is an answer, and so is a pool that burns all
+ * the gas, a call that brings nothing back, and a size its contract cannot even
+ * be asked for. What nobody here knows is no answer: a refused batch has
+ * arrived as "Cannot read properties of undefined" before.
+ *
+ * The node's code comes first, because a pool writes its own revert text and
+ * may well write "too many requests".
+ */
+export function chainAnswered(e: unknown): boolean {
+  const { code, name, message } = (underneath(e) ?? {}) as { code?: unknown; name?: unknown; message?: unknown };
+  if (code === 3 || /^(Abi|IntegerOutOfRange|InvalidAddress)/.test(String(name))) return true;
+  return /execution reverted|execution aborted|out of gas|gas required exceeds|invalid opcode|invalid jump|stack (under|over)flow/i.test(String(message));
 }
 
 /**

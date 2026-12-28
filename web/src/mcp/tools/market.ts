@@ -46,6 +46,7 @@ import {
   type OwnerToken,
   type WatchlistRow,
 } from "@/lib/services/market-intel";
+import { waysInTime } from "@/lib/services/can-buy";
 import { checkEligibility, judgeEligibility } from "@/lib/services/eligibility";
 import { McpError } from "../errors";
 import { hasCapability } from "../policy";
@@ -566,7 +567,7 @@ const discoverTokensTool = defineTool({
 const checkTokenEligibilityTool = defineTool({
   name: "check_token_eligibility",
   title: "Could my agent trade this token?",
-  description: "Whether THIS agent could buy a token and, if not, exactly why: the signed permission's sell coverage, whether the agent watches it, the asset mode, the price guards and the budget for coins nobody can price, a halted stock token, symbol collisions among its tokens, the launch (class) route's prerequisites, the Trencher vault route's prerequisites (only the fast Trencher uses that route; it skips the allowlist and no-exit checks, and whether a coin qualifies for it depends on the worker's own discovery), and whether discovery lists it. Returns discoverable, priceable and executable, each yes/no/unknown with reasons, plus every check. It never places or simulates a trade.",
+  description: "Whether THIS agent could buy a token and, if not, exactly why: a coin that only trades in pools no agent can use (where that is known), the signed permission's sell coverage, whether the agent watches it, the asset mode, the price guards and the budget for coins nobody can price, a halted stock token, symbol collisions among its tokens, the launch (class) route's prerequisites, the Trencher vault route's prerequisites (only the fast Trencher uses that route; it skips the allowlist and no-exit checks, and whether a coin qualifies for it depends on the worker's own discovery), and whether discovery lists it. Returns discoverable, priceable and executable, each yes/no/unknown with reasons, plus every check. It never places or simulates a trade.",
   capability: "agents.read",
   input: z.object({ agent: AGENT_ARG, address: ADDRESS_ARG }).strict(),
   output: z.object({
@@ -619,14 +620,15 @@ const checkTokenEligibilityTool = defineTool({
     // Every market read here describes mainnet. For an agent on another chain
     // those would be the wrong chain's facts (a mainnet pool, a mainnet halt
     // flag), so only identity is used and the market checks say unknown.
-    const facts = a.chainId === null || a.chainId === 4663
-      ? await readTokenFacts(address, { readers: marketReaders(), customTokens: custom, stockMarket: true })
-      : localTokenFacts(address, custom);
+    const [facts, ways] = a.chainId === null || a.chainId === 4663
+      ? await Promise.all([readTokenFacts(address, { readers: marketReaders(), customTokens: custom, stockMarket: true }), waysInTime([address.toLowerCase()])])
+      : [localTokenFacts(address, custom), null];
     const input = {
       address,
       agent: { account: a.account, chainId: a.chainId, expiresAt: a.expiresAt, features: a.features, grantTokens: a.grantTokens },
       settings,
       facts,
+      way: ways?.get(address.toLowerCase()),
       now: ctx.now(),
     };
     // Only this agent's current account is read (its mode); nothing else of the ledger.

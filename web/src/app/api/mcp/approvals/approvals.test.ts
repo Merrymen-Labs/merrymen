@@ -42,7 +42,7 @@ afterEach(() => { restore?.(); restore = null; setQuoteClientForTest(null); });
 const fakeChain = {
   async simulateContract({ args }: { args: unknown[] }) {
     const p = args[0] as { tokenIn: string; amountIn: bigint; fee: number };
-    if (p.fee !== 3000) throw new Error("no pool");
+    if (p.fee !== 3000) throw new Error("execution reverted");
     const out = p.tokenIn.toLowerCase() === NVDA ? p.amountIn / 10n ** 12n * 100n : (p.amountIn * 10n ** 12n) / 100n;
     return { result: [out, 0n, 0, 100_000n] };
   },

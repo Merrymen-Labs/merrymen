@@ -33,24 +33,26 @@ export function useSizes(): { most: number | null; sizes: number[]; start: numbe
 
 /** The answers whose remedy is the owner's own list, or a signature for it. */
 const LISTED = new Set<string>(["not-allowed", "not-signed-yet", "not-on-list"]);
-export function Ask({ id, coin, may, stock, halted, curve, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; /** It has no pool yet: it still trades on its launch curve. */ curve: boolean; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
+export function Ask({ id, coin, may, stock, halted, curve, noWay, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; /** It has no pool yet: it still trades on its launch curve. */ curve: boolean; /** The sentence for a coin no agent can get at, or null. The page says it above, also to whoever has no agent. */ noWay: string | null; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
   const o = useOwner(), { go } = useFrame(), { account, chat } = o, session = account?.session ?? null, exists = account?.status.exists === true || !!o.mine, owner = !account ? null : session?.hosted ? session.address : "here";
   const name = o.mine?.name ?? o.stoppedAgent?.name ?? say("yourAgent"), had = exists || !!o.stoppedAgent, { can, again } = useCanBuy(id, had ? owner : null), look = useLooks([slug]);
   const who = !account ? "unread" : owner === null ? "out" : !had ? "none" : "agent";
   const talk = () => { o.setChatDraft(coin ? say("aboutText", { coin, address: id }) : say("aboutNoName", { address: id })); go("/agent"); }, about = <p className="mk-about"><Gold small onPress={talk}>{say("about", { name })}</Gold></p>;
   const head = <Say as="h2" size="s">{say(who === "agent" ? "can" : "canAny", { name })}</Say>;
+  // Nobody is sent to make an agent for a coin that none can buy.
+  if (noWay && who !== "agent") return null;
   if (who === "unread") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say("looking")}</p></div></section>;
   if (who !== "agent") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say(who === "out" ? "out" : "noAgent")} <Gold href="/create">{say("connect")}</Gold></p></div></section>;
 
   // The server speaks first when it says no. What we see from here only matters for an order on somebody's word.
-  const runs = account?.status.exists === true, said = can.is === "said" ? can.can : null, no = said?.can === "no", certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && runs && !halted && !no && (can.is === "unread" || said !== null);
+  const runs = account?.status.exists === true, said = can.is === "said" ? can.can : null, no = said?.can === "no", certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && runs && !halted && !no && !noWay && (can.is === "unread" || said !== null);
   // While it is on its curve, a permission that reaches no curve could not buy it, and a curve cannot be practised. A list and a new signature, which costs a fee, would not change that, so neither is offered.
   const grant = account?.status.grant ?? null, practice = o.autonomy.simulated, bent = curve && (practice || (grant !== null && grantPonsAdapter(grant) === null)) && (said ? said.can !== "no" || LISTED.has(said.code) : can.is === "unread");
   const local = may.why === null ? null : may.why === "shared" ? SHARED_NAME : say(LOCAL[may.why]);
-  const words: ReactNode = certain ? local : halted ? say("whyHalted") : bent ? say(practice ? "whyCurveP" : "whyCurve") : no ? <Spoken>{said!.say}</Spoken> : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : <Spoken>{said!.say}</Spoken>);
+  const words: ReactNode = certain ? local : halted ? say("whyHalted") : noWay ? (said?.code === "no-way-in" ? <Spoken>{said.say}</Spoken> : noWay) : bent ? say(practice ? "whyCurveP" : "whyCurve") : no ? <Spoken>{said!.say}</Spoken> : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : <Spoken>{said!.say}</Spoken>);
   return <section className="mk-can" aria-label={say("can", { name })}>
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
-    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={/* Whoever was stopped begins again on Home, and signs there. */ o.stoppedAgent && o.account?.status.exists !== true ? "/home#start" : o.resignHref} again={again} say={say} /> : null}
+    {no && !certain && !halted && !noWay && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={/* Whoever was stopped begins again on Home, and signs there. */ o.stoppedAgent && o.account?.status.exists !== true ? "/home#start" : o.resignHref} again={again} say={say} /> : null}
     {open && !bent && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
     <Receipts id={id} />
     {about}

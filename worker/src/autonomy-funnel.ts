@@ -145,6 +145,8 @@ const MARKET_RULES: ReadonlySet<string> = new Set([
   "comes-back-short",
   "burns-too-much",
   "rehearsal-unread",
+  // Nobody answered for the ways to trade it (venues/ask-twice.ts).
+  "route-unread",
   "energy-no-quote",
   "energy-tax",
   "energy-tax-unreadable",

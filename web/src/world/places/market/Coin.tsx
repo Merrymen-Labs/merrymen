@@ -24,7 +24,7 @@ import { Ask, Receipts } from "./ask";
 import { askFor, coinAt, listsRead, ownCoins, readAt, rowOfOne, tickerOf } from "./coin-read";
 import { caveat, Holders } from "./holders";
 import { Facts, Whose, type CoinWords } from "./facts";
-import { Agree, Checked } from "./Far";
+import { Agree, Checked, WayIn } from "./Far";
 import { change, changeSaid, price, tone } from "./figures";
 import { endsEarlier, FLAG, flagsOf, landOf } from "./land";
 import { LandLayer, useWalk, type Flag } from "./slope";
@@ -116,13 +116,13 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
         {/* The library that draws them asks for its name and a link, where whoever sees them can reach both. */}
         {candles && land ? <p className="mk-by">{say.with("candlesBy", { maker: <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a> })}</p> : null}
-        {seen && !stock ? <Agree row={seen} say={both} /> : null}
+        {seen && !stock ? <><Agree row={seen} say={both} /><WayIn one={finder.one} say={both} /></> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
         <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id) || !!seen} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
         {row?.kind === "launch" ? <Maker own={row.own} say={say} /> : null}
         {held ? <Mine h={held} say={say} /> : <Receipts id={id} side="sell" />}
         {finder.state === "off" || stock ? null : <Checked seen={finder} say={both} />}
-        <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} curve={onCurve} slug={slug} say={say} />
+        <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} curve={onCurve} noWay={!stock && finder.one?.way === null ? both("wayNone") : null} slug={slug} say={say} />
       </div>
       <div className="mk-pair">
         <Holders coin={coin} bought={stories.bought} practice={stories.practice} nowMs={nowMs} say={say} />

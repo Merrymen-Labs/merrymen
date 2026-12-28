@@ -85,3 +85,29 @@ test("two thousand busier coins on one chain push none of the other out, neither
   await later(); const { coins } = (await all()).body, of = (chain: string) => coins.filter((c) => c.chain === chain).map((c) => c.address);
   assert.deepEqual(of("robinhood"), [FROG]); assert.ok(of("solana").includes("loud7"), "the newest"); const file = (await readCoinsForAgents(db))!; assert.equal(file.coins.filter((c) => c.chain === RH).length, 1); assert.equal(file.coins.filter((c) => c.chain === SOL).length, 300);
 });
+
+test("what agents can buy a coin through: a pool with its money, nothing at all, or not known, and never anything about Solana", { skip }, async () => {
+  const { waysInOf } = await import("@/lib/coins"), USDG = CASH.USDG.toLowerCase(), WETH = CASH.WETH.toLowerCase(), ETHER = `0x${"0".repeat(40)}`, at = (n: number) => `0x${n.toString(16).padStart(40, "e")}`; let n = 100;
+  const add = async (address: string, pools: { venue: string; quote: string; fee?: number; size?: number; ago?: number; goal?: number }[], asked = true) => {
+    const id = (await S.saveCoins(db, [{ chain: RH, address, firstSeen: NOW }])).get(address)!; await S.saveNow(db, [{ coinId: id, chain: RH, shown: true, price: 1, priceAt: NOW, sizeUsd: 1e6 }]);
+    for (const p of pools) { const address = at(n++); await S.savePools(db, [{ chain: RH, address, coinId: id, venue: p.venue, fee: p.fee ?? 0.003, hook: null, quote: p.quote, coinFirst: true, spacing: 60, goal: p.goal ?? null, madeAt: NOW }]); if (p.size !== undefined) await db.prepare("UPDATE pool SET size_usd = ?, size_at = ? WHERE address = ?").run(p.size, NOW - (p.ago ?? 0), address); }
+    if (asked) await S.saveWaysAsked(db, [id], NOW); return address;
+  };
+  const cases = [
+    [await add(at(1), [{ venue: "uniswap-v4", quote: ETHER, size: 9e5 }, { venue: "uniswap-v2", quote: WETH, size: 9e5 }]), null],
+    [await add(at(2), [{ venue: "uniswap-v4", quote: ETHER }], false), undefined], // nobody asked
+    [await add(at(3), [{ venue: "uniswap-v4", quote: USDG, size: 40 }, { venue: "uniswap-v4", quote: ETHER, size: 9e5 }]), { sizeUsd: 40 }], // an agent may go through v4 for dollars
+    [await add(at(4), [{ venue: "pons", quote: USDG, goal: 1 }]), undefined], // still on its curve
+    [await add(at(5), [{ venue: "pons", quote: ETHER, goal: 1 }, { venue: "uniswap-v4", quote: ETHER }]), null], // it left it
+    [await add(at(6), [{ venue: "uniswap-v3", quote: WETH, size: 6 }, { venue: "uniswap-v4", quote: ETHER, size: 9e5 }]), { sizeUsd: 6 }],
+    [await add(at(7), [{ venue: "uniswap-v3", quote: WETH, size: 6 }, { venue: "uniswap-v4", quote: USDG, size: 700 }]), { sizeUsd: 700 }],
+    [await add(at(8), [{ venue: "uniswap-v3", quote: WETH, size: 6 }, { venue: "uniswap-v4", quote: USDG }]), { sizeUsd: null }], // one of the two is not measured
+    [await add(at(9), [{ venue: "uniswap-v3", quote: USDG }]), { sizeUsd: null }],
+    [await add(at(11), [{ venue: "uniswap-v4", quote: USDG, size: 700, ago: 3_600 }]), { sizeUsd: null }], // what lay in it an hour ago nobody knows any more
+    [at(10), undefined], // never seen
+  ] as const, got = await waysInOf(cases.map(([a]) => a));
+  for (const [i, [address, way]] of cases.entries()) assert.deepEqual([i + 1, got.has(address) ? got.get(address) : undefined], [i + 1, way]);
+  const page = async (id: string) => { await later(); return (await read<SeenOne>(await one(id))).body; };
+  assert.equal((await page(at(1))).way, null); assert.ok(!("way" in (await page(at(2))))); assert.deepEqual((await page(at(6))).way, { sizeUsd: 6 }); assert.ok(!("way" in (await page(BONK))));
+  delete process.env.MERRYMEN_FINDER; try { assert.equal((await waysInOf([at(1)])).size, 0); } finally { process.env.MERRYMEN_FINDER = "1"; }
+});

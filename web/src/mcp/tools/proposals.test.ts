@@ -14,7 +14,7 @@ import type { PublicClient } from "viem";
 import { STOCK_TOKENS, TRADEABLE_V2 } from "@merrymen/core";
 import { runTool, type ToolDef } from "../tool";
 import { PROPOSAL_TOOLS, KNOWN_STRATEGIES, addressableSymbol } from "./proposals";
-import { setQuoteClientForTest } from "@/lib/services/trade-quote";
+import { quoteTrade, setQuoteClientForTest, type QuoteInput } from "@/lib/services/trade-quote";
 import { projectSettings } from "@/lib/services/settings-view";
 import { revokeConnection } from "../oauth/server";
 import {
@@ -43,13 +43,14 @@ let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; setQuoteClientForTest(null); });
 
 /** A fake chain: QuoterV2 at $100/token with mild concavity, ETH at $3000. */
-function fakeChain(o: { price?: number; fail?: boolean } = {}): PublicClient {
+function fakeChain(o: { price?: number; fail?: boolean; /** These fee tiers are not answered at all. */ deaf?: (fee: number) => boolean } = {}): PublicClient {
   const price = o.price ?? 100;
   return {
     async simulateContract({ functionName, args }: { functionName: string; args: unknown[] }) {
-      if (o.fail || functionName !== "quoteExactInputSingle") throw new Error("no pool");
+      if (o.deaf?.((args[0] as { fee?: number }).fee ?? 0)) throw new Error("Too Many Requests");
+      if (o.fail || functionName !== "quoteExactInputSingle") throw new Error("execution reverted");
       const p = args[0] as { tokenIn: string; amountIn: bigint; fee: number };
-      if (p.fee !== 3000) throw new Error("no pool at this tier");
+      if (p.fee !== 3000) throw new Error("execution reverted");
       const buying = p.tokenIn.toLowerCase() !== NVDA;
       // Slight impact: larger size, slightly worse rate.
       const f = 1 - Math.min(0.02, Number(p.amountIn) / (buying ? 1e12 : 1e24));
@@ -169,6 +170,21 @@ test("quote_trade: no route is reported as no quote, never as zero", async () =>
   assert.equal(q.quoted, false);
   assert.equal(q.expected_out, null);
   assert.match(String(q.why_not), /no pool/);
+});
+
+test("quote_trade: a chain that did not answer is said to be unread, never to have no pool; a sale is quoted on what was heard", async () => {
+  const { run } = await setup();
+  for (const deaf of [() => true, (fee: number) => fee === 500]) {
+    setQuoteClientForTest(fakeChain({ deaf }));
+    const q = data(await run("quote_trade", { side: "buy", token: NVDA, amount_usdg: 10 }));
+    assert.equal(q.quoted, false);
+    assert.equal(q.expected_out, null);
+    assert.match(String(q.why_not), /could not be read/);
+    assert.doesNotMatch(String(q.why_not), /no pool/);
+  }
+  const sale: QuoteInput = { side: "sell", token: NVDA as `0x${string}`, amountUsdg: 10, slippageBps: null, maxImpactBps: null, grantFeatures: [], holding: { rawBalance: 10n ** 17n, valueUsdg: 10 } };
+  assert.equal((await quoteTrade(sale, fakeChain({ deaf: (fee) => fee === 500 }))).quoted, true);
+  assert.match((await quoteTrade(sale, fakeChain({ deaf: () => true }))).why_not!, /could not be read/);
 });
 
 test("propose_trade stores an exact, hashed binding and returns an approval URL; nothing is queued", async () => {

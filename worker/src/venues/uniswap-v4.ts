@@ -36,6 +36,7 @@ import {
   type PublicClient,
 } from "viem";
 import { UNISWAP, V4SELFSWAP_ABI } from "../../../packages/core/src/index";
+import { chainAnswered } from "../rpc-error";
 
 /** UniversalRouter command byte for "run these v4 actions". */
 export const CMD_V4_SWAP = 0x10;
@@ -184,13 +185,16 @@ export interface V4Pool {
  *
  * Returns null when nothing is initialized — which on this chain usually means
  * the liquidity is on v3, or the pool is hooked and therefore invisible to a
- * guessed key. Both are honest "not here", not errors.
+ * guessed key. Both are honest "not here", not errors. Throws when no pool was
+ * found and not every tier was heard; `bestRoute` counts what was not heard
+ * beside a pool that was.
  */
 export async function findV4Pool(
   client: PublicClient,
   a: `0x${string}`,
   b: `0x${string}`,
 ): Promise<V4Pool | null> {
+  let unheard: unknown = null;
   const candidates = await Promise.all(
     V4_TIERS.map(async ([fee, tickSpacing]) => {
       const key = makePoolKey(a, b, fee, tickSpacing);
@@ -211,7 +215,8 @@ export async function findV4Pool(
           args: [id],
         })) as bigint;
         return { key, id, liquidity, sqrtPriceX96: slot0[0] } satisfies V4Pool;
-      } catch {
+      } catch (e) {
+        if (!chainAnswered(e)) unheard = e;
         return null;
       }
     }),
@@ -221,6 +226,7 @@ export async function findV4Pool(
     // Depth decides, same as v3 routing: it's what bounds manipulation cost.
     if (c && c.liquidity > 0n && (!best || c.liquidity > best.liquidity)) best = c;
   }
+  if (!best && unheard) throw unheard;
   return best;
 }
 
@@ -231,7 +237,7 @@ export interface V4Quote {
   gasEstimate: bigint;
 }
 
-/** Simulate a swap through the V4Quoter. null = no route / no liquidity. */
+/** Simulate a swap through the V4Quoter. null = no route / no liquidity. Throws when nobody answered. */
 export async function quoteV4(
   client: PublicClient,
   args: { key: PoolKey; tokenIn: `0x${string}`; amountIn: bigint },
@@ -247,7 +253,8 @@ export async function quoteV4(
     const [amountOut, gasEstimate] = result as readonly [bigint, bigint];
     if (amountOut <= 0n) return null;
     return { key: args.key, zeroForOne, amountOut, gasEstimate };
-  } catch {
+  } catch (e) {
+    if (!chainAnswered(e)) throw e;
     return null;
   }
 }

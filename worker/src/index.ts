@@ -100,7 +100,7 @@ import { checkEnergySwapCalls, checkV3SwapCalls } from "./final-fence";
 import { readPeers } from "./peer-files";
 import { peerLabel, peerView } from "./strategist/peer-view";
 import { SHADOW_SOURCES, ownerRejectRuleLabel, publicationSourceFor, publishableThesis, rejectRuleLabel, rejectRuleRemedy, type PublicThesis } from "./thesis-policy";
-import { FEE_TIERS, bestRoute, buildTradeCalls, minOutWithSlippage, requoteRoute } from "./venues/uniswap";
+import { FEE_TIERS, RouteUnread, bestRoute, buildTradeCalls, minOutWithSlippage, requoteRoute } from "./venues/uniswap";
 import {
   NotRecorded,
   createAgentExecutor,
@@ -10826,10 +10826,12 @@ async function main() {
       if (intent.kind === "swap" && (cfg.swapVenue === "uniswap" || intent.custody === "trencher") && intent.sellToken !== intent.buyToken) {
         // Full leg: QuoterV2 simulation (reverts where the swap would) →
         // slippage-bounded minOut → approve + exactInputSingle in one UserOp.
+        // Ways nobody answered for throw RouteUnread: the catch below books it.
         const quote = await bestRoute(active.client, {
           tokenIn: intent.sellToken,
           tokenOut: intent.buyToken,
           amountIn: intent.sellAmountRaw,
+          sale: home,
           // Most of this chain's memecoins have no direct USDG pool at all, so
           // direct-only quoting leaves them untradable — but a multi-hop route
           // is `exactInput`, a DIFFERENT selector from the `exactInputSingle`
@@ -10905,6 +10907,7 @@ async function main() {
             tokenIn: intent.sellToken,
             tokenOut: intent.buyToken,
             amountIn: probeIn,
+            sale: isExit,
           });
           if (probeOut !== null) {
             impact = impactBps({
@@ -11306,6 +11309,7 @@ async function main() {
               tokenIn: intent.sellToken,
               tokenOut: intent.buyToken,
               amountIn: probeIn,
+              sale: isExit,
               via: grantHasMultihop(active.grant) ? (CASH.WETH as `0x${string}`) : undefined,
               // The same gate as the quote above, legs included.
               v4:
@@ -11316,6 +11320,10 @@ async function main() {
           // live behind hooks findV4Pool cannot guess. Empty for undiscovered
           // pairs, and inert when the v4 gate above is closed.
           v4Keys: await poolKeysFor(intent.sellToken, intent.buyToken),
+            }).catch((e) => {
+              // Only a reference: a sale goes on without one, as it always did.
+              if (isExit && e instanceof RouteUnread) return null;
+              throw e;
             });
             if (ref) {
               bps = impactBps({
@@ -12528,6 +12536,31 @@ async function main() {
           amount_usdg: usdgNum(notional),
           status: "rejected",
           reject_rule: e.rule,
+          ...sim,
+        });
+        return;
+      }
+
+      // WE WERE NOT ANSWERED, which is not "there is no way" (venues/ask-twice.ts).
+      // Nothing was signed, and the next round asks again.
+      if (e instanceof RouteUnread) {
+        releaseBudget();
+        const coin = intent.kind !== "swap" ? null : home ? intent.sellToken : intent.buyToken;
+        console.log(`[quote] ${home ? "sale" : "buy"} put off: ${msg.slice(0, 200)}`);
+        await addEvent(
+          agentId,
+          "warn",
+          `the chain did not answer when I looked for ways to ${home ? "sell" : "buy"} ${coin ? (symbolOfToken(coin) ?? short(coin)) : "it"}, ` +
+            `so I did not ${home ? "sell" : "buy"} it. That does not mean there is none.`,
+        );
+        await recordTrade({
+          agent_id: agentId,
+          kind: intent.kind,
+          target: tradeTarget,
+          ...tokenLegs(intent),
+          amount_usdg: usdgNum(notional),
+          status: "rejected",
+          reject_rule: "route-unread",
           ...sim,
         });
         return;

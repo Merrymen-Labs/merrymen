@@ -852,6 +852,8 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   "transfer-recipient-allowlist": "that recipient is not in its signed permissions",
   "no-gas": "the account had no gas",
   "no-route": "no route to trade it",
+  // Nobody answered, which is not the line above (venues/ask-twice.ts).
+  "route-unread": "the chain did not answer when it looked for a way to trade it, so nothing was traded",
   "no-quote": "no price could be quoted",
   "no-liquidity": "not enough liquidity to fill",
   // A buy turned back because a simulated SALE of the coin into its pool was
@@ -1029,6 +1031,8 @@ const MARKET_REFUSALS: ReadonlySet<string> = new Set([
   "comes-back-short",
   "burns-too-much",
   "rehearsal-unread",
+  // Nobody answered for the ways to trade it (venues/ask-twice.ts).
+  "route-unread",
 ]);
 
 export function isMarketRefusal(rule: string | null | undefined): boolean {

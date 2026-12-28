@@ -102,6 +102,7 @@ describe("classifyStage maps the existing vocabularies, keeping the original rea
 
   it("execution reject rules", () => {
     const want: [string, FunnelStep][] = [
+      ["route-unread", "RESEARCH_INCOMPLETE"], // nobody answered, which says nothing about the coin
       ["no-route", "UNSUPPORTED_ROUTE"], ["impact-cap", "UNSUPPORTED_ROUTE"], ["impact-unknown", "UNSUPPORTED_ROUTE"],
       ["sponsor-refused", "SPONSORSHIP_UNAVAILABLE"], ["no-gas", "SUBMISSION_FAILED"], ["not-recorded", "SUBMISSION_FAILED"],
       ["fence-v4-refused", "SUBMISSION_FAILED"], ["entry-energy-withheld", "BUDGET_EXHAUSTED"], ["energy-needs-live", "BUDGET_EXHAUSTED"],

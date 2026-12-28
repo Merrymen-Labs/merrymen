@@ -261,6 +261,7 @@ The codes, in the order they are looked for:
 | code | can |
 |---|---|
 | `my-energy`, `my-dollars` | no: not something to buy |
+| `no-way-in` | no, for every agent: the coin finder's table and the chain say that it only trades in pools no agent can use. Only with the finder on, and only when that is known |
 | from `/api/why-quiet`, said first: `never-signed`, `stopped`, `permission-ended`, `dead-policy`, `wrong-chain`, `grant-too-wide`, `held-for-check`, `rollout-hold`, `real-trading-not-open`, `sells-only`, `no-executor`, `could-not-start`, `not-picked-up`, `silent`, `prices-unread`, `blocked` | no, for every coin |
 | `no-way-out`, `halted`, `shared-name` | no: nothing the owner signs would change it |
 | `old-permission`, `not-in-basket` | no: a stock |
@@ -268,7 +269,7 @@ The codes, in the order they are looked for:
 | `told-stocks-only`, `told-coins-only` | no: the owner's own word |
 | `no-trusted-price` | no: the pool is smaller than this owner's agent asks for |
 | from `/api/why-quiet`, said last: `no-gas`, `no-cash`, `both-off`, `live-not-enabled`, `paused`, `own-breaker`, `coin-unread`, `loss-stop`, `day-spent`, `trades-spent`, `first-money-checked`, `just-signed`, `getting-ready` | no, for every coin, for now |
-| `not-checked` | unknown |
+| `not-checked` | unknown. Also when little money lies in the pool an agent would use: only the agent measures how deep it is at the price of now |
 | `ready` | yes |
 
 `CanBuy`, `Fix` and `COIN_CODES` are in `web/src/lib/can-buy.ts`, which a screen may import.

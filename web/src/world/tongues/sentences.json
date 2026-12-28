@@ -1,6 +1,7 @@
 [
  "That is my energy, not a coin to trade.",
  "Those are the dollars I buy with.",
+ "It only trades in pools I can't use, so I can't buy it.",
  "I could never sell it again, so I won't buy it.",
  "Trading in it is halted.",
  "Another coin I know has this name. I won't risk the wrong one.",
@@ -498,6 +499,7 @@
  "the buy was tried without money first, and far too little came back when it was sold again",
  "the buy was tried without money first, and its network fee would have been too high",
  "the buy could not be tried without money first, so nothing was bought",
+ "the chain did not answer when it looked for a way to trade it, so nothing was traded",
  "the price moved too far between quote and fill",
  "it did not hold what it tried to spend",
  "that launch had already graduated",

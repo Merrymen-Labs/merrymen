@@ -117,7 +117,7 @@ const RAIL_FAMILY: Record<RefuseRule, RuleFamily> = {
 
 /** Refusals written while quoting or routing, before anything was signed (index.ts quote paths, impact.ts). */
 const QUOTE_RULES: ReadonlySet<string> = new Set([
-  "no-route", "no-quote", "no-liquidity", "impact-cap", "impact-unknown", "no-rialto-key", "no-curve-adapter",
+  "no-route", "route-unread", "no-quote", "no-liquidity", "impact-cap", "impact-unknown", "no-rialto-key", "no-curve-adapter",
   "router-migrated", "class-side-ambiguous", "class-legs-unconfirmed", "class-sell-needs-vault", "class-vault-unreadable",
   "curve-graduated",
 ]);
