@@ -79,13 +79,19 @@ describe("it is accrued, and nothing is moved", () => {
   it("ONLY A LANDED TRADE OWES IT", () => {
     // A refused, reverted or rejected trade is not turnover. The accrual sits
     // in the landed branch and nowhere else.
-    const at = INDEX.indexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
+    const at = INDEX.lastIndexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
     assert.ok(at > 0, "the fee must be accrued on a trade row");
     const before = INDEX.slice(Math.max(0, at - 600), at);
     assert.match(before, /status: "landed"/, "accrued only where the trade landed");
-    // Exactly ONE call site. A second would be a second bill on the same trade,
-    // and the two would be indistinguishable in the column that records it.
-    assert.equal((INDEX.match(/tradeFeeUsdg\(/g) ?? []).length, 1);
+    // ONE BILL FOR ONE TRADE: the ordinary landing, and the two places that
+    // settle a trade the worker lost sight of (settled-late.ts): the row that was
+    // left 'submitted', which addTrade settles once, and the operation with no row
+    // at all. Another call site would be a second bill on the same trade, and the
+    // two would be indistinguishable in the column that records it.
+    assert.equal((INDEX.match(/tradeFeeUsdg\(/g) ?? []).length, 3);
+    assert.match(INDEX, /\.\.\.\(late\s*\? \{ \.\.\.late\.columns, trade_fee_usdg: /, "only with a fill read off the receipt");
+    assert.match(INDEX, /\.\.\.\(late\?\.columns\.fill_side\s*\? \{ \.\.\.late\.columns, trade_fee_usdg: /);
+    assert.match(INDEX, /if \(r\.success && !energyRow && \(row\.kind === "swap" \|\| row\.kind === "curve-trade"\)\) \{/, "landed, and no money moved");
   });
 
   it("MOVING YOUR OWN MONEY IS NOT A TRADE", () => {
@@ -93,7 +99,7 @@ describe("it is accrued, and nothing is moved", () => {
     // the Terms promise it accrues nothing. Everything that buys or sells owes.
     for (const kind of ["transfer", "vault-deposit", "vault-withdraw"]) assert.equal(movesOwnMoney(kind), true, kind);
     for (const kind of ["swap", "curve-trade", "equity-order", "perp-order"]) assert.equal(movesOwnMoney(kind), false, kind);
-    const at = INDEX.indexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
+    const at = INDEX.lastIndexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
     const around = INDEX.slice(at - 200, at + 120);
     // AND AN ENERGY PURCHASE IS NOT ONE EITHER — capital set aside as the
     // agent's own capacity, booked as a flow (energy-settle.ts). The exemption

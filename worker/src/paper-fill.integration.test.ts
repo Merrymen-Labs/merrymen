@@ -55,8 +55,8 @@ ${cut("  async function bookFill(", "\n  }\n")}
   return {
     events,
     multipliers: (m) => { lastMultipliers = m; },
-    /** measuredPx: what the buy's rehearsal brought for it (buy-rehearsal.ts), null without one. */
-    async fill(intent, notional, measuredPx = null) {
+    /** measuredPx: what the buy's rehearsal brought for it (buy-rehearsal.ts), or what a coin's sale would bring now, in soldFor. */
+    async fill(intent, notional, measuredPx = null, soldFor = null) {
 ${cut("      const { fill } = await perpLane.serial(async () => {\n        const bookRow", '}, "spot paper fill");\n')}
       if (!fill.ok) return { refused: fill.reason };
 ${cut("        // The sale that empties a holding", "          : null;\n")}
@@ -112,6 +112,16 @@ describe("a buy that was rehearsed first", () => {
     const a = await agent(1);
     a.prices.set(NVDA.address, 0);
     assert.ok((await a.buy(50, 125)).refused);
+  });
+});
+
+describe("a coin that is sold", () => {
+  it("brings what its pools would pay, all of it and nothing more taken off, also when the book has no price for it", async () => {
+    const a = await agent(1);
+    await a.buy(50, 100);
+    a.prices.set(NVDA.address, 0);
+    const sold = await a.p.fill({ kind: "swap", target: NVDA.address, sellToken: NVDA.address, buyToken: USDG, sellAmountRaw: 5n * 10n ** 17n, notionalUsdg: usd(48) }, usd(48), 88, usd(44));
+    assert.deepEqual([sold.refused, await a.held(), await a.cash(), sold.realized_pnl_usdg], [undefined, undefined, 994, -6]);
   });
 });
 

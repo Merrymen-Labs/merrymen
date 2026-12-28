@@ -1,6 +1,7 @@
 /**
  * FROM A COIN ONLY OUR OWN FINDER KNOWS TO A PRETEND BUY IN THE BOOK. The real worker in a process of its own, a chain and a
- * model of this file, and an outside world that answers 403 to every question. The same again without the finder: no buy.
+ * model of this file, and an outside world that answers 403 to every question. Then the price falls by 12% at once, which the
+ * mean of a quarter of an hour does not show yet, and the coin is sold for that. The same again without the finder: no buy.
  *
  * The worker's clock runs faster than ours, so its rounds and waits are the real ones and the test is short.
  */
@@ -26,6 +27,8 @@ import type { Db } from "./db";
 const FAST = 8, ROOT = path.resolve(import.meta.dirname, "../.."), T0 = Date.now(), made = () => T0 + (Date.now() - T0) * FAST, sec = () => Math.floor(made() / 1_000);
 const COIN = `0x${"1c".repeat(20)}` as Address, POOL = `0x${"5a".repeat(20)}` as Address, ACCOUNT = "0x00000000000000000000000000000000c11d0007" as Address, CODE = "0x60006000fd" as Hex;
 const FEE = 3_000, PRICE = 0.01, TICK = Math.round(Math.log(PRICE * 1e-12) / Math.log(1.0001)), LIQUIDITY = 10n ** 18n;
+/** What a coin costs now, in hundredths of PRICE. */
+let now100 = 100n;
 
 /** Goes into the worker before anything else: its faster clock, and nothing of the outside but a 403. */
 const DOOR = `
@@ -48,13 +51,13 @@ const QUOTER_ABI = parseAbi(["function quoteExactInputSingle((address tokenIn,ad
 const same = (a: unknown, b: string) => String(a).toLowerCase() === b.toLowerCase();
 /** What each contract here answers. Whatever is not in it reverts, as it does where nothing stands. */
 const contracts: Record<string, [Abi, Record<string, (args: readonly unknown[]) => unknown>]> = {
-  [POOL]: [POOL_ABI, { slot0: () => [BigInt(Math.sqrt(PRICE * 1e-12) * 2 ** 96), TICK, 0, 100, 100, 0, true], token0: () => COIN, token1: () => CASH.USDG, fee: () => FEE, liquidity: () => LIQUIDITY, tickSpacing: () => 60, tickBitmap: () => 0n,
+  [POOL]: [POOL_ABI, { slot0: () => [BigInt(Math.sqrt((PRICE * Number(now100) / 100) * 1e-12) * 2 ** 96), TICK, 0, 100, 100, 0, true], token0: () => COIN, token1: () => CASH.USDG, fee: () => FEE, liquidity: () => LIQUIDITY, tickSpacing: () => 60, tickBitmap: () => 0n,
     observe: ([ago]) => [(ago as number[]).map((s) => BigInt(-s * TICK)), (ago as number[]).map(() => 0n)] }],
   [COIN]: [erc20Abi, { name: () => "Lantern", symbol: () => "LANTERN", decimals: () => 18, totalSupply: () => 10n ** 26n, balanceOf: ([who]) => (same(who, POOL) ? 10n ** 25n : 0n), allowance: () => 0n }],
   [CASH.USDG.toLowerCase()]: [erc20Abi, { symbol: () => "USDG", decimals: () => 6, balanceOf: ([who]) => (same(who, POOL) ? 100_000_000_000n : 0n), allowance: () => 0n }],
   [CASH.WETH.toLowerCase()]: [erc20Abi, { symbol: () => "WETH", decimals: () => 18, balanceOf: () => 0n, allowance: () => 0n }],
   [UNISWAP.v3Factory.toLowerCase()]: [FACTORY_ABI, { getPool: ([a, b, fee]) => ((same(a, COIN) && same(b, CASH.USDG)) || (same(b, COIN) && same(a, CASH.USDG))) && Number(fee) === FEE ? POOL : `0x${"0".repeat(40)}` }],
-  [UNISWAP.v3QuoterV2.toLowerCase()]: [QUOTER_ABI, { quoteExactInputSingle: ([q]) => { const { tokenIn, amountIn, fee } = q as { tokenIn: string; amountIn: bigint; fee: number }; if (fee !== FEE) throw new Error("no pool"); return [same(tokenIn, COIN) ? (amountIn * 997n) / 10n ** 17n : amountIn * 997n * 10n ** 11n, 1n, 0, 0n]; } }],
+  [UNISWAP.v3QuoterV2.toLowerCase()]: [QUOTER_ABI, { quoteExactInputSingle: ([q]) => { const { tokenIn, amountIn, fee } = q as { tokenIn: string; amountIn: bigint; fee: number }; if (fee !== FEE) throw new Error("no pool"); return [same(tokenIn, COIN) ? (amountIn * 997n * now100) / 10n ** 19n : (amountIn * 997n * 10n ** 13n) / now100, 1n, 0, 0n]; } }],
   [TRENCHER_FACTORY]: [TRENCHER_FACTORY_ABI, { cash: () => CASH.USDG, bridge: () => CASH.WETH, router: () => UNISWAP.swapRouter02, poolFactory: () => UNISWAP.v3Factory, vaultFor: () => TRENCHER_VAULT }],
 };
 /** The shares an agent looks at whatever it hunts: a hundred dollars each, and nobody holds any. */
@@ -110,7 +113,9 @@ const finder = (): Db => ({ prepare: (sql: string) => ({ all: async () => {
 } }) }) as unknown as Db;
 
 interface Run {
-  bought: { status: string; fill_side: string; fill_symbol: string; amount_usdg: number; decision_id: string }[];
+  bought: { status: string; fill_side: string; fill_symbol: string; amount_usdg: number; decision_id: string; realized_pnl_usdg: number | null }[];
+  /** The first row after the price fell, and how many made-up seconds later. */
+  sold: Run["bought"][number] | null; soldAfter: number;
   /** Made-up seconds: from the first list with the coin past the screen until the purchase stood in the book, and of the whole run. */
   waited: number; took: number;
   /** What the worker asked beyond this machine, how often it asked the chain, and what the model was given to read. */
@@ -147,9 +152,14 @@ async function run(withFinder: boolean, quiet: number, most: number): Promise<Ru
   try {
     while (made() - began < most * 1_000 && child.exitCode === null && !bought.length) { await new Promise((r) => setTimeout(r, 50)); bought = book(); }
     const now = made();
-    return { bought, waited: passed === null ? -1 : Math.round((now - passed) / 1_000), took: Math.round((now - began) / 1_000), asked: readFileSync(outside, "utf8").split("\n").filter(Boolean), chain: chainAsked, reviews, log };
+    if (bought.length) {
+      now100 = 88n;
+      while (made() - now < 600_000 && child.exitCode === null && !book()[bought.length]) await new Promise((r) => setTimeout(r, 50));
+    }
+    const sold = book()[bought.length] ?? null, soldAfter = Math.round((made() - now) / 1_000);
+    return { bought, sold, soldAfter, waited: passed === null ? -1 : Math.round((now - passed) / 1_000), took: Math.round((now - began) / 1_000), asked: readFileSync(outside, "utf8").split("\n").filter(Boolean), chain: chainAsked, reviews, log };
   } finally {
-    clearInterval(feeding); child.kill("SIGKILL"); await new Promise((r) => (child.exitCode !== null || child.signalCode !== null ? r(null) : child.once("exit", r)));
+    now100 = 100n; clearInterval(feeding); child.kill("SIGKILL"); await new Promise((r) => (child.exitCode !== null || child.signalCode !== null ? r(null) : child.once("exit", r)));
     for (const s of [node.server, brain.server]) { s.closeAllConnections(); s.close(); }
     rmSync(base, { recursive: true, force: true });
   }
@@ -164,6 +174,10 @@ test("with the outside index refusing everything, a coin only our finder knows i
   assert.match(decision_id, /^dec_\d+$/, "on the word of the model, which on a slow machine was asked twice");
   assert.ok(r.waited >= 0, "not before it passed");
   assert.deepEqual(r.asked, [], "nothing asked beyond our own machines");
+  t.diagnostic(`down 12%: sold ${r.soldAfter} made-up seconds later, with a result of ${r.sold?.realized_pnl_usdg}`);
+  assert.deepEqual([r.sold?.status, r.sold?.fill_side, r.sold?.fill_symbol], ["paper", "sell", "LANTERN"], said);
+  assert.ok(Math.abs(r.sold!.realized_pnl_usdg! + 2.5 * 0.125) < 0.06, `${r.sold!.realized_pnl_usdg}, at the price of that moment`);
+  assert.match(r.log, /trencher: selling \S+ — down 1\d\.\d% from entry/);
   const [tape, evidence] = (JSON.parse(r.reviews[0]!) as { market: { signals: { technical: string } } }).market.signals.technical.split("\n").map((x) => JSON.parse(x));
   assert.deepEqual([tape.poolAddress, tape.windows.h24.buys, tape.windows.h24.sells], [POOL, 3_000, 1_500]);
   assert.deepEqual([evidence.source, evidence.completedFiveMinuteBars, evidence.tradeWindows.h1.slice(0, 5)], ["Merrymen's own read of every trade", 24, [60, 40, 20, 40, 20]], "two hours of candles, and the trades with who made them");

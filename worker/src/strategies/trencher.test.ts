@@ -374,6 +374,19 @@ describe("entry gates: skipped before shouldEnter and the Brain", () => {
     assert.equal(intents[0]?.kind === "swap" && intents[0].buyToken, OPEN);
   });
 
+  it("\"entering\" is said of a buy that goes out: one held back after a refusal says so once, and is still handed on", async () => {
+    let rule: string | null = null;
+    const { s, notes } = build([candidate({ symbol: "OPEN", token: OPEN })], { heldBack: () => rule });
+    await run(s, snap());
+    assert.match(notes.splice(0).join(), /^trencher: entering OPEN/);
+    rule = "gas-unstable";
+    for (let look = 0; look < 3; look++) assert.equal((await run(s, snap())).length, 1, "what is held is the wall's to refuse");
+    assert.deepEqual(notes.splice(0), ["trencher: OPEN still passes, but the last try was refused (gas-unstable), so it is held back for now"]);
+    rule = null;
+    await run(s, snap());
+    assert.match(notes.join(), /^trencher: entering OPEN/);
+  });
+
   it("the Brain is never asked about it — the paid review was the expensive half", async () => {
     const { s, asked } = build([candidate({ symbol: "LOCK", token: LOCKED })], { brainRequired: true });
     assert.deepEqual(await run(s, snap()), []);

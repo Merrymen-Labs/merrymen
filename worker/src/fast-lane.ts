@@ -9,8 +9,8 @@
  *   createFastLane   agent: holds the message against its own positions, with its own exit rule.
  *
  * THE MESSAGE IS A HINT AND NEVER AN ORDER. All it can do is bring the next regular round forward (command-wake.ts
- * wakeDecision). That round reads everything itself and decides itself, and what it reads of one moment only it reads a
- * second time before it sells (`notYet`). A round without a sale is all a wrong hint can cost.
+ * wakeDecision). That round reads everything itself and decides itself, and a fall it reads a second time before it sells
+ * (strategies/leave.ts). A round without a sale is all a wrong hint can cost.
  *
  * NOT EVERYBODY IN THE SAME SECOND. Whoever holds a coin that falls hears of it at once, and starts one after another
  * (`waitMs`): the endpoint they all read and the pool they all sell into carry a few at a time.
@@ -24,7 +24,7 @@ import { finderOn } from "./coin-file";
 import { tablePresent, type Db } from "./db";
 import { markOf } from "./finder/store";
 import { errorText } from "./redact-urls";
-import { shouldExit, type ExitCause, type OpenPosition, type TrencherConfig } from "./strategies/trencher";
+import { shouldExit, type OpenPosition, type TrencherConfig } from "./strategies/trencher";
 
 /** `lane: 1` keeps it apart from what else travels on the channel (fomo/broker.ts, flow-broker.ts). `at`: how far the chain was read, in seconds. `waitMs`: this agent's place in the row. */
 export interface PriceHint { lane: 1; coin: string; price: number; sizeUsd: number | null; at: number; waitMs: number }
@@ -119,12 +119,6 @@ export interface FastLane {
   round(): { sellFirst: boolean; fresh: ReadonlySet<string> };
   /** What that round found open, handed through; and once more after it traded. */
   sees<T extends readonly OpenPosition[]>(open: T): T;
-  /**
-   * A sale that waits for a second reading, at least WAKE_PAUSE_MS after the first, because the round was brought forward
-   * and the reading is of one moment. The pool's own average of a quarter of an hour is believed at once, and so is the
-   * clock. `readAtSec`: when the reading was made, if that is known.
-   */
-  notYet(token: string, seen: { cause: ExitCause; source: string | null; readAtSec?: number }): boolean;
   /** The start the next round is counted from: a round brought forward leaves the agent its old place in the minute. */
   countsFrom(startedAt: number, everyMs: number): number;
   /** A wake was asked for and no round has begun since. */
@@ -146,11 +140,6 @@ interface Watched {
   tries: number;
   pause: unknown;
   pauseEnds: number;
-  /** When the reading was made that a sale still waits on, and what that was when this round began. */
-  doubt: number | null;
-  before: number | null;
-  /** The reading that was not believed at once. Kept as a price it must not sell in the next round either. */
-  held: number | null;
 }
 
 export function createFastLane(d: {
@@ -209,7 +198,7 @@ export function createFastLane(d: {
   const look = (coin: string, w: Watched, waitMs = 0): void => {
     if (stopped || coins.get(coin) !== w) return;
     const why = verdict(coin, w);
-    if (!why) { nothingOwed(w); w.tries = 0; w.doubt = null; return; }
+    if (!why) { nothingOwed(w); w.tries = 0; return; }
     const at = Math.max(freeAt(coin, w), d.now() + waitMs);
     if (at > d.now()) { later(coin, w, at); return; }
     nothingOwed(w); w.asked = true; w.tries += 1;
@@ -255,7 +244,7 @@ export function createFastLane(d: {
       let sellFirst = false;
       const fresh = new Set<string>();
       for (const [coin, w] of coins) {
-        if (w.asked || w.owed || w.held !== null) fresh.add(coin);
+        if (w.asked || w.owed) fresh.add(coin);
         if (!w.asked) continue;
         w.asked = false; woken = true;
         // One that was tried and is still here must not keep the agent from its other work.
@@ -274,7 +263,7 @@ export function createFastLane(d: {
         const w = coins.get(coin);
         if (!w) {
           const e = early.get(coin), hint = e && d.now() - e.heardAt < WAKE_PAUSE_MS ? e.hint : null;
-          const anew: Watched = { pos, hint, heardAt: d.now(), sizeThen: hint?.sizeUsd ?? null, aged: false, asked: false, owed: false, tries: 0, pause: null, pauseEnds: 0, doubt: null, before: null, held: null };
+          const anew: Watched = { pos, hint, heardAt: d.now(), sizeThen: hint?.sizeUsd ?? null, aged: false, asked: false, owed: false, tries: 0, pause: null, pauseEnds: 0 };
           coins.set(coin, anew); early.delete(coin);
           // In the round that is about to judge it itself there is nothing to ask for.
           if (hint && again) look(coin, anew, hint.waitMs);
@@ -283,26 +272,11 @@ export function createFastLane(d: {
         w.pos = pos;
         if (again) continue;
         w.sizeThen = w.hint?.sizeUsd ?? null;
-        w.before = w.doubt; w.doubt = null;
         // What was heard before this round began, the round has read for itself.
         if (w.heardAt <= roundAt) { w.aged = false; w.asked = false; nothingOwed(w); }
       }
       watchTime();
       return open;
-    },
-    notYet(token, { cause, source, readAtSec }) {
-      const coin = token.toLowerCase(), w = coins.get(coin);
-      if (!w || stopped || cause === "aged" || (source === "pool" && (cause === "stop" || cause === "take"))) return false;
-      const read = readAtSec === undefined ? null : readAtSec * 1000;
-      // A round in its own time decides as it does without any of this.
-      const since = w.before ?? (woken || (read !== null && read === w.held) ? read ?? d.now() : null);
-      if (since === null) return false;
-      w.doubt = since;
-      if ((read ?? roundAt) - since >= WAKE_PAUSE_MS) return false;
-      if (w.before === null) w.tries = 0;
-      w.held = read ?? since;
-      later(coin, w, since + WAKE_PAUSE_MS);
-      return true;
     },
     countsFrom(startedAt, everyMs) {
       if (!woken || due === 0) due = startedAt + everyMs;

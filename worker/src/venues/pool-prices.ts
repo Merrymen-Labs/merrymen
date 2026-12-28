@@ -49,8 +49,8 @@ export const DEFAULT_CACHE_TTL_SEC = 60;
 /**
  * How long a route may go UNCONFIRMED before it stops counting.
  *
- * readRoutedPrice returns null for two different things — "there is no pool" and
- * "the RPC didn't answer" — and the caller can't tell them apart. Letting null
+ * readRoutedPrice returns null when there is no pool and throws when the RPC
+ * didn't answer, and a route is kept through both. Letting a failed read
  * always win means one flaky call drops a held position's valuation, which pauses
  * equity, the high-water mark and the drawdown breaker for that tick. Letting the
  * old route always win means a pool that was genuinely drained keeps producing a
@@ -77,8 +77,6 @@ export interface PoolQuoteRefusal {
    */
   kind: RefusalKind | "no-pool" | "stale-read" | "sampling" | `curve-${string}`;
   reason: string;
-  /** When the reading that was refused was made, in seconds. Absent where there was none. */
-  readAtSec?: number;
 }
 
 export interface PoolPricesResult {
@@ -89,7 +87,7 @@ export interface PoolPricesResult {
 }
 
 interface CacheEntry {
-  /** The raw route, unjudged. null = no pool found at all. */
+  /** The raw route, unjudged. null = the chain answered that there is no pool. */
   routed: RoutedPrice | null;
   fetchedAt: number;
   /**
@@ -215,13 +213,13 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       // it (pool-price.ts, readWethLeg). Started only if something is stale.
       let wethLeg: Promise<PoolPrice | null> | undefined;
       const sharedWethLeg = () =>
-        (wethLeg ??= readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 }).catch(() => null));
+        (wethLeg ??= readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 }));
 
       await Promise.all(
         stale.map(async (t) => {
           const key = cacheKey(t);
           const previous = cache.get(key);
-          let routed: RoutedPrice | null = null;
+          let routed: RoutedPrice | null = null, unread = false;
           try {
             routed = await readRoutedPrice(client, {
               token: t.address,
@@ -236,7 +234,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
               wethLeg: sharedWethLeg(),
             });
           } catch {
-            routed = null; // readRoutedPrice usually swallows its own errors anyway
+            unread = true;
           }
           if (routed?.spotOnly && keepTwapOver(previous, routed, nowSec)) {
             previous!.triedAt = nowSec;
@@ -252,12 +250,12 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
             refreshed.add(key);
             return;
           }
-          // Nothing came back. That's either "no pool" or "the RPC didn't
-          // answer" — indistinguishable here. Keep a route we already had, but
-          // do NOT touch fetchedAt: it keeps ageing, and MAX_ROUTE_AGE_SEC below
-          // eventually retires it whichever of the two it actually was.
-          if (!previous?.routed) cache.set(key, { routed: null, fetchedAt: nowSec });
-          else previous.triedAt = nowSec;
+          // Nothing came back: no pool, or no answer. Keep a route we already
+          // had, but do NOT touch fetchedAt: it keeps ageing, and
+          // MAX_ROUTE_AGE_SEC below eventually retires it. No answer about a
+          // coin without a route is not remembered: it is asked again next time.
+          if (previous?.routed) previous.triedAt = nowSec;
+          else if (!unread) cache.set(key, { routed: null, fetchedAt: nowSec });
         }),
       );
 
@@ -286,7 +284,12 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
           });
           continue;
         }
-        if (!hit || !hit.routed) {
+        // Another venue is asked only where the chain said there is no pool here.
+        if (!hit) {
+          refused.push({ symbol: t.symbol, kind: "stale-read", reason: "the chain did not answer when I looked for its pool, so I'll ask again" });
+          continue;
+        }
+        if (!hit.routed) {
           refused.push({
             symbol: t.symbol,
             kind: "no-pool",
@@ -309,7 +312,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
             }
           }
           const quote = sampledQuote(r, s, guard);
-          if ("refusal" in quote) refused.push({ symbol: t.symbol, ...quote.refusal, readAtSec: sampler.latest(cacheKey(t), spotIdentity(r))?.atSec ?? hit.fetchedAt });
+          if ("refusal" in quote) refused.push({ symbol: t.symbol, ...quote.refusal });
           else quotes.set(t.symbol, quote.quote);
           continue;
         }
@@ -317,7 +320,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
         // a cached route must never carry a stale verdict.
         const verdict = poolPriceUsable(r, guard);
         if (!verdict.ok) {
-          refused.push({ symbol: t.symbol, kind: verdict.kind, reason: verdict.reason, readAtSec: hit.fetchedAt });
+          refused.push({ symbol: t.symbol, kind: verdict.kind, reason: verdict.reason });
           continue;
         }
         quotes.set(t.symbol, {

@@ -267,7 +267,7 @@ const PERMISSION_CONFIG_SELECTOR = "0xc3e58978";
  * operation for a validator that is already installed. Measured by fault
  * injection: healthy read -> mode 0x00, one broken read -> mode 0x01, same
  * account, same id. On the nonce alone that operation would have been handed
- * 12,000,000 for work nobody needs.
+ * 14,000,000 for work nobody needs.
  *
  * So the shape is checked against the chain, and the chain is asked about the
  * exact id the operation names. Three things must all hold:

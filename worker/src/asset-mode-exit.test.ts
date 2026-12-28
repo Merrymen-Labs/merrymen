@@ -180,6 +180,14 @@ describe("a mode that empties the basket does not go quiet", () => {
     assert.equal(modeEmptiedFact("crypto", legsIn(["NOT-A-SYMBOL"])), null, "nor is one that names nothing");
   });
 
+  it("not to an agent that finds its coins itself, while it still looks for the first", () => {
+    assert.equal(modeEmptiedFact("crypto", legsIn(equities), true), null);
+    assert.match(modeEmptiedFact("stocks", () => 0, true) ?? "none", /none/);
+    assert.match(modeEmptiedFact("stocks", (mode) => (mode === "all" ? 1 : 0), true) ?? "", /Stocks only/, "a hunt for coins under Stocks only buys nothing, ever");
+    assert.match(readFileSync(new URL("./index.ts", import.meta.url), "utf8"),
+      /cfg\.strategy === "trencher" && \(cfg\.discoveryEnabled \|\| !!grantTrencher\(active\.grant\)\),/);
+  });
+
   it("and rides the existing channel rather than inventing a second one", () => {
     // TWO REGISTERS, ONE CHANNEL. The owner's copy (with the remedy) is what the
     // once-per-change gate keys on and what the event log gets; the public copy

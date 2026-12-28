@@ -83,17 +83,17 @@ test("A RENEWAL IS AN ENABLE ON AN ACCOUNT THAT ALREADY HAS CODE", () => {
   // expression is the thing under test.
   const ceiling = (live: boolean, nonce: bigint) =>
     (isFirstEnable(nonce) ? FIRST_ENABLE_GAS_BOUNDS : GAS_BOUNDS).absoluteMax;
-  assert.equal(ceiling(accountLive, RENEWAL), 12_000_000n, "a renewal reaches the wide ceiling");
-  assert.equal(ceiling(false, FIRST_ARM), 12_000_000n, "and so does a first arm, as before");
+  assert.equal(ceiling(accountLive, RENEWAL), 14_000_000n, "a renewal reaches the wide ceiling");
+  assert.equal(ceiling(false, FIRST_ARM), 14_000_000n, "and so does a first arm, as before");
 
   // THE OLD GATE, kept as the thing this test refuses to let back in.
   const old = (live: boolean, nonce: bigint) =>
     (!live && isFirstEnable(nonce) ? FIRST_ENABLE_GAS_BOUNDS : GAS_BOUNDS).absoluteMax;
-  assert.equal(old(false, FIRST_ARM), 12_000_000n, "the old gate was right about first arms");
+  assert.equal(old(false, FIRST_ARM), 14_000_000n, "the old gate was right about first arms");
   assert.equal(old(accountLive, RENEWAL), 3_000_000n, "and wrong about every renewal");
 });
 
-test("THE RENEWAL'S MEASURED GAS: refused at 3,000,000, signable at 12,000,000", () => {
+test("THE RENEWAL'S MEASURED GAS: refused at 3,000,000, signable at 14,000,000", () => {
   // Not a hypothetical. eth_estimateUserOperationGas against real deployed
   // Kernel v3.3 accounts on 4663 with a fresh 18-permission wall pinned to them.
   const refused = boundGas(MEASURED_RENEWAL, MEASURED_RENEWAL, GAS_BOUNDS);
@@ -118,7 +118,7 @@ test("THE RENEWAL'S MEASURED GAS: refused at 3,000,000, signable at 12,000,000",
   assert.equal(alsoOk.total, 9_289_751n);
 });
 
-test("12,000,000 NEEDS NO RE-DERIVATION: a renewal is strictly cheaper than a first arm", () => {
+test("14,000,000 NEEDS NO RE-DERIVATION: a renewal is strictly cheaper than a first arm", () => {
   // The constant was derived from the UNDEPLOYED first op. Dropping the deploy
   // can only make the operation smaller, so the existing ceiling covers the
   // renewal a fortiori — the fix is a boolean, never a constant.
@@ -161,7 +161,7 @@ test("THE STEADY STATE IS UNTOUCHED: an installed validator still gets 3,000,000
   assert.equal(v.ok, true, "an ordinary trade is nowhere near the ordinary ceiling");
 
   // And the wide ceiling is reachable exactly ONCE per (account, permissionId):
-  // the same account is at 12M for a new id and 3M for the installed one.
+  // the same account is at 14M for a new id and 3M for the installed one.
   assert.equal(RENEWAL >> 240n, 0x0102n, "new id: ENABLE + PERMISSION");
   assert.equal(STEADY >> 240n, 0x0002n, "installed id: DEFAULT + PERMISSION");
 });

@@ -37,6 +37,7 @@
  * tested without a chain, because a gas policy that can only be exercised by
  * spending gas is a gas policy nobody exercises.
  */
+import { FIRST_ENABLE_HARD_MAX_BOUNDED } from "../../packages/core/src/index";
 
 /** The three fields an EntryPoint 0.7 operation is bounded by. */
 export interface UserOpGas {
@@ -222,9 +223,11 @@ export const GAS_BOUNDS: GasBounds = {
  *     A tenant's own custom tokens widen both ONE_OF lists, and each one costs a
  *     measured ~370,299 raw / ~462,874 bounded. The margin buys FIVE of them:
  *       9,677,201 + (5 × 462,874) = 11,991,571
- *     Rounded up to a flat number a person can hold in their head.
  *
- *   => 12,000,000
+ * ONE NUMBER WITH THE WORKER'S. This was 12,000,000 while an executor that is
+ * told its wall's size works under core's product maximum: today's key, installed
+ * alone, signs 11,950,000, which left the one of them 0.4 % of room. It is that
+ * maximum now, and not a second number beside it.
  *
  * AND IT COVERS THE RENEWAL A FORTIORI. A renewal is the same enable minus the
  * initCode and the CREATE2, so it is strictly CHEAPER. Measured on 4663 the same
@@ -235,14 +238,9 @@ export const GAS_BOUNDS: GasBounds = {
  * All three sit under the 9,677,201 this constant was derived from, so the
  * undeployed first arm remains the binding case and the margin below is intact.
  *
- * That is 1.24x the base operation, and it is deliberately NOT generous: each
- * custom token adds ~512 bytes of enable blob and ~358,884 raw gas, so the
- * estimate crosses 12,000,000 at SIX of them — matching the five-token margin
- * above rather than contradicting it. (An earlier draft of this comment said
- * "~16", which was wrong by roughly 3x and would have told a tenant a 16-token
- * wall works. Measured: it is refused at six.) Beyond ~40 the grant provably
- * cannot validate at all (AA23, measured), so refusing early is the kinder
- * failure. Capping the token count at signing time is a separate change (#57);
+ * It is deliberately NOT generous: each custom token adds ~512 bytes of enable
+ * blob and ~358,884 raw gas. Beyond ~40 the grant provably cannot validate at
+ * all (AA23, measured), so refusing early is the kinder failure. Capping the token count at signing time is a separate change (#57);
  * this ceiling only declines to sign what it cannot justify.
  *
  * NOT REACHABLE BY BEING UNDEPLOYED, AND NOT BY SHAPE ALONE. readEnableState in
@@ -253,7 +251,7 @@ export const GAS_BOUNDS: GasBounds = {
  */
 export const FIRST_ENABLE_GAS_BOUNDS: GasBounds = {
   ...GAS_BOUNDS,
-  absoluteMax: 12_000_000n,
+  absoluteMax: FIRST_ENABLE_HARD_MAX_BOUNDED,
 };
 
 /**

@@ -305,7 +305,9 @@ describe("THE EXECUTOR", () => {
   });
 
   it("NO TRADE FEE: the fee spread exempts an energy purchase beside a transfer", () => {
-    const at = CODE.indexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
+    // The late rows before it (a swap or a curve trade found on the chain) are never an energy purchase.
+    const at = CODE.lastIndexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
+    assert.match(CODE, /if \(r\.success && !energyRow && \(row\.kind === "swap" \|\| row\.kind === "curve-trade"\)\) \{/);
     assert.match(CODE.slice(at - 200, at), /movesOwnMoney\(intent\.kind\) \|\| isEnergyIntent\(intent\)\s*\?\s*\{\}/);
   });
 });

@@ -20,6 +20,7 @@
  */
 
 import type { PriceQuote } from "../../../packages/core/src/index";
+import { leaving, type LeaveDeps } from "./leave";
 import { ENTRY_GATE_WHY, entryGateFor } from "../entry-gates";
 import type { TradeIntent } from "../policy";
 import { entryBrake, type Snapshot, type Strategy, type Tick } from "./types";
@@ -194,8 +195,8 @@ const UNPRICEABLE_WHY: Record<UnpriceableCause, string> = {
   "zero-price": "its quote came back at zero",
   "curve-priced": "priced off its bonding curve, which has no oracle — enough to value it, not to buy it",
   "v4-priced": "priced off a v4 pool, which has no oracle — enough to value it, not to buy it",
-  "sampled-priced": "its pool is too new for an oracle — our own price readings can value it, not buy it here",
-  "sampling": "its pool is too new for an oracle, and our own price readings of it are still filling in",
+  "sampled-priced": "its pool has not kept a price history yet — our own price readings can value it, not buy it here",
+  "sampling": "its pool has not kept a price history yet, and our own price readings of it are still filling in",
   "feed-priced": "the only price under this symbol is a stock feed, not this token's own market",
   // BOTH AXES, because the check is both. The site tests symbol AND address,
   // and the symbol is the conjunct that fails on the ordinary path: discovery
@@ -386,9 +387,14 @@ export type ExitVerdict =
  */
 export function shouldExit(
   pos: OpenPosition,
-  now: { price8: bigint | null; liquidityUsd: number | null; nowSec: number },
+  /** price8 null: it has none any more. undefined: nobody answered, and only the clock is judged. */
+  now: { price8: bigint | null | undefined; liquidityUsd: number | null; nowSec: number },
   cfg: TrencherConfig,
 ): ExitVerdict {
+  const byTheClock: ExitVerdict = now.nowSec - pos.entrySec > cfg.maxHoldSec
+    ? { exit: true, why: `held ${Math.round((now.nowSec - pos.entrySec) / 3600)}h — past the window`, cause: "aged" }
+    : { exit: false };
+  if (now.price8 === undefined) return byTheClock;
   // Can't price it any more. Whatever happened, the window to leave is closing.
   if (now.price8 === null || now.price8 <= 0n) {
     return { exit: true, why: "can't be priced any more — leaving while there's still a route", cause: "unpriceable" };
@@ -406,10 +412,7 @@ export function shouldExit(
   const bps = priceMoveBps(pos.entryPrice8, now.price8);
   if (bps <= -cfg.stopLossBps) return { exit: true, why: `down ${Math.abs(bps / 100).toFixed(1)}% from entry`, cause: "stop", pct: bps / 100 };
   if (bps >= cfg.takeProfitBps) return { exit: true, why: `up ${(bps / 100).toFixed(1)}% from entry`, cause: "take", pct: bps / 100 };
-  if (now.nowSec - pos.entrySec > cfg.maxHoldSec) {
-    return { exit: true, why: `held ${Math.round((now.nowSec - pos.entrySec) / 3600)}h — past the window`, cause: "aged" };
-  }
-  return { exit: false };
+  return byTheClock;
 }
 
 /** Signed move from entry to now, in bps. Negative = down. */
@@ -497,9 +500,11 @@ export interface TrencherDeps {
   thrift?: ThriftDesk;
   /** This look ends with the exits: nothing is bought, or the sales it just found are not made to wait for the search for a purchase. */
   exitsOnly?: (selling: boolean) => boolean;
-  /** A sale whose reason is one moment's reading, in a round that was brought forward: it is read a second time first (fast-lane.ts). */
-  notYet?: (pos: OpenPosition, seen: { cause: ExitCause; source: string | null }) => boolean;
+  /** A held coin's own price, asked for the decision to sell it (leave.ts). Absent: the round's quote decides, at first sight. */
+  leave?: LeaveDeps;
   onNote?: (level: "ok" | "warn", message: string) => void;
+  /** The rule this buy was refused for and is held back by, if it would not go out now. */
+  heldBack?: (intent: TradeIntent) => string | null;
 }
 
 /**
@@ -526,6 +531,8 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
   const gateNoted = new Set<string>();
   /** Coins the savings left alone, keyed token|reason: said once, not once a look. Forgotten when the coin fits them. */
   const thriftNoted = new Set<string>();
+  /** The refusal a coin is held back for, once it was said. */
+  const heldNoted = new Map<string, string>();
   /** When a coin last fitted the savings. While that is recent, "none fits" is not said: it would come and go with the tape. */
   let fittedSec = Number.NEGATIVE_INFINITY;
   return {
@@ -541,6 +548,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
       const unpriceable = deps.unpriceable?.() ?? new Set<string>();
       // Positions whose whole priced value rounds to nothing (see below).
       const dust = new Set<string>();
+      const inHand: { pos: OpenPosition; raw: bigint; available: bigint; stillUnpriceable: boolean }[] = [];
       for (const pos of openNow) {
         const held = snap.holdings.get(pos.symbol);
         // A HELD-BUT-UNPRICEABLE position is the case this loop used to drop,
@@ -567,8 +575,15 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           dust.add(pos.symbol);
           continue;
         }
-        const quote = snap.prices.get(pos.symbol);
-        const verdict = shouldExit(
+        inHand.push({ pos, raw, available, stillUnpriceable });
+      }
+      const { leave } = deps;
+      const leaves = leave && await Promise.all(inHand.map(({ pos, raw }) => leaving(pos, raw, deps.cfg, leave)));
+      // That may have taken seconds, and an owner may have sold one meanwhile.
+      const still = leaves?.some((l) => l.verdict.exit) ? new Map((await deps.open()).map((p) => [p.token, p.qtyRaw])) : null;
+      for (const [i, { pos, raw, available: carried, stillUnpriceable }] of inHand.entries()) {
+        const quote = snap.prices.get(pos.symbol), own = leaves?.[i];
+        const verdict = own?.verdict ?? shouldExit(
           pos,
           {
             price8: stillUnpriceable ? null : (quote?.price8 ?? null),
@@ -577,7 +592,11 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           },
           deps.cfg,
         );
-        if (verdict.exit && deps.notYet?.(pos, { cause: verdict.cause, source: stillUnpriceable ? null : (quote?.source ?? null) })) continue;
+        if (verdict.exit && still && still.get(pos.token) !== pos.qtyRaw) continue;
+        // Worth what the price says that sells it, and never a hair less than all of it.
+        const available = verdict.exit && own?.price && own.price.price8 > 0n && pos.entryPrice8 > 0n && pos.qtyRaw > 0n
+          ? (((pos.costUsdg * own.price.price8) / pos.entryPrice8) * raw) / pos.qtyRaw + 1n
+          : carried;
         const brain = !verdict.exit && quote && !quote.stale ? deps.brainOrder?.(pos.symbol, pos.token, quote.price8, true) : null;
         if (!verdict.exit && brain?.side !== "sell") continue;
         const brainNotional = brain ? BigInt(Math.round(brain.usdgAmount * 1e6)) : available;
@@ -600,6 +619,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           // substitution quarantine makes when it carries an unvaluable
           // holding into equity at what was paid for it.
           notionalUsdg: notional,
+          ...(own?.atLeastUsdg !== undefined ? { atLeastUsdg: own.atLeastUsdg } : {}),
         });
         why.push(verdict.exit ? {
           code: "trench-exit",
@@ -717,12 +737,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
             continue;
           }
         }
-        deps.onNote?.(
-          "ok",
-          `trencher: entering ${c.symbol} — $${Math.round(c.liquidityUsd).toLocaleString()} deep, ` +
-            `FDV $${Math.round(c.fdvUsd).toLocaleString()}, ${Math.round(c.ageSec / 60)}m old`,
-        );
-        intents.push({
+        const entry: TradeIntent = {
           ...(brain ? { decisionId: brain.decisionId } : {}),
           kind: "swap",
           target: c.custodyVault ?? deps.swapRouter,
@@ -731,7 +746,22 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           buyToken: c.token,
           sellAmountRaw: size,
           notionalUsdg: size,
-        });
+        };
+        // "Entering" is said of a buy that goes out. One that is held back
+        // after a refusal comes past here at every look.
+        const held = deps.heldBack?.(entry) ?? null;
+        if (held === null) {
+          heldNoted.delete(c.token);
+          deps.onNote?.(
+            "ok",
+            `trencher: entering ${c.symbol} — $${Math.round(c.liquidityUsd).toLocaleString()} deep, ` +
+              `FDV $${Math.round(c.fdvUsd).toLocaleString()}, ${Math.round(c.ageSec / 60)}m old`,
+          );
+        } else if (heldNoted.get(c.token) !== held) {
+          heldNoted.set(c.token, held);
+          deps.onNote?.("ok", `trencher: ${c.symbol} still passes, but the last try was refused (${held}), so it is held back for now`);
+        }
+        intents.push(entry);
         why.push({
           code: "trench-enter",
           symbol: c.symbol,

@@ -266,6 +266,8 @@ export type TradeIntent = {
   sellAmountRaw: bigint;
   /** USDG-equivalent size (6dp) — what the caps judge. */
   notionalUsdg: bigint;
+  /** A sale that is only worth making at this much USDG (6dp) or more: a profit that is gone is not taken. */
+  atLeastUsdg?: bigint;
 } | {
   kind: "vault-deposit" | "vault-withdraw";
   target: `0x${string}`;

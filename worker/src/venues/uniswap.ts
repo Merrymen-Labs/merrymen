@@ -115,12 +115,13 @@ export function pickBestQuote(quotes: readonly (Quote | null)[]): Quote | null {
   return best;
 }
 
-/** minOut = quoted × (10000 − slippageBps) / 10000, floor semantics. */
-export function minOutWithSlippage(amountOut: bigint, slippageBps: number): bigint {
+/** minOut = quoted × (10000 − slippageBps) / 10000, floor semantics, and never under `atLeast`. */
+export function minOutWithSlippage(amountOut: bigint, slippageBps: number, atLeast = 0n): bigint {
   if (slippageBps < 0 || slippageBps >= 10_000) {
     throw new Error(`slippageBps out of range: ${slippageBps}`);
   }
-  return (amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
+  return minOut > atLeast ? minOut : atLeast;
 }
 
 /** Quote one tier via eth_call simulation; null = no pool / no liquidity there. Throws when nobody answered. */

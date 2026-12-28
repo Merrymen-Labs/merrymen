@@ -132,7 +132,7 @@ describe("readCurvePrices", () => {
     // enough to be relied on and wrong often enough to matter.
     const r = await readCurvePrices(deps({ curveOf: async () => null }));
     assert.equal(r.refused[0]!.kind, "no-curve");
-    assert.match(r.refused[0]!.reason, /not where it trades/);
+    assert.match(r.refused[0]!.reason, /no launch curve is known for this token/);
   });
 
   it("survives a curve that does not answer", async () => {

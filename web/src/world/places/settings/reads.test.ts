@@ -100,7 +100,7 @@ describe("which control each way of trading reads", () => {
   it("every way swaps under the two price guards, and chat orders under their own ceiling", () => {
     assert.deepEqual([...EVERY_WAY], ["slippageBps", "maxImpactBps", "tickSeconds", "telegramMaxActionUsdg"]);
     const worker = text("worker/src/index.ts");
-    assert.ok(worker.includes("const minOut = minOutWithSlippage(quote.amountOut, cfg.slippageBps);"));
+    assert.match(worker, /const minOut = minOutWithSlippage\(quote\.amountOut, cfg\.slippageBps[,)]/);
     assert.ok(worker.includes("const verdict = judgeImpact({ bps: impact, maxBps: cfg.maxImpactBps, isExit });"));
     assert.ok(worker.includes("ceilingUsdg: cfg.telegramMaxActionUsdg }"));
     assert.ok(text("worker/src/telegram/service.ts").includes("maxActionUsdg: cfg.telegramMaxActionUsdg,"));

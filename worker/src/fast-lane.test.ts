@@ -9,12 +9,14 @@ import { createTickClock } from "./command-wake";
 import { nextTickDelayMs } from "./decision-cadence";
 import type { Db } from "./db";
 import { createFastLane, hintOf, startFastLane, WAKES_MAX, type AgentHere, type PriceHint } from "./fast-lane";
+import { FALL_STANDS_MS } from "./strategies/leave";
 import { TRENCHER_FAST, makeTrencher, type OpenPosition } from "./strategies/trencher";
 import type { Snapshot } from "./strategies/types";
+import { readExitPrice } from "./venues/exit-price";
 import { createPoolPriceReader } from "./venues/pool-prices";
 
 const START = 1_800_000_000_000, env = { MERRYMEN_FINDER: "1" };
-const COIN = `0x${"c1".repeat(20)}` as const, OTHER = `0x${"c2".repeat(20)}` as const;
+const COIN = `0x${"0a".repeat(20)}` as const, OTHER = `0x${"c2".repeat(20)}` as const;
 const pos = (o: Partial<OpenPosition> = {}): OpenPosition => ({ symbol: "CHONK", token: COIN, entryPrice8: 1_000_000n, entryLiquidityUsd: 50_000, entrySec: START / 1000, costUsdg: 2_500_000n, qtyRaw: 250n * 10n ** 18n, ...o });
 const hint = (price: number, o: Partial<PriceHint> = {}): PriceHint => ({ lane: 1, coin: COIN, price, sizeUsd: 100_000, at: Date.now() / 1000, waitMs: 0, ...o });
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
@@ -43,7 +45,7 @@ const chainOf = (price: (at: number) => number, young: boolean, away: () => bool
       case "slot0": return [sqrt, 0, 0, young ? 1 : 99, 0, 0, true];
       case "liquidity": return (50_000_000_000n * 2n ** 96n) / sqrt;
       case "observe": {
-        if (young) throw new Error("OLD");
+        if (young) throw new Error("execution reverted: OLD");
         let sum = 0;
         for (let s = 0; s < 900; s++) sum += Math.log(raw(Date.now() - s * 1_000)) / Math.log(1.0001);
         return [[0n, BigInt(Math.round(sum))], [0n, 0n]];
@@ -56,23 +58,23 @@ interface Agent { open: () => OpenPosition[]; price: (at: number) => number; you
 /** One agent: its clock, its lane, its strategy and its price reader as index.ts joins them. A round reads for `readMs` before it can decide. */
 function worker(o: Agent) {
   const rounds: number[] = [], orders: number[] = [], searches: number[] = [], everyMs = o.everyMs ?? 60_000;
-  let now: { sellFirst: boolean; fresh: ReadonlySet<string> } = { sellFirst: false, fresh: new Set() }, gone = false, unpriced = new Set<string>(), readAtSec: number | undefined;
+  let now: { sellFirst: boolean; fresh: ReadonlySet<string> } = { sellFirst: false, fresh: new Set() }, gone = false, unpriced = new Set<string>();
   const coin: StockToken = { symbol: "CHONK", name: "CHONK", address: COIN, chainlinkFeed: null, kind: "memecoin", decimals: 18 }, pools = createPoolPriceReader(), client = chainOf(o.price, !!o.young, o.away ?? (() => false));
   const set = (fn: () => void, ms: number) => setTimeout(fn, ms).unref(), clear = (h: unknown) => clearTimeout(h as NodeJS.Timeout), sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
   const lane = createFastLane({ now: Date.now, setTimer: set, clearTimer: clear, cfg: () => TRENCHER_FAST, liquidityOf: () => 50_000, wake: () => { clock.wakeDecision(); } });
   const strategy = makeTrencher({ cfg: TRENCHER_FAST, swapRouter: OTHER, usdgToken: CASH.USDG as `0x${string}`, candidates: () => { searches.push(Date.now()); return []; }, open: () => lane.sees(gone ? [] : o.open()), liquidityOf: () => 50_000,
-    unpriceable: () => unpriced, exitsOnly: (selling) => selling && now.sellFirst, notYet: (p, seen) => lane.notYet(p.token, { ...seen, readAtSec }) });
+    unpriceable: () => unpriced, exitsOnly: (selling) => selling && now.sellFirst,
+    leave: { exitPrice: (p) => readExitPrice({ token: p.token, decimals: 18 }, { client, ethUsd8: async () => null, enoughUsd: 0, elsewhere: async () => "unknown" }).catch(() => undefined), brings: async (_, raw) => BigInt(Math.floor((Number(raw) / 1e18) * o.price(Date.now()) * 1e6)), practice: () => !!o.pretend } });
   const clock = createTickClock({
     now: Date.now, setTimer: set, clearTimer: clear, fallbackMs: 60_000, inFlight: o.flight ?? (() => null), onHold: () => {}, command: async () => {}, decided: () => lane.waiting(),
     regular: async () => {
       now = lane.round(); const at = Date.now(), readMs = o.readMs ?? 3_000; rounds.push(at);
       await sleep(readMs / 3);
       const next = () => nextTickDelayMs({ startedAt: lane.countsFrom(at, everyMs), now: Date.now(), tickSeconds: everyMs / 1000 });
-      const { quotes, refused } = await pools.read({ client, tokens: [coin], guard: { minLiquidityUsdg: 5_000_000_000n, maxDivergenceBps: 500 }, nowSec: Math.floor(Date.now() / 1000), fresh: now.fresh });
+      const { quotes } = await pools.read({ client, tokens: [coin], guard: { minLiquidityUsdg: 5_000_000_000n, maxDivergenceBps: 500 }, nowSec: Math.floor(Date.now() / 1000), fresh: now.fresh });
       if (o.away?.()) return next(); // the market could not be read
-      const quote = quotes.get("CHONK"); readAtSec = refused[0]?.readAtSec;
-      // Real money sells what has lost its price; pretend money has nothing to book such a sale at, and waits.
-      unpriced = new Set(quote || o.pretend ? [] : ["CHONK"]);
+      const quote = quotes.get("CHONK");
+      unpriced = new Set(quote ? [] : ["CHONK"]);
       await sleep((readMs * 2) / 3);
       const snap = { sequencerUp: true, cashUsdg: 0n, holdings: new Map(quote ? [["CHONK", { token: COIN, rawBalance: 250n * 10n ** 18n, valueUsdg: 2_000_000n, priceStale: false }]] : []), prices: quotes, pausedTokens: new Set(), staleFeeds: new Set(), perTradeCapUsdg: 5_000_000n, spendHeadroomUsdg: 25_000_000n } as unknown as Snapshot;
       const r = await strategy.tick(snap), intents = Array.isArray(r) ? r : r.intents;
@@ -97,7 +99,7 @@ async function fall(o: { at: number; finder: boolean; price: (since: number) => 
 const AT = [125_000, 135_000, 145_000, 155_000, 165_000, 178_000], STAYS = (since: number) => (since >= 0 ? 0.0088 : 0.01);
 const inWords = (l: (number | null)[]) => (l.includes(null) ? `${l.filter((x) => x === null).length} of ${l.length} not at all` : `${Math.round((l.reduce<number>((a, b) => a + b!, 0) / l.length) * 10) / 10} s on average, ${Math.max(...(l as number[]))} at most`);
 
-test("a coin that falls 12% and stays there: heard and looked at within seconds, sold after the second reading", async (t) => {
+test("a coin that falls 12% and stays there: heard and looked at within seconds, sold when it still stands ten seconds later", async (t) => {
   fakeTime(t);
   for (const [name, young] of [["a pool with an average of its own", false], ["a pool too young for one", true]] as const) {
     const before = [], after = [];
@@ -109,24 +111,24 @@ test("a coin that falls 12% and stays there: heard and looked at within seconds,
   }
 });
 
-test("a price that comes back within seconds: the hints add no sale", async (t) => {
+test("a fall of eight seconds sells nothing, and a height of eight seconds is sold in, which only a hint is quick enough for", async (t) => {
   fakeTime(t);
-  for (const young of [false, true]) for (const [lasts, there] of [[8_000, 0.0088], [15_000, 0.0088], [15_000, 0.0125]] as const) {
+  for (const young of [false, true]) for (const there of [0.0088, 0.0125]) {
     let before = 0, after = 0;
     for (const at of AT) {
-      const price = (since: number) => (since >= 0 && since < lasts ? there : 0.01);
+      const price = (since: number) => (since >= 0 && since < 8_000 ? there : 0.01);
       before += (await fall({ at, finder: false, price, young })).orders; after += (await fall({ at, finder: true, price, young })).orders;
     }
-    assert.ok(after <= before, `${there} for ${lasts} ms, ${young ? "young pool" : "own average"}: ${after} and ${before}`);
+    t.diagnostic(`${there} for eight seconds, ${young ? "young pool" : "own average"}: sold ${before} of ${AT.length} times without the finder, ${after} with it`);
+    if (there < 0.01) assert.deepEqual([before, after], [0, 0]); else assert.ok(after === AT.length && before < after, `${before} ${after}`);
   }
 });
 
-test("pretend money waits until the average has come after the price, with the finder as without it", async (t) => {
+test("pretend money sells as soon as real money does", async (t) => {
   fakeTime(t);
   for (const young of [false, true]) {
-    const o = { at: AT[1]!, price: STAYS, pretend: true, young, watchMs: 900_000 }, before = await fall({ ...o, finder: false }), after = await fall({ ...o, finder: true });
-    t.diagnostic(`pretend money, ${young ? "young pool" : "own average"}: order after ${before.order} s without the finder, ${after.order} s with it`);
-    assert.ok(before.orders === 1 && after.orders === 1 && after.order! <= before.order! && after.order! > 200, JSON.stringify([before, after]));
+    const o = { at: AT[1]!, price: STAYS, young }, real = await fall({ ...o, finder: true }), pretend = await fall({ ...o, finder: true, pretend: true });
+    assert.ok(real.orders === 1 && pretend.orders === 1 && pretend.order === real.order, JSON.stringify([real, pretend]));
   }
 });
 
@@ -245,19 +247,6 @@ test("a coin just bought is watched at once, and one just sold no longer", async
   k.lane.hint(hint(0.0095)); await pass(1_000); const other = alone(); other.look([]); other.lane.hint(hint(0.0088)); other.look(); assert.equal(other.wakes.length, 0, "the round that finds it judges it itself");
 });
 
-test("a sale on a kept price is no second reading, and what is believed at once is", (t) => {
-  fakeTime(t);
-  const k = alone(), at = () => Math.floor(Date.now() / 1000); k.look(); k.lane.hint(hint(0.0088)); k.look();
-  const seen = { cause: "unpriceable", source: null, readAtSec: at() } as const;
-  assert.deepEqual([k.lane.notYet(COIN, { cause: "stop", source: "pool" }), k.lane.notYet(COIN, { cause: "aged", source: "v4" }), k.lane.notYet(OTHER, seen)], [false, false, false]);
-  assert.ok(k.lane.notYet(COIN, { cause: "stop", source: "v4" }) && k.lane.notYet(COIN, { cause: "drain", source: "pool" }) && k.lane.notYet(COIN, seen));
-  mock.timers.tick(20_000); assert.equal(k.wakes.length, 2); assert.deepEqual([...k.look()], [COIN]);
-  assert.equal(k.lane.notYet(COIN, seen), true, "the chain did not answer: it is the same reading");
-  k.lane.hint(hint(0.01)); k.look(); assert.equal(k.lane.notYet(COIN, seen), true, "nor in a round in its own time");
-  mock.timers.tick(20_000); k.look(); assert.equal(k.lane.notYet(COIN, { ...seen, readAtSec: at() }), false);
-  const own = alone(); own.look(); own.look(); assert.equal(own.lane.notYet(COIN, seen), false, "a round in its own time decides as without the lane");
-});
-
 test("three hundred holders of one falling coin start one after another, and keep their old places in the minute", async (t) => {
   fakeTime(t);
   const n = 300, zero = Date.now(), fell = zero + 90_000, starts: number[] = [], sold: number[] = [], here: AgentHere[] = [], ends: (() => void)[] = [];
@@ -268,7 +257,7 @@ test("three hundred holders of one falling coin start one after another, and kee
     const clock = createTickClock({ now: Date.now, setTimer: set, clearTimer: clear, fallbackMs: 60_000, inFlight: () => null, onHold: () => {}, command: async () => {}, decided: () => lane.waiting(), regular: async () => {
       const at = Date.now(); lane.round(); starts.push(at);
       await new Promise<void>((r) => { setTimeout(r, 3_000); });
-      if (lane.sees(held).length > 0 && price() < 0.009 && !lane.notYet(COIN, { cause: "unpriceable", source: null })) { sold.push(Date.now() - fell); held = []; lane.sees(held); }
+      if (lane.sees(held).length > 0 && price() < 0.009) { await new Promise<void>((r) => { setTimeout(r, FALL_STANDS_MS); }); sold.push(Date.now() - fell); held = []; lane.sees(held); }
       return nextTickDelayMs({ startedAt: lane.countsFrom(at, 60_000), now: Date.now(), tickSeconds: 60 });
     } });
     here.push({ proc: { connected: true, send: (m: unknown) => { lane.hint(m); return true; } }, coins: [COIN] } as unknown as AgentHere);
@@ -305,7 +294,7 @@ test("a hint during a round is owed to its end; one about a coin a round no long
   fakeTime(t);
   let price = 0.01; const w = worker({ open: () => [pos()], price: () => price, sells: false });
   w.clock.start(0); await pass(61_000); assert.equal(w.rounds.length, 2, "one is running"); price = 0.0088; w.lane.hint(hint(price));
-  await pass(1_000); assert.equal(w.rounds.length, 2); await pass(2_500); assert.equal(w.rounds.length, 3);
+  await pass(1_000); assert.equal(w.rounds.length, 2); await pass(12_500); assert.equal(w.rounds.length, 3);
   w.lane.sees([]); w.lane.hint(hint(0.005)); assert.equal(w.lane.waiting(), false); w.clock.stop(); w.lane.stop();
 });
 
@@ -336,11 +325,11 @@ test("the agent's loop: what the exception for coins may and may not do", () => 
   // No order of an owner's, no entry of any route, no perps.
   assert.match(src, /const drainReads = coinsOnly \? tickBook\.unread\("market"\) :/); assert.match(src, /if \(entry && coinsOnly\) continue;/);
   const end = at("if (coinsOnly) return;"); assert.ok(end > at("const exits = await proposeClassExits();") && end < at("await classGate.entries(") && end < at("await perpLane.runRoute("));
-  // Never sold for having no price while prices as such are missing.
-  assert.match(src, /unpriceable: \(\) => \(coinsOnly \? new Set<string>\(\) : lastUnpricedSymbols\),/);
-  // Only a round's first word from a coin leaves the review out, and a sale on one moment's reading waits for a second.
+  // A coin the book has no price for is judged by its own (strategies/leave.ts), also while prices as such are missing.
+  assert.match(src, /unpriceable: \(\) => lastUnpricedSymbols,/);
+  // Only a round's first word from a coin leaves the review out, and a sale asks for the coin's own price (strategies/leave.ts).
   assert.match(src, /\(\{ sellFirst, fresh: freshCoins \} = plan\.kind === "regular" && fastLane \? fastLane\.round\(\) : /); assert.match(src, /if \(cfg\.workerWallet !== "perps" && [^\n]+ && !sellFirst\) \{/);
-  assert.match(src, /notYet: \(pos, seen\) => fastLane\?\.notYet\(pos\.token, \{ \.\.\.seen, readAtSec: refusedReadAt\.get\(pos\.symbol\) \}\) \?\? false,/); assert.match(src, /startedAt: fastLane\?\.countsFrom\(startedAt, /);
+  assert.match(src, /leave: \{ exitPrice: exitPriceOf, brings: saleBrings, practice: paperActive \},/); assert.match(src, /startedAt: fastLane\?\.countsFrom\(startedAt, /);
   assert.ok(at("trenchOpen().then(fastLane.sees") > at("strategy.carriedOut?.(intent, facts?.status ?? null);"));
   // Off without the finder, and gone with the signal to leave.
   assert.match(src, /const fastLane = finderOn\(process\.env\) \? createFastLane\(/); assert.match(src, /tickClock\.stop\(\);\s*fastLane\?\.stop\(\);/);

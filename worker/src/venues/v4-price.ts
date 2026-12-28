@@ -238,16 +238,18 @@ export async function readV4PriceForKey(
     const quoteAsset = quoteSideOf(args.key, args.token);
 
     // Price in QUOTE units first, then into USD. Doing it in one step means
-    // guessing a combined scale, which is how these land 1e12 out.
-    const priceInQuote8 = sqrtPriceX96ToPrice({
+    // guessing a combined scale, which is how these land 1e12 out. At 18
+    // places: most coins here cost a few 1e-8 ether, and at 8 places such a
+    // price moves in steps of a tenth and more.
+    const priceInQuote18 = sqrtPriceX96ToPrice({
       sqrtPriceX96: state.sqrtPriceX96,
       tokenIsToken0,
       tokenDecimals: args.tokenDecimals,
       cashDecimals: args.quoteDecimals,
-      decimals: 8,
+      decimals: 18,
     });
-    if (priceInQuote8 <= 0n) return null;
-    const price8 = (priceInQuote8 * args.quoteUsd8) / 100_000_000n;
+    if (priceInQuote18 <= 0n) return null;
+    const price8 = (priceInQuote18 * args.quoteUsd8) / 10n ** 18n;
 
     // Depth at the current price from IN-RANGE liquidity — never the pool's
     // balance, which anyone can inflate with an out-of-range mint.

@@ -131,6 +131,7 @@ export interface StrategyBuildOpts {
   trench?: {
     brainOrder?: (symbol: string, token: string, price8: bigint, held: boolean) => TrenchBrainOrder | null;
     brainUnused?: (symbol: string, token: string, decisionId: string, reason: string) => void;
+    heldBack?: TrencherDeps["heldBack"];
     usdgToken: `0x${string}`;
     candidates: () => readonly Candidate[] | Promise<readonly Candidate[]>;
     open: () => readonly OpenPosition[] | Promise<readonly OpenPosition[]>;
@@ -140,8 +141,8 @@ export interface StrategyBuildOpts {
     thrift?: ThriftDesk;
     /** This look ends with the exits (trencher.ts TrencherDeps). */
     exitsOnly?: (selling: boolean) => boolean;
-    /** This sale waits for a second reading (trencher.ts TrencherDeps). */
-    notYet?: TrencherDeps["notYet"];
+    /** What a held coin stands at, for its sale (trencher.ts TrencherDeps). */
+    leave?: TrencherDeps["leave"];
   };
 }
 
@@ -374,7 +375,8 @@ export function buildStrategy(name: string, opts: StrategyBuildOpts): Strategy {
       liquidityOf: t?.liquidityOf ?? (() => null),
       unpriceable: t?.unpriceable ?? (() => new Set<string>()),
       exitsOnly: t?.exitsOnly,
-      notYet: t?.notYet,
+      leave: t?.leave,
+      heldBack: t?.heldBack,
       ...(t?.thrift ? { thrift: t.thrift } : {}),
       onNote: opts.onNote,
     });

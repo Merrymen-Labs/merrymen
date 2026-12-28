@@ -44,9 +44,13 @@ import { publicationSourceFor } from "./thesis-policy";
  * empty basket is an empty basket, and blaming the mode for one would be a
  * different wrong sentence. The count with no mode applied is what tells the
  * two apart. The plain fact, with no remedy; see MODE_EMPTIED_REMEDY.
+ *
+ * NOT TO AN AGENT THAT FINDS ITS COINS ITSELF (`hunts`). Its basket is not what
+ * it buys from, and before the first search is done no coin stands anywhere:
+ * what it is waiting for is said by the hunt (index.ts trenchNotice).
  */
-export function modeEmptiedFact(mode: AssetMode, legs: (mode: AssetMode) => number): string | null {
-  if (mode === "all") return null;
+export function modeEmptiedFact(mode: AssetMode, legs: (mode: AssetMode) => number, hunts = false): string | null {
+  if (mode === "all" || (mode === "crypto" && hunts)) return null;
   if (legs(mode) > 0 || legs("all") === 0) return null;
   return (
     `nothing in your basket is ${mode === "stocks" ? "a stock" : "a coin"}, and your asset mode is ` +

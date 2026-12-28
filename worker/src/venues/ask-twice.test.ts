@@ -299,7 +299,7 @@ describe("in the worker", () => {
   });
   it("every route is asked for as what it is, a buy or a sale", () => {
     const asks = [...SRC.matchAll(/await (?:bestRoute|requoteRoute)\([\s\S]*?\}\)/g)].map((m) => m[0]);
-    assert.equal(asks.length, 3);
+    assert.equal(asks.length, 4);
     for (const a of asks) assert.match(a, /\bsale: (home|isExit|true),/);
   });
 });

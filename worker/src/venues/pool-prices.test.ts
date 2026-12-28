@@ -78,7 +78,7 @@ function stubClient(plan: {
           return plan.liquidity ? plan.liquidity(args.address.toLowerCase()) : 0n;
         case "observe": {
           const t = plan.tickCumulatives(args.address.toLowerCase());
-          if (!t) throw new Error("OLD");
+          if (!t) throw new Error("execution reverted: OLD");
           return [t, [0n, 0n]];
         }
         default:
@@ -170,8 +170,6 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
     assert.ok(reads > 0 && r.quotes.has("CATE"));
     const kept = await reader.read({ client: noPools, tokens: [CATE], guard: GUARD, nowSec: 1_020, fresh: new Set([CATE.address]) });
     assert.ok(kept.quotes.has("CATE"), "a chain that does not answer leaves the price that was known");
-    const no = await reader.read({ client: noPools, tokens: [CATE], guard: { ...GUARD, minLiquidityUsdg: usdgD(1e12) }, nowSec: 1_030 });
-    assert.equal(no.refused[0]?.readAtSec, 1_010, "and a refusal says when that was read");
   });
 
   it("re-reads once the TTL has passed", async () => {
@@ -233,13 +231,19 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
   });
 
   /**
-   * readRoutedPrice returns null both for "no pool exists" and for "the RPC
-   * didn't answer", and nothing downstream can tell those apart. Neither extreme
-   * is safe: always trusting the old route keeps pricing a drained pool forever,
+   * A route is kept through "no pool exists" and through "the RPC didn't
+   * answer". Neither extreme is safe: always trusting the old route keeps pricing a drained pool forever,
    * always dropping it means one flaky call pauses equity and the drawdown
    * breaker. So a failed refresh buys a bounded grace period and no more.
    */
   const flaky = { readContract: async () => { throw new Error("rpc down"); } } as unknown as PublicClient;
+
+  it("nobody answered is not 'no pool': another venue is not asked, and the next round asks again", async () => {
+    const reader = createPoolPriceReader({ ttlSec: 60 });
+    const first = await reader.read({ client: flaky, tokens: [CATE], guard: GUARD, nowSec: 1_000 });
+    assert.deepEqual(first.refused.map((r) => r.kind), ["stale-read"]);
+    assert.ok((await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_001 })).quotes.has("CATE"));
+  });
 
   it("one flaky read does not yank a held position's valuation away", async () => {
     const reader = createPoolPriceReader({ ttlSec: 1 });

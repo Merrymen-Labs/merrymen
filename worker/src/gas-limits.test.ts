@@ -10,6 +10,7 @@ import {
   totalGas,
   type UserOpGas,
 } from "./gas-limits";
+import { FIRST_ENABLE_HARD_MAX_BOUNDED } from "../../packages/core/src/index";
 import {
   isFirstEnable,
   nonceSequence,
@@ -224,7 +225,7 @@ test("THE 18-PERMISSION WALL PASSES. This is the operation that was refused.", (
   // per-field headroom did the work — not the ceiling on its own.
   const blanket2x = totalGas(MEASURED_WALL) * 2n;
   assert.equal(blanket2x, 15_423_308n);
-  assert.ok(blanket2x > FIRST_ENABLE_GAS_BOUNDS.absoluteMax, "15.4M is past 12M");
+  assert.ok(blanket2x > FIRST_ENABLE_GAS_BOUNDS.absoluteMax, "15.4M is past 14M");
 });
 
 test("THE FIRST-ENABLE CEILING IS DERIVED, not chosen", () => {
@@ -234,15 +235,14 @@ test("THE FIRST-ENABLE CEILING IS DERIVED, not chosen", () => {
   const perExtraToken = 462_874n; // measured ~370,299 raw x 1.25
   const withMargin = bounded + 5n * perExtraToken;
   assert.equal(withMargin, 11_991_571n);
-  assert.equal(FIRST_ENABLE_GAS_BOUNDS.absoluteMax, 12_000_000n);
+  // One number with the ceiling the worker hands over (packages/core first-enable-gas.ts).
+  assert.equal(FIRST_ENABLE_GAS_BOUNDS.absoluteMax, FIRST_ENABLE_HARD_MAX_BOUNDED);
   assert.ok(
     FIRST_ENABLE_GAS_BOUNDS.absoluteMax >= withMargin,
     "the ceiling must cover the margin it claims",
   );
-  assert.ok(
-    FIRST_ENABLE_GAS_BOUNDS.absoluteMax - withMargin < perExtraToken,
-    "and must not quietly exceed it by another token's worth",
-  );
+  // Today's key installed alone, as measured on a copy of the chain: room, not a hair.
+  assert.ok(FIRST_ENABLE_GAS_BOUNDS.absoluteMax - 11_950_000n > 4n * perExtraToken);
   // ONLY the ceiling moved. A first op gets the same headroom as any other.
   assert.equal(FIRST_ENABLE_GAS_BOUNDS.callHeadroomBps, GAS_BOUNDS.callHeadroomBps);
   assert.equal(FIRST_ENABLE_GAS_BOUNDS.verificationHeadroomBps, GAS_BOUNDS.verificationHeadroomBps);
@@ -253,7 +253,7 @@ test("THE FIRST-ENABLE CEILING IS DERIVED, not chosen", () => {
   assert.equal(FIRST_ENABLE_GAS_BOUNDS.disagreementBps, GAS_BOUNDS.disagreementBps);
 });
 
-test("THE ORDINARY CEILING DID NOT MOVE. An op that is not an enable cannot reach 12M.", () => {
+test("THE ORDINARY CEILING DID NOT MOVE. An op that is not an enable cannot reach 14M.", () => {
   assert.equal(GAS_BOUNDS.absoluteMax, 3_000_000n, "unchanged by Stage E");
   // The same measured wall, offered the ordinary bounds, is refused.
   const v = boundGas(MEASURED_WALL, MEASURED_WALL);
@@ -262,7 +262,7 @@ test("THE ORDINARY CEILING DID NOT MOVE. An op that is not an enable cannot reac
 });
 
 test("the first-enable ceiling is a CEILING, not an exemption", () => {
-  // 12M is not "safe because it is large". An operation past it is as suspect
+  // 14M is not "safe because it is large". An operation past it is as suspect
   // on the first op as on the thousandth.
   const absurd = est(3_000_000n, 8_000_000n, 3_000_000n);
   const v = boundGas(absurd, absurd, FIRST_ENABLE_GAS_BOUNDS);
@@ -396,7 +396,7 @@ test("THE RENEWAL CASE: a deployed account enabling a NEW key gets the wide ceil
   assert.equal(cheap.ok, true);
 });
 
-test("the renewal is CHEAPER than the first arm, so 12M still binds on the first arm", () => {
+test("the renewal is CHEAPER than the first arm, so 14M still binds on the first arm", () => {
   // The constant was derived from the undeployed case. This proves that is the
   // larger of the two, which is why the derivation did not have to change.
   const arm = boundGas(MEASURED_WALL, null, FIRST_ENABLE_GAS_BOUNDS);
@@ -418,7 +418,7 @@ test("THE STEADY STATE IS UNTOUCHED: an installed validator is not an enable", a
 test("FAIL CLOSED: an enable we cannot verify is REFUSED, never widened", async () => {
   // @zerodev's isPluginEnabled catches every read error to false, so one flaky
   // eth_call produces an ENABLE-shaped op for an already-installed validator.
-  // On the nonce alone that would have been handed 12,000,000.
+  // On the nonce alone that would have been handed the first-enable ceiling.
   const installed = await readEnableState(
     chain({ code: "0xef", signer: "0x6a6f069e2a08c2468e7724ab3250cdbfba14d4ff" }),
     ADDR,

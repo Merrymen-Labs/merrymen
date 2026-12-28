@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { buildCallPermissions, firstEnableEnvelope, wallShape } from "../../packages/core/src/index";
-import { FIRST_ENABLE_GAS_BOUNDS } from "./gas-limits";
+import { FIRST_ENABLE_GAS_BOUNDS, GAS_BOUNDS, boundGas, type GasBounds } from "./gas-limits";
 
 const IDX = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
 
@@ -71,16 +71,12 @@ describe("the arm-time wall sizer", () => {
     assert.doesNotMatch(SIZER, /cfg\./, "no live setting may reach the sizer");
   });
 
-  it("and the pairing is LOAD-BEARING: a class wall does not fit the flat ceiling", () => {
-    // This is what made the omission a blocker rather than an untidiness. The
-    // flat ceiling was derived for the default 18-permission wall; a class wall
-    // is 24 permissions and a 14,100-byte stub, and its enable does not fit.
-    //
-    // The measured canary: expected 12,603,984 against a flat 12,000,000. The
-    // enable is refused by 603,984 gas, every tick, for ever — and a class
-    // canary's FIRST class buy is the operation that carries the enable, so
-    // this refuses the exact trade the route exists to make. Nothing is logged
-    // but "could not size this wall", three thousand lines away.
+  it("and the pairing is LOAD-BEARING: only a sized wall may be installed ahead of a trade that does not fit beside it", () => {
+    // The flat ceiling is the product maximum as well, so this wall fits either
+    // way. What the size adds is the name of the refusal: with it, the wall and
+    // a trade too much together are `enable-too-wide`, which the worker mends by
+    // installing the key first. Without it they are `gas-absurd`, which nothing
+    // mends, every tick, for ever.
     const CAPS = { perTradeUsdg: 10, dailyUsdg: 50, expiryDays: 7, maxDrawdownPct: 5, maxOpsPerDay: 24 } as never;
     const SELF = "0xAE769E64125757e8D06f1e15c3CDc13e11E272FB" as const;
     const shape = wallShape(
@@ -95,12 +91,11 @@ describe("the arm-time wall sizer", () => {
       } as never) as never,
     );
     const env = firstEnableEnvelope(shape);
-    assert.ok(
-      env.expectedBounded > FIRST_ENABLE_GAS_BOUNDS.absoluteMax,
-      `a class wall's enable (${env.expectedBounded}) must not fit the flat ceiling ` +
-        `(${FIRST_ENABLE_GAS_BOUNDS.absoluteMax}) — if it ever does, this test has stopped proving anything ` +
-        `and the sizer's omission would be silent again`,
-    );
+    const wall = BigInt(env.expectedBounded);
+    const both = { callGasLimit: 1_300_000n, verificationGasLimit: (wall * 4n) / 5n - 200_000n, preVerificationGas: 200_000n };
+    const rule = (bounds: GasBounds) => { const v = boundGas(both, both, bounds); return v.ok ? null : v.rule; };
+    assert.equal(rule(FIRST_ENABLE_GAS_BOUNDS), "gas-absurd");
+    assert.equal(rule({ ...FIRST_ENABLE_GAS_BOUNDS, enableMax: env.allowedMaxBounded, callMax: GAS_BOUNDS.absoluteMax }), "enable-too-wide");
     // The measured envelope DOES fit, which is why passing it is a fix and not
     // a widening: the hard product maximum is untouched and still binds.
     assert.ok(env.withinHardMax, "and the measured envelope is still under the product maximum");

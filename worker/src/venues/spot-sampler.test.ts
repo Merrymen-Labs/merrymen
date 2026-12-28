@@ -10,6 +10,7 @@ import type { PublicClient } from "viem";
 import { CASH, type StockToken } from "../../../packages/core/src/index";
 import { createPoolPriceReader, keepTwapOver, sampledDivergenceBps } from "./pool-prices";
 import { readRoutedPrice, revertedOld, type RoutedPrice } from "./pool-price";
+import { RouteUnread } from "./uniswap";
 import {
   SAMPLE_MAX_GAP_SEC,
   SAMPLE_MIN_COUNT,
@@ -187,7 +188,7 @@ function freshPool(state: { m: number; liquidity?: bigint; oracle?: boolean; poo
           return state.liquidity ?? usdgD(50_000);
         case "observe":
           if (state.observeTransport) throw new Error("request timed out");
-          if (!state.oracle || state.observeFails) throw new Error("OLD");
+          if (!state.oracle || state.observeFails) throw new Error("execution reverted: OLD");
           return [[0n, 0n], [0n, 0n]];
         default:
           throw new Error(`unexpected call ${args.functionName}`);
@@ -222,11 +223,10 @@ describe("readRoutedPrice — a pool with no oracle", () => {
     // A timeout or a rate limit: the oracle did not answer, which is not the
     // pool saying its history is short.
     const { client } = freshPool({ m: 1, oracle: true, observeTransport: true });
-    const r = await readRoutedPrice(client, {
+    await assert.rejects(readRoutedPrice(client, {
       token: CATE.address, tokenDecimals: 18, cash: CASH.USDG as `0x${string}`, cashDecimals: 6, weth: CASH.WETH as `0x${string}`,
       allowSpot: true,
-    });
-    assert.equal(r, null);
+    }), RouteUnread);
   });
 
   it("samples a grown ring whose history is still shorter than the window", async () => {
@@ -310,7 +310,7 @@ function market() {
         case "slot0": { const c = sp.card ?? (sp.observe === "I" ? 0 : sp.observe === "OLD" ? 1 : 50); return [sh.sqrtX96, 0, 0, c, c, 0, true]; }
         case "liquidity": return sh.L;
         case "observe":
-          if (sp.observe === "OLD") throw new Error("OLD");
+          if (sp.observe === "OLD") throw new Error("execution reverted: OLD");
           if (sp.observe === "transport") throw new Error("request timed out");
           if (sp.observe === "I") throw new Error("execution reverted: I");
           return [[0n, BigInt(sh.tick * 900)], [0n, 0n]];

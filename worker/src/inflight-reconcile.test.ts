@@ -432,7 +432,8 @@ describe("the other leg of a reconciled op", () => {
     // The consequence is the point, so the sentence an owner reads names it.
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
-    assert.match(src, /if \(wrote && o\.acquired && sym\) \{[\s\S]{0,200}bookFill\(/);
+    // (settled-late.integration.test.ts runs the booking itself.)
+    assert.match(src, /await lateFill\(agentId, smartAccount, \{ kind: "swap"/);
     assert.match(src, /cost basis for \$\{sym\} booked from the receipt/);
     assert.match(src, /no cost basis and no rule can exit it/);
     // And the standing condition is reported for positions already in this

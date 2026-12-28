@@ -337,8 +337,13 @@ describe("processIntentLocked is reached only through the intent chain", () => {
     assert.ok(wrappers[0] > 0 && wrappers[0] < wrappers[1]);
     const calls = sites(/\bprocessIntentLocked\(/).filter((i) => i !== LOCKED[0] + "  async function ".length);
     assert.ok(calls.length >= 2, "both wrappers call it");
+    // And once from inside itself, still on the chain: the first buy again, from
+    // the top and past this same gate, after its key went in (first-buy.test.ts).
+    const again = calls.filter((i) => inside(LOCKED, i));
+    assert.equal(again.length, 1);
+    assert.match(CODE.slice(again[0]! - 13, again[0]! + 70), /^return await processIntentLocked\(intent, equityUsdg, equityKnown, true\);/);
     for (const i of calls) {
-      assert.ok(inside(wrappers, i), `worker/src/index.ts:${lineOf(i)} calls processIntentLocked off the chain`);
+      assert.ok(inside(wrappers, i) || i === again[0], `worker/src/index.ts:${lineOf(i)} calls processIntentLocked off the chain`);
     }
     const region = CODE.slice(wrappers[0], wrappers[1]);
     assert.equal((region.match(/intentChain\.then\(/g) ?? []).length, 2, "each wrapper queues on the chain");
@@ -557,7 +562,7 @@ describe("AND DRAINING IS ASKED AGAIN AT EACH BROADCAST — a signal can land mi
     const first = fn.indexOf("{") + 1;
     // THEN THE LEVEL: an install is a real operation with its own gas, and at
     // `paper` or `observe` this agent may not send one.
-    assert.match(fn.slice(first), /^\s*if \(draining\) return;\s*if \(!realMoneyAdmitted\(admission\.level\)\) return;/, "installKeyAlone's first two statements");
+    assert.match(fn.slice(first), /^\s*if \(draining\) return false;\s*if \(!realMoneyAdmitted\(admission\.level\)\) return false;/, "installKeyAlone's first two statements");
     assert.match(fn, /beforeBroadcast: \(\) => \{\s*if \(draining\) throw new DrainingRefused\(\);\s*\}/);
     const booking = codeOf(readFileSync(path.join(HERE, "key-install-accounting.ts"), "utf8"));
     // (Told who may pay for it first; the broadcast's own hook stands beside that.)

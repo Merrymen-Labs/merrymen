@@ -111,8 +111,10 @@ test("index.ts routes every caller through the wrapper", () => {
   for (const at of uses) {
     const before = src.slice(Math.max(0, at - 260), at);
     const declared = /async function $/.test(before) || /async function \n?\s*$/.test(before);
+    // The body itself, sending the first buy through once more (first-buy.test.ts): still inside its own turn.
+    const again = /return await $/.test(before) && at > src.indexOf("async function processIntentLocked(");
     assert.ok(
-      declared || /intentChain\.then\(/.test(before) || /const step = async \(\) => \{[\s\S]*$/.test(before),
+      declared || again || /intentChain\.then\(/.test(before) || /const step = async \(\) => \{[\s\S]*$/.test(before),
       `a call to the body at ${at} is outside the chain — that is a bypass of the lock`,
     );
   }

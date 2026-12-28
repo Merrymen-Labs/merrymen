@@ -128,6 +128,8 @@ export interface OrphanOp {
   validator: "root" | "permission" | "secondary" | null;
   /** The block its UserOperationEvent is in, when the log carried one. */
   blockNumber: bigint | null;
+  /** What moved in its transaction, for the fill (settled-late.ts). Null when the receipt could not be read. */
+  receiptLogs: readonly ReceiptLog[] | null;
   /**
    * WHAT IT COST AND WHO PAID, from the same UserOperationEvent: actualGasCost,
    * actualGasUsed, and its paymaster (zero = the account paid). Read and then
@@ -295,6 +297,8 @@ export interface AdaptiveLogs {
 
 /** Retries of one span before the sweep gives up and reports short coverage. */
 const MAX_RETRIES_PER_SPAN = 4;
+/** What every node is expected to take in one question, whatever it says no with. */
+const PLAIN_SPAN = 10_000n;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -305,6 +309,8 @@ export async function getLogsAdaptive(
   toBlock: bigint,
   maxSpan: bigint,
   log?: (m: string) => void,
+  /** Ask a wide question that failed once more in plain steps. Not for a caller that asks again at its own pace. */
+  thenPlain = false,
 ): Promise<AdaptiveLogs> {
   const out: RawLog[] = [];
   let cursor = fromBlock;
@@ -350,6 +356,14 @@ export async function getLogsAdaptive(
         attempt += 1;
         log?.(`getLogs ${v.kind} at ${cursor}..${end} — retrying the same span in ${wait}ms (${v.detail})`);
         await sleep(wait);
+        continue;
+      }
+
+      // A node may be too slow for a day at once, and say so in words nobody
+      // knows as a range error.
+      if (thenPlain && span > PLAIN_SPAN) {
+        span = PLAIN_SPAN;
+        attempt = 0;
         continue;
       }
 
@@ -412,6 +426,7 @@ export async function findOrphanOps(opts: {
     head,
     opts.maxSpan ?? 10_000n,
     opts.log,
+    true,
   );
 
   opts.onLogs?.(logs.logs, logs.complete, logs.scannedTo);
@@ -468,7 +483,8 @@ export async function findOrphanOps(opts: {
     let owner: OwnerOperationReading | null = null;
     const receiptLogs = await chain.getReceiptLogs(txHash).catch(() => null);
     if (receiptLogs) {
-      const deltas = netTokenDeltas(receiptLogs, smartAccount);
+      // Over everything that is ours: a coin bought into a vault never touches the account.
+      const deltas = netTokenDeltas(receiptLogs, [smartAccount, ...(opts.owner?.custody ?? [])]);
       const usdgDelta = deltas.get(usdgToken.toLowerCase()) ?? 0n;
       if (usdgDelta !== 0n) {
         notionalUsdg6 = usdgDelta < 0n ? -usdgDelta : usdgDelta;
@@ -486,7 +502,7 @@ export async function findOrphanOps(opts: {
         });
       }
     }
-    orphans.push({ userOpHash, txHash: String(txHash).toLowerCase(), notionalUsdg6, attributed, acquired, nonce, validator, blockNumber, gas, owner });
+    orphans.push({ userOpHash, txHash: String(txHash).toLowerCase(), notionalUsdg6, attributed, acquired, nonce, validator, blockNumber, receiptLogs, gas, owner });
   }
   return orphans;
 }
@@ -518,6 +534,8 @@ export interface ResolvedOp {
    * (index.ts lastEnergyLandedBlock). Absent when the log did not say.
    */
   blockNumber?: bigint;
+  /** What moved in its transaction, for the fill (settled-late.ts). Absent on a revert and when it could not be read. */
+  receiptLogs?: readonly ReceiptLog[];
 }
 
 /**
@@ -571,6 +589,7 @@ export async function resolveSubmittedOps(opts: {
       head,
       opts.maxSpan ?? 10_000n,
       opts.log,
+      true,
     );
     // NOT FOUND IS NOT "REVERTED" — and a scan that did not finish has not even
     // established "not found". Both leave the op exactly as it was.
@@ -606,9 +625,11 @@ export async function resolveSubmittedOps(opts: {
     let notionalUsdg6 = 0n;
     let attributed = false;
     let usdgDelta6: bigint | null = 0n;
+    let logsOfTx: readonly ReceiptLog[] | null = null;
     if (decoded.success) {
       const receiptLogs = await opts.chain.getReceiptLogs(txHash as Hex).catch(() => null);
       if (receiptLogs) {
+        logsOfTx = receiptLogs;
         const usdgDelta = netTokenDeltas(receiptLogs, opts.smartAccount).get(opts.usdgToken.toLowerCase()) ?? 0n;
         usdgDelta6 = usdgDelta;
         if (usdgDelta !== 0n) {
@@ -619,7 +640,7 @@ export async function resolveSubmittedOps(opts: {
         usdgDelta6 = null;
       }
     }
-    out.push({ userOpHash: hash, txHash, ...decoded, notionalUsdg6, attributed, usdgDelta6, ...(blockNumber !== undefined ? { blockNumber } : {}) });
+    out.push({ userOpHash: hash, txHash, ...decoded, notionalUsdg6, attributed, usdgDelta6, ...(blockNumber !== undefined ? { blockNumber } : {}), ...(logsOfTx ? { receiptLogs: logsOfTx } : {}) });
   }
   return out;
 }
@@ -708,6 +729,7 @@ export async function findDroppedOps(opts: {
       head,
       opts.maxSpan ?? 10_000n,
       opts.log,
+      true,
     );
   for (const s of asked) {
     const own = await lookup(s.userOpHash);

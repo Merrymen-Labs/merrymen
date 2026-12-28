@@ -94,7 +94,9 @@ describe("reads that go first", () => {
     const index = strip("./index.ts");
     assert.match(index, /await readFirst\(\(\) => mergePoolPrices\(market\.prices, agentId\)\)/);
     assert.match(index, /await readFirst\(\(\) => Promise\.all\(\[\s*readAccountBalances\(/);
-    const calls = [...index.matchAll(/(.{0,30})\bprocessIntentLocked\(intent/g)].map((m) => m[1]!);
+    const calls = [...index.matchAll(/(.{0,30})\bprocessIntentLocked\(intent/g)].map((m) => m[1]!)
+      // The first buy again, from inside the way it was sent on (first-buy.test.ts).
+      .filter((b) => !b.endsWith("return await "));
     assert.equal(calls.length, 3);
     assert.ok(calls.every((b) => b.endsWith("homeFirst(intent, () => ")), "every way to carry out an intent");
     assert.match(index, /const homeFirst = [\s\S]{0,120}bringsHome\(intent, active\.limits, lastHeldLegs\) \? readFirst\(run\) : run\(\);/);

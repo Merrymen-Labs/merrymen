@@ -4223,6 +4223,27 @@ async function fillSymbolOfRow(row: TradeRow): Promise<string | null> {
 }
 
 /**
+ * WHAT THE ROW WROTE BEFORE THE BROADCAST IS KEPT BY ITS OUTCOME: the legs, the
+ * decision, the order and the simulation. Whoever settles an operation from the
+ * chain (index.ts resolveStrandedOps) may know less than whoever sent it, and
+ * an outcome without its legs is a buy the day no longer counts and a sale it
+ * counts as money spent. Merged here and not in the UPDATE, so that the row and
+ * its journal entry say the same.
+ */
+const SUBMITTED_KEEPS = [
+  "sell_token", "buy_token", "decision_id", "order_id", "sim_quote_out", "sim_min_out", "sim_fee_tier", "sim_gas",
+] as const;
+async function withWhatWasSubmitted(row: TradeRow): Promise<TradeRow> {
+  if (!row.user_op_hash) return row;
+  const was = (await getDb()
+    .prepare(`SELECT ${SUBMITTED_KEEPS.join(", ")} FROM trades WHERE agent_id = ? AND user_op_hash = ? AND status = 'submitted'`)
+    .get(row.agent_id, row.user_op_hash)) as Partial<TradeRow> | undefined;
+  if (!was) return row;
+  const kept = SUBMITTED_KEEPS.filter((c) => (row[c] ?? null) === null && (was[c] ?? null) !== null);
+  return kept.length === 0 ? row : { ...row, ...Object.fromEntries(kept.map((c) => [c, was[c]])) };
+}
+
+/**
  * Write a trade row. Returns TRUE if it was persisted, FALSE if the write was
  * caught and swallowed — the caller must not mistake a swallowed failure for a
  * recorded fill. On a network-backed ledger a write can fail routinely, and a
@@ -4239,6 +4260,7 @@ export async function addTrade(row: TradeRow): Promise<boolean> {
   if (row.reject_rule) row = { ...row, reject_rule: redactUrls(row.reject_rule) };
   try {
     const epoch = await epochOf(row.agent_id);
+    if (row.status !== "submitted") row = await withWhatWasSubmitted(row);
     // Before any write, and outside the journal's transaction: two reads at most.
     const fillSymbol = row.fill_symbol ?? (await fillSymbolOfRow(row));
     // Only money-moving rows enter the hash chain. A rejection changes no
@@ -5133,6 +5155,9 @@ export interface SubmittedOp {
    */
   sellToken?: string;
   buyToken?: string;
+  /** The decision behind it, and what the quote promised: its settled row is written with both. */
+  decisionId?: string;
+  simQuoteOut?: string;
   amountUsdg: number;
   /** unixepoch seconds, stamped at INSERT and never rewritten by a resolution. */
   createdAt: number;
@@ -5212,7 +5237,7 @@ export const realMoneyOnBooks = (agentId: string): Promise<boolean> => realMoney
 export async function listSubmittedOps(agentId: string): Promise<SubmittedOp[]> {
   const rows = (await getDb()
     .prepare(
-      `SELECT user_op_hash, kind, target, sell_token, buy_token, amount_usdg, created_at, epoch, user_op_nonce FROM trades
+      `SELECT user_op_hash, kind, target, sell_token, buy_token, decision_id, sim_quote_out, amount_usdg, created_at, epoch, user_op_nonce FROM trades
        WHERE agent_id = ? AND status = 'submitted' AND user_op_hash IS NOT NULL
        ORDER BY created_at ASC`,
     )
@@ -5222,6 +5247,8 @@ export async function listSubmittedOps(agentId: string): Promise<SubmittedOp[]> 
     target: string;
     sell_token: string | null;
     buy_token: string | null;
+    decision_id: string | null;
+    sim_quote_out: string | null;
     amount_usdg: number;
     created_at: number;
     epoch: number;
@@ -5235,6 +5262,8 @@ export async function listSubmittedOps(agentId: string): Promise<SubmittedOp[]> 
       target: r.target,
       ...(r.sell_token ? { sellToken: r.sell_token } : {}),
       ...(r.buy_token ? { buyToken: r.buy_token } : {}),
+      ...(r.decision_id ? { decisionId: r.decision_id } : {}),
+      ...(r.sim_quote_out ? { simQuoteOut: r.sim_quote_out } : {}),
       amountUsdg: Number(r.amount_usdg),
       createdAt: Number(r.created_at),
       epoch: Number(r.epoch),
@@ -6260,14 +6289,21 @@ export async function positionFloors(
   return out;
 }
 
-export async function setTrenchEntry(agentId: string, mode: BasisMode, symbol: string, liquidityUsd: number): Promise<void> {
+export async function setTrenchEntry(
+  agentId: string,
+  mode: BasisMode,
+  symbol: string,
+  liquidityUsd: number,
+  /** When it was bought, for a buy that is written down later than it landed. */
+  entrySec?: number,
+): Promise<void> {
   try {
     await getDb()
       .prepare(
-        `INSERT INTO trench_positions (agent_id, mode, symbol, entry_liquidity_usd)
-         VALUES (?, ?, ?, ?) ON CONFLICT(agent_id, mode, symbol) DO NOTHING`,
+        `INSERT INTO trench_positions (agent_id, mode, symbol, entry_liquidity_usd, entry_sec)
+         VALUES (?, ?, ?, ?, COALESCE(?, unixepoch())) ON CONFLICT(agent_id, mode, symbol) DO NOTHING`,
       )
-      .run(agentId, mode, symbol, liquidityUsd);
+      .run(agentId, mode, symbol, liquidityUsd, entrySec ?? null);
   } catch (e) {
     console.error("[store] trench entry insert failed:", e);
   }
