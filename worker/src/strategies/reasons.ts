@@ -160,7 +160,8 @@ export type Why =
    * gas. Never HOW little: the owner is told once per change of sentence, and
    * that figure moves every time an old trade ages out.
    *
-   * `hunt`: the order is the hunt's own size, which “One buy” does not set.
+   * `hunt`: the order is the hunt's own size (or the weekend way's), which
+   * “One buy” does not set.
    */
   | { code: "budget-spent"; capRaw: bigint; waits?: boolean; hunt?: boolean }
   /**
@@ -306,7 +307,7 @@ export type Why =
    */
   | { code: "stale-fallback"; symbol: string; usdgRaw: bigint; legs: number }
   /** The market is shut and the token keeps trading. */
-  | { code: "gap-enter"; symbol: string; usdgRaw: bigint }
+  | { code: "gap-enter"; symbol: string; usdgRaw: bigint; capped?: boolean }
   /** The market reopened; the gap trade is over. */
   | { code: "gap-exit"; symbol: string }
   /** Laying down an equal-weight book for the first time. */
@@ -722,7 +723,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
     case "gap-enter":
       return (
         `${w.symbol}'s feed has gone stale — its market is shut and the token keeps trading, ` +
-        `so ${own ? `${usdg(w.usdgRaw)} USDG` : `buying`} in at the close print`
+        `so ${own ? `${usdg(w.usdgRaw)} USDG` : `buying`} in at the close print${capClause(w.capped, audience)}`
       );
     case "gap-exit":
       // No P&L claim: the strategy proposes, and never learns what it filled at.

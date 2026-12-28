@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { weekendGapTick, type WeekendGapConfig } from "./weekend-gap";
+import { renderWhy } from "./reasons";
 import { takeTick, type Holding, type Snapshot } from "./types";
 
 /**
@@ -122,6 +123,57 @@ describe("weekendGapTick", () => {
       snap({ staleFeeds: CLOSED, cashUsdg: 49_000_000n }),
     );
     assert.deepEqual(intents, []);
+  });
+
+  it("the defaults fit through the signature: 75 over three legs is 25 each, and a signed 10 makes each of them 10", () => {
+    const three = [1, 2, 3].map((n) => ({ symbol: `S${n}`, token: `0x${String(n).repeat(40)}` as `0x${string}`, weightBps: 3_333 }));
+    const t = weekendGapTick(
+      cfg({ legs: three, enterBudgetUsdg: 75_000_000n }),
+      snap({ staleFeeds: new Set(["S1", "S2", "S3"]), perTradeCapUsdg: 10_000_000n, dailyCapUsdg: 50_000_000n, spendHeadroomUsdg: 50_000_000n }),
+    );
+    assert.deepEqual(t.intents.map((i) => i.kind === "swap" && [i.sellAmountRaw, i.notionalUsdg]), Array(3).fill([10_000_000n, 10_000_000n]));
+    // And the owner hears that it was cut, with the size that is really asked for.
+    assert.deepEqual(t.why.map((w) => w?.code === "gap-enter" && [w.usdgRaw, w.capped]), Array(3).fill([10_000_000n, true]));
+    assert.equal(t.idle, undefined);
+  });
+
+  it("a slice that fits is not called cut, and one signed day smaller than one buy is the size of the buy", () => {
+    const whole = weekendGapTick(cfg(), snap({ staleFeeds: CLOSED }));
+    assert.deepEqual(whole.why.map((w) => w?.code === "gap-enter" && w.capped), [false, false]);
+    const day = weekendGapTick(cfg(), snap({ staleFeeds: CLOSED, perTradeCapUsdg: 10_000_000n, dailyCapUsdg: 4_000_000n, spendHeadroomUsdg: 4_000_000n }));
+    assert.deepEqual(day.intents.map((i) => i.kind === "swap" && i.sellAmountRaw), [4_000_000n]);
+  });
+
+  it("asks for no more than the cash and the day's room hold together, and waits rather than enter with a rest", () => {
+    // Cash for one slice of two: one entry, not two of which the second is refused.
+    const cash = weekendGapTick(cfg(), snap({ staleFeeds: CLOSED, cashUsdg: 60_000_000n }));
+    assert.equal(cash.intents.length, 1);
+    assert.equal(cash.idle, undefined);
+    // Room for one and a bit: one whole entry. The bit is not spent: the leg would count as held and get no more.
+    const room = weekendGapTick(cfg(), snap({ staleFeeds: CLOSED, spendHeadroomUsdg: 60_000_000n }));
+    assert.deepEqual(room.intents.map((i) => i.kind === "swap" && i.sellAmountRaw), [50_000_000n]);
+    assert.equal(room.idle, undefined);
+    // No room for one: nothing is proposed, and the reason is the day, with the size that is waiting.
+    const none = weekendGapTick(cfg(), snap({ staleFeeds: CLOSED, spendHeadroomUsdg: 49_999_999n }));
+    assert.deepEqual(none.intents, []);
+    // "One buy" does not set this size, so the sentence must not send the owner there.
+    assert.deepEqual(none.idle, { code: "budget-spent", capRaw: 50_000_000n, hunt: true });
+    assert.doesNotMatch(renderWhy(none.idle!, "owner"), /One buy/);
+  });
+
+  it("the way out is never cut: a held position larger than every limit goes back to cash whole", () => {
+    const t = weekendGapTick(
+      cfg(),
+      snap({
+        perTradeCapUsdg: 10_000_000n,
+        dailyCapUsdg: 10_000_000n,
+        spendHeadroomUsdg: 0n,
+        holdings: new Map([["AAPL", holding(AAPL, 777n, 480_000_000n)]]),
+      }),
+    );
+    assert.deepEqual(t.intents.map((i) => i.kind === "swap" && [i.sellToken, i.sellAmountRaw, i.notionalUsdg]), [[AAPL, 777n, 480_000_000n]]);
+    assert.deepEqual(t.why, [{ code: "gap-exit", symbol: "AAPL" }]);
+    assert.equal(t.idle, undefined);
   });
 
   it("never touches a paused token in either direction", () => {
