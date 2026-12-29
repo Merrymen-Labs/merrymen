@@ -85,7 +85,7 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `GROQ_API_KEY` *(optional)* | strategist brain |
 | `MERRYMEN_RPC_MAINNET` | your address for chain 4663, and `MERRYMEN_RPC_MAINNET_RESERVE` for its reserves (section 5) |
 | `MERRYMEN_BRAIN_URL`, `MERRYMEN_BRAIN_TOKEN` | the Brain's private address and the word they share. Without them no agent buys a coin |
-| `TRENCHER_FACTORY_CODE_HASH` | the same hash as web's. Without it, or with another one, agents find no new coins |
+| `TRENCHER_FACTORY_CODE_HASH` | the same hash as web's. Without it, or with another one, an agent whose permission holds new coins stands still: it buys nothing, sells nothing and refuses its owner's orders |
 | `MERRYMEN_HOME`, `MERRYMEN_HOME_VOLUME_ID` | the volume's mount path, exactly, and the volume's own id |
 | `MERRYMEN_PERSISTENT_HOME_REQUIRED` | `1`. **On Railway the container refuses to start without it** (exit 78) |
 | `MERRYMEN_FLEET_SERVICE_ID` | this service's own id, from its settings. **Without it, or on any other service, the same refusal** |
@@ -921,6 +921,9 @@ script itself: no npm and no `sh -c` on the start path.
   70, so the platform starts the service again; at most once in six hours
   (`ops/stuck-restart.json` under `MERRYMEN_HOME`), and never in the middle of a
   repair an operator asked for.
+- **What a new version needs in the database** is made before any agent starts,
+  beside the main loop: an index over millions of rows takes minutes. Meanwhile
+  nobody starts, an owner's Stop is heard, and the ten minutes above do not count.
 - **The disk:** `[alert] the disk is filling` from 80% used, `nearly full` from
   90%: make the volume larger, which loses nothing. Below 768 MB (a tenth of a
   volume smaller than that) agents that trade only sell, by themselves, until
@@ -1560,6 +1563,32 @@ recorded in the ledger (`PAYMENTS CONFIG RECORDED`).
 - Open the dashboard, **sign in** (SIWE — your wallet signs a free challenge), create/**sign a testnet grant** (session-key-only; the owner key never leaves your browser).
 - The orchestrator logs `... spawned (pid …)` for your tenant within ~15s and writes `children/<you>/grant.json` (session key only) + `settings.json`.
 - **Fund** the smart account on testnet (ETH for gas). The child arms and trades on 46630.
+
+## 6a. The evening of a new version, and the way back
+
+There: **finder** (if you run one), **orchestrator**, **web**. Back: **web, then
+orchestrator**. New and old understand each other's data in both directions, but
+an older orchestrator overlooks what newer pages say in an order: which coin is
+meant when two share a name, and that it was for practice only.
+
+**Before**
+- On the orchestrator: `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=75`, `MERRYMEN_ROLLOUT_NEW_TENANTS=observe`, and the same `TRENCHER_FACTORY_CODE_HASH` as web's.
+- On web, before the build: every `NEXT_PUBLIC_…` of section 4.
+- A backup of the database and one of the orchestrator's volume, with room on both for new indexes. Write down which deployments run now.
+
+**There**
+1. The finder: wait for `at work:`, about a minute.
+2. The orchestrator. The volume hangs on one version only, so no agent runs in between. The last lines of the old one must say `drained cleanly`; the new one says `previous shutdown was clean`. If it then says `the database is being given what this version needs`, leave it alone until `the database has what this version needs`: minutes on a large database. `[alert] the shared tables: no answer within 60s` belongs to that. Then the agents start one after another.
+3. Web, when the agents run. `/api/version` names the commit. `/api/health` is no test of a deploy: it is 503 as well when something outside is broken. Sign in once by hand.
+
+**Is it well?** `fleet| rollout` counts as many at `trade` and as many held as before; `fleet| rails` no longer says `unknown (respawning)` after some minutes. Search for `[alert]`: `cannot be proven whole` is a book that needs a person, so delete neither its files nor its home. Look again after an hour and the next morning, and compare the value, trades and deposits of a few agents. Give new owners `paper` only after that.
+
+**The way back**
+1. `MERRYMEN_ROLLOUT_NEW_TENANTS=observe` and no `:paper` left in `MERRYMEN_FLEET_ROLLOUT`: a version that does not know that level refuses to start.
+2. Web, and wait until it runs.
+3. The orchestrator. Railway's rollback brings back the variables of that deployment too: look at them. The version you leave must have said `drained cleanly`. If it did not, start it once more, let every agent run, and stop it again: an older version cannot repair a copy that was cut off, and only says `no worker here`.
+
+**What stays:** what was traded, the new tables and indexes, and an agent's highest value, which only ever rises. An older backup of the database is no way back, because it forgets trades that happened.
 
 ## 6b. Rollout: Alan's research lanes and X answers
 

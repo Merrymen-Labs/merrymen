@@ -157,7 +157,7 @@ describe("alert only: in the orchestrator's source", () => {
     assert.match(mirror, /publishChildTelegram\(tenant as `0x\$\{string\}`, shared, held\.perpsSeat \? "perps-seat" : `held:\$\{held\.cls\}`\)/,
       "control-only seats are distinct, while ordinary held tenants retain their restore cause");
     // The columns, from the one sequence the Postgres suite races (telegram-store.ts ensureTelegramSchema).
-    assert.match(mirror, /await ensureTelegramSchema\(shared\);/);
+    assert.match(body("planTables"), /await ensureTelegramSchema\(shared\);/);
     const publish = body("publishChildTelegram");
     assert.match(publish, /await publishTelegramRuntime\(/);
     // The bot only while this process is still handed its token

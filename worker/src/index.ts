@@ -2,7 +2,7 @@ import { fileTelegramPerpsPort } from "./perps/telegram-bridge";
 import { createLocalPerpsPort } from "./perps/telegram-local";
 import { EVIDENCE_BUDGET_MS, brainEvidence, evidenceBudgetMs, readPoolEvidence } from "./venues/pool-evidence";
 import { upsertRefusal, type RefusalRow } from "./venues/refusal-rows";
-import { errorText } from "./redact-urls";
+import { errorLine, errorText } from "./redact-urls";
 import { guardStdio } from "./redact-stdio";
 /**
  * merrymen worker — the 24/7 loop.
@@ -1203,6 +1203,8 @@ async function main() {
   });
   let autoTrenchContext = "";
   let autoTrenchNext = 0;
+  /** The last look at the vault did not come through, and none has under this permission. */
+  let autoTrenchRefused = false;
   let autoTrenchBalances = new Map<string,bigint>();
   // WHETHER A COIN CAN BE SOLD BACK, asked before it is bought (sell-lock.ts):
   // one per worker, so its answers, slots and pools are cached across ticks,
@@ -1236,13 +1238,15 @@ async function main() {
       const result = await discoverTrencherUniverse(mainnetClient(), current.grant, freshTrenchTape(), { nominated: new Set(tgNominated), cache: poolCache, early: earlyDiscoverySet(), focus: cfg.discoveryFocus, thrift: cfg.strategy === "trencher" ? thriftFor(cfg.trencherFastEnabled)?.rules : null });
       if (autoTrenchContext === context && trenchPoolCache === poolCache && active && `${active.agentId}:${active.grant.grantedAt}` === context) {
         autoTrench = result;
+        autoTrenchRefused = false;
         warmHeldNames(coinNames, result);
         wakeQualifiedNominations();
         noteEarlyDiscovery(result.early);
       }
       return true;
     } catch (e) {
-      console.log(`[trench] discovery failed: ${errorText(e).split("\n")[0]}`); // the rest is the whole request, six lines of it
+      console.log(`[trench] discovery failed: ${errorLine(e)}`);
+      autoTrenchRefused = !autoTrench;
       trenchNotice(current.agentId, "Autonomous discovery could not verify its pool or custody data. Retrying; no new token authorized.");
       return false;
     }
@@ -1250,7 +1254,7 @@ async function main() {
   function refreshAutoTrench(newEvidence = false) {
     if (!active || !grantTrencher(active.grant)) return;
     const context = `${active.agentId}:${active.grant.grantedAt}`;
-    if (context !== autoTrenchContext) { autoTrenchContext=context; autoTrench=null; autoTrenchNext=0; newEvidence=true; }
+    if (context !== autoTrenchContext) { autoTrenchContext=context; autoTrench=null; autoTrenchRefused=false; autoTrenchNext=0; newEvidence=true; }
     // A regular poll does not request a second pass of the same evidence.
     // New pages DO: coalesce them behind the active pass instead of dropping
     // a nomination merely because discovery was already running.
@@ -13361,6 +13365,12 @@ async function main() {
       if (!autoTrench) {
         trenchNotice(active.agentId,"Reading autonomous Trencher holdings and verifying discovered pools before valuing the portfolio.");
         buyNotes.blocked("pools-unread");
+        // Before the first look an order waits for it. Once one was refused that can last (a hash that is missing or
+        // another factory's), and the owner is still owed an answer: the same as on a market nobody could read.
+        if (autoTrenchRefused) {
+          const marketUnread = tickBook.unread("market"), agentId = active.agentId;
+          await drainOnUnreadTick(plan, () => runQueuedCommand(agentId, marketUnread));
+        }
         return;
       }
       const base = watchTokensFor(cfg.basketSymbols,cfg.customTokens,officialCoins());

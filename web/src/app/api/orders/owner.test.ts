@@ -116,6 +116,11 @@ describe("POST /api/orders", () => {
       const held = await again({ cookie: `mm_session=${mintSession(TENANT)}` });
       assert.equal(held.status, 503); assert.match((await held.json() as { error: string }).error, /could not be read just now\. Nothing was reset/);
       assert.equal((await again({})).status, 401);
+      const probe = await import("../selftest/route"), asking = (headers: Record<string, string>) => new Request("https://app.example.test/api/selftest", { method: "POST", headers });
+      const mine = { cookie: `mm_session=${mintSession(TENANT)}` }, asked = await probe.POST(asking(mine));
+      assert.equal(asked.status, 503); assert.match((await asked.json() as { error: string }).error, /could not be read just now\. Nothing was queued/);
+      assert.equal((await probe.GET(new Request("https://app.example.test/api/selftest", { headers: mine }))).status, 503);
+      assert.equal((await probe.POST(asking({}))).status, 401);
     } finally { store.get = get; }
   });
 

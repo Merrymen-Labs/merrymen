@@ -809,7 +809,7 @@ describe("the drain, as the plan runs it", () => {
     const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     const tick = source.slice(source.indexOf("  async function tick()"), source.indexOf("    if (!(await drainOnTick(plan"));
     const sites = [...tick.matchAll(/await drainOnUnreadTick\(plan, \(\) => [^\n]+\);/g)].map(match => match[0]);
-    assert.equal(sites.length, 3, "market unread, book unread, and missing held price each use the guarded early drain");
+    assert.equal(sites.length, 4, "vault unproved, market unread, book unread, and missing held price each use the guarded early drain");
     assert.equal(tick.split("\n").filter(line => line.includes("runQueuedCommand(")).length, sites.length, "no early command drain escapes the helper");
     for (const kind of ["nomination", "regular", "command"] as const) {
       const home = newHome();

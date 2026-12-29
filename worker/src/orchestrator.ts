@@ -4357,6 +4357,7 @@ const steps = new FleetSteps(log);
 const ferrySteps = new FleetSteps(log);
 /** What an operator asked this start to repair, by name: it is waited for to its end, however long that is. */
 const ASKED_REPAIRS = "the repairs asked for";
+const SHARED_TABLES = "the shared tables";
 /** Test seam: the main loop's steps, so a test can leave one standing. */
 export function fleetStepsForTest(): FleetSteps { return steps; }
 
@@ -6660,7 +6661,8 @@ async function retiredWorkerPass(
   const whose = drainPass ? "drained worker's" : "expired worker's";
   try {
     shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
-    if (leases.get(tenant) !== lease || !lease.healthy()) return "retained";
+    // The next pass asks again; here it would keep the next owner's stop waiting (sharedTablesReady).
+    if (tablesOwed || leases.get(tenant) !== lease || !lease.healthy()) return "retained";
     if (ledgerSourceBlocked(childHome(tenant)) || (mirrorLedger && !handle)) {
       if (mirrorLedger && !existsSync(file)) blockMissingLedgerSource(tenant);
       // Missing financial SQLite can also mean missing chat_turns. Keep the
@@ -9617,7 +9619,7 @@ function startFleetHeartbeat(): void {
 
 /** Steps of a pass that agents and owners wait for. The rest (news, feeds, reports) can be missed for a day. */
 const STEPS_THAT_COUNT: ReadonlySet<string> = new Set([
-  "the fleet halt", ASKED_REPAIRS, "the running set", "the watch over the agents", "the ledger copies", "the owners' orders", "the kills by Telegram", "the order ferry",
+  "the fleet halt", SHARED_TABLES, ASKED_REPAIRS, "the running set", "the watch over the agents", "the ledger copies", "the owners' orders", "the kills by Telegram", "the order ferry",
 ]);
 /** A step that failed once is tried again on the next pass; owners notice what has not worked for a few. */
 const STEP_BAD_AFTER_SEC = 3 * 60;
@@ -12917,7 +12919,82 @@ function hurryCopy(tenant: string, proc: ChildProcess): void {
 /** Test seam: what the channel of a worker's process does with its word. */
 export { hurryCopy as hurryCopyForTest };
 
+/** Whether the shared tables are still owed: they are being made, or were refused. Nobody may wait for them then in the middle of a pass. */
+let tablesOwed = false;
+
+async function planTables(shared: Db): Promise<void> {
+  // The full ledger schema, not just the cursor table. Nothing else applies
+  // it to the shared database — children have DATABASE_URL stripped, so their
+  // initStore() opens sqlite — which meant every migration that landed in the
+  // child schema silently broke the mirror's INSERT for that table until
+  // somebody ran the DDL by hand. Idempotent, and it runs on this process's
+  // first round and after a fault (planned), so a fresh deploy heals itself.
+  planned = null;
+  await applyLedgerSchema(shared);
+  await shared.exec(translateSchema(MIRROR_STATE_DDL));
+  // `CREATE TABLE IF NOT EXISTS` adds no column to a table that already
+  // exists, and every live deployment already has this one — so without the
+  // ALTER the new witness column would exist only on a database nobody has.
+  // Swallowed the way every other migration here is: it throws from the
+  // second time on.
+  try {
+    await shared.exec(`ALTER TABLE mirror_state ADD COLUMN last_stamp INTEGER`);
+  } catch {
+    /* already there */
+  }
+  // Same reasoning: the one process that can reach this database creates
+  // what it writes, so a fresh deploy heals itself rather than needing DDL
+  // run by hand. The table, then which hold the owner was told about
+  // (sendHoldNotice), then whether the bot is heard and whether the tenant
+  // trades (publishChildTelegram), with TELEGRAM_LIVENESS_DDL's columns. A
+  // failed ALTER is not thrown (ensureTelegramSchema), as mirror_state's
+  // is not.
+  await ensureTelegramSchema(shared);
+  // The command receipt, for the same reason: this process writes it
+  // (landResults), so this process creates it.
+  try {
+    await shared.exec(COMMAND_RECEIPT_DDL);
+  } catch {
+    /* already there */
+  }
+  await shared.exec(translateSchema(OWNER_NEWS_DDL));
+  await ensurePaperCheckpointSchema(shared);
+  planned = { shared, at: Date.now(), groups: false, memory: false };
+}
+
+/**
+ * WHAT A NEW VERSION NEEDS IN THE DATABASE IS MADE BEFORE ANYBODY STARTS. An
+ * index over millions of rows takes minutes. Made inside the first round of
+ * copies it held up the whole loop with the agents trading, and an owner's stop
+ * waited for its end; past ten minutes the process started itself again.
+ *
+ * So it is a step the loop waits for only so long (STEP_WAIT_MS). While it is
+ * under way nobody starts, nothing is copied, and a stop is heard like ever.
+ * One that is refused holds up nobody: the agents trade on from their own
+ * books, and it is asked for again on the next pass.
+ */
+async function sharedTablesReady(): Promise<void> {
+  const url = process.env.DATABASE_URL;
+  if (!url && !liveMirrorStoreForTest) return;
+  if (!planned) tablesOwed = true;
+  const from = Date.now();
+  let said = false;
+  const slow = setTimeout(() => {
+    said = true;
+    log("the database is being given what this version needs; that can take minutes. No agent starts until it is there, and a Stop is heard meanwhile. Leave this service running");
+  }, 5_000);
+  try {
+    const shared = liveMirrorStoreForTest?.shared ?? await makePgDb(url!);
+    if (planned?.shared !== shared) await planTables(shared);
+    tablesOwed = false;
+  } finally {
+    clearTimeout(slow);
+  }
+  if (said) log(`the database has what this version needs, after ${Math.round((Date.now() - from) / 1000)}s`);
+}
+
 async function mirrorLedgers(): Promise<void> {
+  if (tablesOwed) return;
   const url = process.env.DATABASE_URL;
   // Held tenants count: their Telegram is published below, and a fleet whose
   // only tenants are held would otherwise never show their link codes, or
@@ -12931,46 +13008,8 @@ async function mirrorLedgers(): Promise<void> {
   let personalMemoryDekThisPass: Buffer | null = null;
   try {
     shared = liveMirrorStoreForTest?.shared ?? await makePgDb(url!);
-    // The full ledger schema, not just the cursor table. Nothing else applies
-    // it to the shared database — children have DATABASE_URL stripped, so their
-    // initStore() opens sqlite — which meant every migration that landed in the
-    // child schema silently broke the mirror's INSERT for that table until
-    // somebody ran the DDL by hand. Idempotent, and it runs on this process's
-    // first round and after a fault (planned), so a fresh deploy heals itself.
-    if (planned?.shared !== shared) {
-      planned = null;
-      await applyLedgerSchema(shared);
-      await shared.exec(translateSchema(MIRROR_STATE_DDL));
-      // `CREATE TABLE IF NOT EXISTS` adds no column to a table that already
-      // exists, and every live deployment already has this one — so without the
-      // ALTER the new witness column would exist only on a database nobody has.
-      // Swallowed the way every other migration here is: it throws from the
-      // second time on.
-      try {
-        await shared.exec(`ALTER TABLE mirror_state ADD COLUMN last_stamp INTEGER`);
-      } catch {
-        /* already there */
-      }
-      // Same reasoning: the one process that can reach this database creates
-      // what it writes, so a fresh deploy heals itself rather than needing DDL
-      // run by hand. The table, then which hold the owner was told about
-      // (sendHoldNotice), then whether the bot is heard and whether the tenant
-      // trades (publishChildTelegram), with TELEGRAM_LIVENESS_DDL's columns. A
-      // failed ALTER is not thrown (ensureTelegramSchema), as mirror_state's
-      // is not.
-      await ensureTelegramSchema(shared);
-      // The command receipt, for the same reason: this process writes it
-      // (landResults), so this process creates it.
-      try {
-        await shared.exec(COMMAND_RECEIPT_DDL);
-      } catch {
-        /* already there */
-      }
-      await shared.exec(translateSchema(OWNER_NEWS_DDL));
-      await ensurePaperCheckpointSchema(shared);
-      planned = { shared, at: Date.now(), groups: false, memory: false };
-    }
-    const plan = planned; // a copy that meets a fault meanwhile takes `planned` away
+    if (planned?.shared !== shared) await planTables(shared);
+    const plan = planned!; // a copy that meets a fault meanwhile takes `planned` away
     // Telegram group memory. Its own try: a failure here skips only the group
     // ferry this pass, never the ledger mirror, and is tried again on the next.
     try {
@@ -14761,6 +14800,12 @@ export function besideTheLoop(exit: (code: number) => void = (code) => process.e
   }
 }
 
+/** What this service has to be told about the vault for new coins, said at its start: without it the agents fail one by one, each in its own words. */
+export function trencherHashLine(env: NodeJS.ProcessEnv): string | null {
+  return /^0x[0-9a-fA-F]{64}$/.test(env.TRENCHER_FACTORY_CODE_HASH ?? "") ? null
+    : "[alert] TRENCHER_FACTORY_CODE_HASH is missing or is no hash: an agent whose permission holds new coins neither looks, buys nor sells until it is set (docs/autonomous-trencher.md)";
+}
+
 export async function runOrchestrator(): Promise<void> {
   if (!isHostedMode()) {
     log("MERRYMEN_HOSTED is not set — the orchestrator only runs in hosted mode. Refusing to start.");
@@ -14849,6 +14894,8 @@ export async function runOrchestrator(): Promise<void> {
   // Which smart accounts get the extra decision research, said once: the
   // allowlist is public addresses, and nothing else shows who is on it.
   log(decisionResearchBootLine());
+  const noVault = trencherHashLine(process.env);
+  if (noVault) log(noVault);
   startFlatPrice();
   // Now, while no worker has them open: copies of public coin pages that have
   // grown into a big file (fleet-feed-cache.ts).
@@ -14946,8 +14993,13 @@ export async function runOrchestrator(): Promise<void> {
        * AND IF ONE OF THEM DOES NOT GET THROUGH, NOBODY STARTS in this pass,
        * for that same reason. The rest of reconcile runs: an owner's stop, a
        * lost lease and a changed setting do not wait for a repair.
+       *
+       * AND BEFORE EITHER, THE SHARED TABLES (sharedTablesReady). While they
+       * are being made nothing is repaired and so nobody starts.
        */
-      const repaired = await steps.run(ASKED_REPAIRS, async () => {
+      const tables = await steps.run(SHARED_TABLES, async () => { await sharedTablesReady(); }, STEP_WAIT_MS);
+      const making = tables === "late" || tables === "under-way";
+      const repaired = making ? tables : await steps.run(ASKED_REPAIRS, async () => {
         if (!resumeSettled && !(resumeSettled = await runResumeAdmissionControls(resumeControls))) throw new Error("the resume controls still wait for the database");
         await runLiveIntentBackfillIfAsked();
         await runTenantInspectIfAsked();
@@ -14967,6 +15019,8 @@ export async function runOrchestrator(): Promise<void> {
         // Beside the watchdog, and nothing like it: this one only speaks.
         telegramLiveness();
       });
+      if (stopping) return;
+      if (making) { await new Promise((r) => setTimeout(r, RECONCILE_MS)); continue; }
       await steps.run("the ledger copies", async () => { await mirrorLedgers(); });
       // CALLED HOME DURING THIS PASS: nothing after the mirror is started.
       // The drain can now run for most of a minute rather than a second, and

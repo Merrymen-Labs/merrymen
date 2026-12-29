@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { ContractFunctionExecutionError, HttpRequestError, createPublicClient, erc20Abi, http } from "viem";
 import { classifyRpcError, DECLINED_MARKER } from "./rpc-error";
-import { REDACTED, errorText, redactLighterSecrets, redactUrls } from "./redact-urls";
+import { REDACTED, errorLine, errorText, redactLighterSecrets, redactUrls } from "./redact-urls";
 import { guardStdio, lineRedactor } from "./redact-stdio";
 
 /**
@@ -115,6 +115,9 @@ describe("redactUrls on the errors viem actually raises", () => {
     // Still recognisably the failure it was.
     assert.equal(classifyRpcError(e).kind, "declined");
     assert.ok(errorText(e).includes(HOST));
+    const line = errorLine(e);
+    assert.ok(!line.includes("\n") && !line.includes("Request body") && !leaksKey(line), line);
+    assert.match(line, /Details: .*refused this process/, "one line still says why");
   });
 
   it("console.error(e) through a guarded stream never writes the key", async () => {
