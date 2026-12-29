@@ -384,32 +384,33 @@ describe("index.ts passes the mode it knows", () => {
     const src = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     const from = src.indexOf("const record = async (");
     assert.ok(from > 0, "reconcileFlows still has a `record` closure");
-    const record = src.slice(from, src.indexOf("await adjustAgentHwm(agentId", from));
+    const record = src.slice(from, src.indexOf("highWaterMarkUsdg = usdg(booking.hwmUsdg);", from));
     assert.match(record, /paperActive\(\)/, "the mode is decided from paperActive(), synchronously");
-    assert.match(record, /\bmode,/, "and passed into addFlow");
+    assert.match(record, /await bookUnloggedFlow\(\{[\s\S]*\bmode,[\s\S]*\}, lookFrom\(receiptHead\)\);/, "and passed into the booking");
     assert.match(record, /if \(mode === "paper"\)/, "and the high-water mark is not moved either");
   });
 });
 
 describe("both call sites obey the pairing rule", () => {
-  it("the transfer-intent site refuses to move the peak for a flow that did not land", () => {
+  it("the flow and the peak it moves are one booking in both directions, and the worker calls neither half alone", () => {
     // PR 2's whole claim is that the peak and the contribution move together.
-    // addFlow was made to REPORT whether the row landed, and there are exactly
-    // two production callers. Fixing one and leaving the other would leave the
-    // invariant true in the deposit direction and false in the withdrawal one —
-    // and this site is the more dangerous of the two to get wrong, because a
-    // peak lowered for a withdrawal the ledger has no row for leaves net
-    // contributions permanently too high with no retry path.
+    // A peak lowered for a withdrawal the ledger has no row for leaves net
+    // contributions permanently too high with no retry path; a row without its
+    // peak reads as a loss. The store keeps the pair in one transaction
+    // (bookUnloggedFlow, booked-once.integration.test.ts), so what is left to
+    // pin here is that the two production callers go through it.
     const src = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    assert.equal(src.split("await bookUnloggedFlow({").length - 1, 2, "the look's own and the transfer home's");
+    assert.doesNotMatch(src, /\baddFlow\(|\badjustAgentHwm\(/, "no caller of a half on its own");
     const from = src.indexOf('if (intent.kind === "transfer") {');
     assert.ok(from > 0, "the transfer-intent flow site still exists");
     const block = src.slice(from, src.indexOf("} catch (e) {", from));
-    assert.match(block, /const landed = await addFlow\(/, "it captures the answer");
-    assert.match(block, /if \(landed\) \{/, "and gates the high-water mark on it");
+    assert.match(block, /sentHome = await bookUnloggedFlow\(\{/, "it captures the answer");
     assert.match(block, /mode: "live"/, "and names the rail rather than inheriting a stale one");
-    // The two statements that must NOT run unconditionally.
-    const guarded = block.slice(block.indexOf("if (landed) {"));
-    assert.match(guarded, /adjustAgentHwm/, "the peak adjustment is inside the guard");
-    assert.match(guarded, /lastCashUsdg -= intent\.amountUsdg/, "so is the baseline decrement");
+    // What must NOT run unconditionally: the kept cash follows a booking that stood.
+    const refused = block.indexOf('if (sentHome.kind === "refused") {');
+    const shifted = block.indexOf("lastCashUsdg -= intent.amountUsdg");
+    assert.ok(refused > 0 && shifted > refused, "the baseline decrement is on the other side of the refusal");
+    assert.match(block.slice(refused, shifted), /\} else if \(written && lastCashUsdg !== null\) \{/);
   });
 });

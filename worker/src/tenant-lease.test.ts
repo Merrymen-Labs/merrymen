@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { acquireTenantLease, leaseKey, leaseShard, MAX_LEASE_SESSIONS_PER_PROCESS, PgTenantLeaseFleet, PgTenantLeaseManager } from "./tenant-lease";
+import { acquireTenantLease, leaseKey, leaseShard, LeaseUnansweredError, MAX_LEASE_SESSIONS_PER_PROCESS, PgTenantLeaseFleet, PgTenantLeaseManager } from "./tenant-lease";
 
 const A = "0xABCdef0000000000000000000000000000000001" as const;
 const B = "0x0000000000000000000000000000000000000002" as const;
@@ -301,6 +301,76 @@ describe("shared Postgres advisory lease session", () => {
     const fresh = await leases.acquire(A);
     assert.ok(fresh);
     await fresh.release();
+  });
+});
+
+describe("a lock server that does not answer", () => {
+  const C = "0x0000000000000000000000000000000000000003" as const;
+  const D = "0x0000000000000000000000000000000000000004" as const;
+  const setup = () => {
+    const db = new FakePg();
+    const client = db.open();
+    let losses = 0;
+    const leases = new PgTenantLeaseManager(async () => client, () => { losses++; }, 40);
+    return { db, client, leases, losses: () => losses };
+  };
+  const took = async (p: Promise<unknown>) => { const t = Date.now(); await p; return Date.now() - t; };
+
+  it("HOLDS UP NOBODY AND TAKES NO LOCK AWAY: the caller goes on, those who trade keep their lease, a late lock is given back", async () => {
+    const { db, client, leases, losses } = setup();
+    const trading = await leases.acquire(B);
+    assert.ok(trading);
+    const go = deferred();
+    client.beforeTry = () => go.promise;
+    await assert.rejects(leases.acquire(A), LeaseUnansweredError);
+    assert.equal(leases.unanswered, true);
+    assert.equal(trading.healthy(), true, "an agent that trades is not stood down because another could not be asked about");
+    assert.equal(losses(), 0);
+    assert.equal(client.ended, false);
+    // The rest of the fleet learns the same at once, not one wait each.
+    assert.ok(await took(assert.rejects(leases.acquire(C), LeaseUnansweredError)) < 30);
+    assert.ok(await took(assert.rejects(leases.acquire(A), LeaseUnansweredError)) < 30);
+
+    go.resolve();
+    while (leases.unanswered) await new Promise((r) => setTimeout(r, 2));
+    assert.deepEqual([...db.locks.keys()], [leaseKey(B).toString()], "the lock that came too late is not kept without an owner");
+    client.beforeTry = null;
+    const a = await leases.acquire(A);
+    assert.ok(a?.healthy());
+    assert.equal(db.locks.get(leaseKey(A).toString())?.depth, 1);
+  });
+
+  it("LETTING GO DOES NOT WAIT WITHOUT END EITHER, and the tenant is unprotected from the first moment", async () => {
+    const { db, client, leases, losses } = setup();
+    const a = await leases.acquire(A), b = await leases.acquire(B), c = await leases.acquire(C);
+    assert.ok(a && b && c);
+    const go = deferred();
+    client.beforeUnlock = () => go.promise;
+    const letting = a.release();
+    assert.equal(a.healthy(), false);
+    await letting;
+    assert.ok(await took(b.release()) < 30, "behind an open question there is nothing to wait for");
+    assert.equal(b.healthy(), false);
+    assert.equal(c.healthy(), true);
+    assert.equal(losses(), 0);
+    await assert.rejects(leases.acquire(D), LeaseUnansweredError);
+    go.resolve();
+    while (leases.unanswered) await new Promise((r) => setTimeout(r, 2));
+    assert.deepEqual([...db.locks.keys()], [leaseKey(C).toString()]);
+    assert.ok(await leases.acquire(A));
+  });
+
+  it("A LATE ANSWER THAT IS AN ERROR IS STILL A LOSS, as an early one is", async () => {
+    const { client, leases, losses } = setup();
+    const b = await leases.acquire(B);
+    const go = deferred();
+    client.beforeTry = async () => { await go.promise; throw new Error("server gone"); };
+    await assert.rejects(leases.acquire(A), LeaseUnansweredError);
+    assert.equal(b!.healthy(), true);
+    go.resolve();
+    while (leases.unanswered) await new Promise((r) => setTimeout(r, 2));
+    assert.equal(b!.healthy(), false);
+    assert.equal(losses(), 1);
   });
 });
 

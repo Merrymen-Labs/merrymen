@@ -78,7 +78,7 @@ on 2026-10-19 and 2026-10-20, merged into this branch. In summary:
 - **Glued-id backstops.** X posts, social takes, theses, P&L cards, Brain and the
   model-facing redactors find Solana keys and signatures written against
   neighbouring letters or digits; the measured false-positive profile is below.
-- **Robinhood kills without Solana DDL.** "Kill all agents" and Telegram `/kill`
+- **Robinhood kills without Solana DDL.** “Stop all of mine” and Telegram `/kill`
   look the Solana table up read-only and touch nothing when Solana was never
   used.
 - **Redaction.** Every Solana process installs the stdio guard first, and the
@@ -998,7 +998,7 @@ gone when it started never opens storage or trades. A forced stop is recovered
 like a crash: a paper fill is all-or-nothing and a live swap is saved before it
 is sent.
 
-**Kill switches.** "Kill all agents" on `/you` and Telegram `/kill` turn the
+**Kill switches.** “Stop all of mine” at `/grant#permission-security` and Telegram `/kill` turn the
 tenant's Solana strategy off as well as removing the RH grant, `MERRYMEN_SOLANA`
 on or off. Before touching the Solana store they look `solana_wallet_bindings`
 and its `strategy_json` column up read-only (`to_regclass` and `pg_attribute` on
@@ -1045,7 +1045,7 @@ strategy-off in the app. Then stop the Solana worker service (or unset its
 `MERRYMEN_SOLANA`, which keeps it from starting again). Unset the web's
 `MERRYMEN_SOLANA` last, and only once no owner needs the app's owner controls:
 with it unset every `/api/solana` route answers 404, so an owner's only in-app
-stop left would be "Kill all agents", which also deletes their Robinhood grant.
+stop left would be “Stop all of mine”, which also deletes their Robinhood grant.
 
 **Find what is stuck.** `npm run solana:resolve -- pending` lists every live
 trade and signed owner transaction (both owner slots) pending over 3 minutes:
@@ -1301,7 +1301,7 @@ on the server. The page applies the pin itself, never the server's status
 answer: it registers a permission (initialize and create_session) and shows a
 USDG deposit address (which it derives itself for the bound owner) only for a
 listed program, or for the local test program in a build that is not a
-production build (`pageTrustsVaultProgram` in `web/src/terminal/SolanaRecovery.tsx`).
+production build (`pageTrustsVaultProgram` in `web/src/world/logic/useSolanaRecovery.ts`).
 So a production build registers nothing until a release is pinned.
 
 ## Build, CI and release
@@ -1553,7 +1553,7 @@ says where to change it. Superseded choices are listed under the current one.
 | Bytes signed after the page window | Submitted; the server decides | Discard | `SolanaPermission.tsx` |
 | Stuck pending owner record | Page says so after 5 min of its own reads or the server's unavailable blocker | Server-provided age | `OWNER_PENDING_STUCK_MS` |
 | Owner key card scope | Live binding only (never paper), whole card behind the flag | Show for paper with a live book; show step 2 without the flag | `SolanaScreen.tsx` `recoveryVault` |
-| Card step 2 for an unlisted program | Read-only `--owner` plan only | Hide the card; name `--unlisted-program` (rejected) | `SolanaRecovery.tsx` |
+| Card step 2 for an unlisted program | Read-only `--owner` plan only | Hide the card; name `--unlisted-program` (rejected) | `places/money/huts/solana/key.tsx` |
 | Card hash source | The pin only, never the server | Fall back to the server's hash (rejected) | same |
 | Release-pin refusal and the card | Status names the program and vault; read-only plan | Command in the blocker text | `status()` |
 | Browser owner-transaction check | Strict per-action instruction list | Fee only | `SolanaPermission.tsx` |

@@ -16,6 +16,7 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import { resetGrantStoreForTest } from "@merrymen/grant-store";
 import { mintSession, SESSION_COOKIE } from "@/lib/auth";
 import { readReplyStream } from "@/lib/chat-stream";
+import { modelHosts } from "../../../../../worker/src/model-hosts";
 import { POST } from "./route";
 
 const TENANT = `0x${"a".repeat(40)}` as `0x${string}`;
@@ -61,6 +62,8 @@ beforeEach(() => {
   sentWith = [];
   warned = [];
   rmSync(settingsFile, { force: true });
+  // A host that refused is left alone for a while (model-hosts.ts), and this process remembers it: each test begins with none.
+  (modelHosts as unknown as { rests: Map<string, unknown> }).rests.clear();
 });
 after(() => {
   mock.restoreAll();
@@ -98,17 +101,18 @@ test("HOSTED, ON THE HOUSE'S GROQ KEY: the held account is 'billing', and the ho
   assert.equal(body.provider, "Groq");
   assert.equal(sentWith.at(-1), HOUSE, "fixture: the route resolved the env's house key");
   assert.ok(!raw.includes(HOUSE.slice(0, 12)), raw);
-  assert.deepEqual(warned, [`[chat] model call failed (billing, house): ${HELD_LINE}`]);
+  assert.deepEqual(warned, ["[model] groq is left alone for 10 min: billing", `[chat] model call failed (billing, house): ${HELD_LINE}`]);
   assert.ok(!warned.some((l) => l.includes(HOUSE.slice(0, 12))), "never the key in the log");
 
-  // The same, streamed, as the web chat asks for it.
+  // The same, streamed, as the web chat asks for it. The host is not asked a second time, and the owner is told the same.
   warned = [];
   const streamed = await ask(true);
   assert.match(streamed.headers.get("content-type") ?? "", /text\/event-stream/);
   const out = await readReplyStream(streamed.body!, () => {});
   assert.equal(out.kind, "billing");
   assert.equal(out.house, true);
-  assert.equal(warned.length, 1);
+  assert.deepEqual(warned, [`[chat] model call failed (billing, house): ${HELD_LINE}`]);
+  assert.equal(sentWith.length, 1);
 });
 
 test("HOSTED, A KEY IN THE WEB'S OWN SETTINGS FILE IS THE HOUSE'S TOO — no tenant writes that file", async () => {
@@ -133,7 +137,7 @@ test("SELF-HOSTED, THE ENV IS THE OWNER'S OWN MACHINE: its key is theirs", async
     assert.equal(sentWith.at(-1), HOUSE, "fixture: the same env key");
     assert.equal(body.kind, "billing");
     assert.equal(body.house, false);
-    assert.match(warned[0] ?? "", /\(billing, own\)/);
+    assert.match(warned.at(-1) ?? "", /\(billing, own\)/);
   } finally {
     process.env.MERRYMEN_HOSTED = "1";
   }

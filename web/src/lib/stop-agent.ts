@@ -27,22 +27,25 @@ export async function stopAgentForReplacement(
   expectedTenant: string | null | undefined,
   expectedAccount: string,
   expectedSession?: string,
+  /** `keepalive`: the request outlives the page it is sent from (world/logic/useStop.ts sends one as a page closes). */
+  { keepalive }: { keepalive?: boolean } = {},
 ): Promise<void> {
   return requestStop(walletUrl("/api/grants", wallet), {
     purpose: "permission-replacement",
     expectedTenant: expectedTenant ?? undefined,
     expectedAccount,
     expectedSession,
-  });
+  }, keepalive);
 }
 
-async function requestStop(url: string, body: Record<string, string | undefined>): Promise<void> {
+async function requestStop(url: string, body: Record<string, string | undefined>, keepalive?: boolean): Promise<void> {
   let response: Response;
   try {
     response = await fetch(url, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      ...(keepalive ? { keepalive } : {}),
     });
   } catch {
     throw new Error("The service did not confirm the stop request. Your wallet and recovery access were kept; try again.");

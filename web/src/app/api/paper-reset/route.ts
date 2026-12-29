@@ -62,7 +62,7 @@
  */
 import { NextResponse } from "next/server";
 import { isHostedMode, type GrantPurpose } from "@merrymen/core";
-import { hostedAgentFor, diskAgent } from "@/lib/agent-for";
+import { hostedAgentOrUnread, diskAgent } from "@/lib/agent-for";
 import { orderTtlFor } from "@/lib/order-ceiling";
 import { queuePaperReset } from "@/lib/start-over";
 import { perpsStoodDownBook, perpsWalletRefused, perpsWorkersRun } from "@/lib/perps-enabled";
@@ -72,12 +72,12 @@ import { tenantOf } from "@/lib/auth";
 import { purposeHome } from "@merrymen/home";
 import { readCommandState } from "../../../../../worker/src/command-files";
 import { withReadDb } from "@/lib/ledger";
-import { LEDGER_UNREADABLE, readHostedOrder, selfHostedOrderReply } from "@/lib/order-state";
+import { AGENT_UNREAD, LEDGER_UNREADABLE, readHostedOrder, selfHostedOrderReply } from "@/lib/order-state";
 import { readBounded } from "../../../../../worker/src/bounded-read";
 
 export const dynamic = "force-dynamic";
 
-const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hostedAgentFor(req, wallet) : diskAgent(wallet));
+const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hostedAgentOrUnread(req, wallet) : diskAgent(wallet));
 
 /**
  * The practice reset on its own, as the iOS and Android apps ask for it. The
@@ -93,6 +93,7 @@ export async function POST(req: Request) {
   }
   const agent = await agentFor(req, wallet);
   if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (agent === "unread") return NextResponse.json({ error: AGENT_UNREAD.reset }, { status: 503 });
   const hosted = isHostedMode();
   if (wallet === "perps") {
     // The account shown when the owner confirmed must still be the one this
@@ -103,7 +104,7 @@ export async function POST(req: Request) {
     try { body = JSON.parse(read?.ok ? read.text : ""); } catch { /* refused below */ }
     if (typeof body?.expectedAccount !== "string" || body.expectedAccount.toLowerCase() !== agent.toLowerCase()
         || (hosted && (typeof body.expectedTenant !== "string" || body.expectedTenant.toLowerCase() !== tenantOf(req)?.toLowerCase()))) {
-      return NextResponse.json({ error: "The account being reset changed or was not identified. Reload the Perps desk and confirm again. Nothing was reset." }, { status: 409 });
+      return NextResponse.json({ error: "The account being reset changed or was not identified. Reload the Perps page and confirm again. Nothing was reset." }, { status: 409 });
     }
   }
   const deadline = wallet === "perps" ? { expiresAt: Date.now() + (await orderTtlFor(req, hosted, wallet)) } : {};
@@ -124,6 +125,7 @@ export async function GET(req: Request) {
   if (params.getAll("id").length !== 1 || !id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return NextResponse.json({ error: "Identify the reset command to read." }, { status: 400, headers });
   const agent = await agentFor(req, wallet);
   if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401, headers });
+  if (agent === "unread") return NextResponse.json({ error: AGENT_UNREAD.look }, { status: 503, headers });
   const expected = params.get("expectedAccount");
   const owner = params.get("owner");
   const hosted = isHostedMode();

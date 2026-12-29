@@ -14,6 +14,7 @@
 import { rejectRuleLabel } from "@merrymen/thesis";
 import { usd } from "@/lib/format";
 import type { OrderReceipt } from "@/lib/order-state";
+import { SLOW_TALK } from "@/lib/pace-words";
 import type { LlmFailureKind } from "../../../worker/src/llm-failure";
 import type { ChatFailure, ChatMessage, ChatTurn } from "./account";
 import type { Thesis } from "./live";
@@ -469,16 +470,24 @@ export function amountCeiling(perTrade: number | null, ceiling: number | null): 
   return cents > 0 ? cents / 100 : null;
 }
 
-const ASKS_AMOUNT = /\bhow much\b|\bwhat size\b|\bhow big\b|\bwhich amount\b|\bhow many dollars\b/i;
+const AMOUNT = "(?:how much|what size|how big|which amount|what amount|how many dollars)";
+/** Asked straight out, at the head of a sentence or after a pause. "Did I say how much it cost?" and "How much did I lose?" are about something else. */
+const ASKED = new RegExp(`(?:^|[,;:—–-]\\s*|\\b(?:and|so|but|then|or|now|ok|okay|sure)\\s+)${AMOUNT}\\b(?!\\s+(?:did|has|have|had|was|were|is|it|i|i've|they|that)\\b)`, "i");
+const TOLD = new RegExp(`\\b(?:tell me|let me know)\\s+${AMOUNT}\\b`, "i");
 const STEPS = [5, 10, 25, 50, 100, 250];
 
 /**
  * Does this line of the agent's ask the owner for an amount — the one answer
- * that draws amount chips? The controller reads the ceiling again for exactly
+ * that draws amount chips? It has to ASK: "That is how much I may spend a day."
+ * drew "$5" and "$10" under an answer that had asked for nothing. The controller reads the ceiling again for exactly
  * these (chat-controller.ts readCeiling), so the chips are drawn against the
  * ceiling as it stands when the question is asked.
  */
-export const asksAmount = (line: string | null): boolean => !!line && ASKS_AMOUNT.test(line);
+export const asksAmount = (line: string | null): boolean =>
+  (line ?? "")
+    .replace(/([.!?…])\s+/g, "$1\n")
+    .split(/\n+/)
+    .some((sentence) => (sentence.includes("?") && ASKED.test(sentence.trim())) || TOLD.test(sentence));
 
 /**
  * TWO TO FOUR THINGS WORTH ASKING NEXT, from what this agent is doing.
@@ -495,6 +504,12 @@ export function chatChips(c: {
   liveBlocker: string | null | undefined;
   stopped: boolean;
   latestSymbol: string | null;
+  /**
+   * What people call that coin, where the books know it only by the end of its
+   * address ("T3139F043B88"). Null is a coin with no name to ask by, and then
+   * nothing asks about it. Left out, the symbol is its name.
+   */
+  latestCalled?: string | null;
   holding: string[];
   lastAgent: string | null;
   perTrade: number | null;
@@ -510,7 +525,8 @@ export function chatChips(c: {
   if (c.liveBlocker || c.stopped || !c.latestSymbol) {
     context.push({ label: "Why can't you trade?", message: "Why can't you trade right now?" });
   }
-  if (c.latestSymbol) context.push({ label: `Why ${c.latestSymbol}?`, message: `Why did you trade ${c.latestSymbol}?` });
+  const called = c.latestCalled === undefined ? c.latestSymbol : c.latestCalled;
+  if (called) context.push({ label: `Why ${called}?`, message: `Why did you trade ${called}?` });
   context.push(
     c.holding.length
       ? { label: "What do you hold?", message: "What do you hold, and how is it doing?" }
@@ -666,6 +682,8 @@ export function failureLine(kind: ChatFailure, facts: FailureFacts = {}): string
     case "network":
       return "I couldn't reach you just now — the connection dropped before my answer arrived. Try again.";
     case "server":
+      // More in a minute than the talk takes (lib/pace.ts): nothing is broken, and asking again at once would not help.
+      if (facts.status === 429) return SLOW_TALK;
       return `I couldn't get an answer through just now${facts.status ? ` (the server said ${facts.status})` : ""}. Try again.`;
     case "unreadable":
     default:

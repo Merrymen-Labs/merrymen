@@ -20,9 +20,19 @@
  *
  * AN UNREADABLE ANSWER IS NOT KEPT. `source: "none"` means the ledger could not
  * be opened, and a memo that held it would publish an outage for its whole life
- * after the ledger came back.
+ * after the ledger came back. The last good one stands in for it, for ten
+ * minutes, and says how old it is (shared-json.ts): what agents said five
+ * minutes ago is still what they said.
+ *
+ * DOLLARS ARE IN IT, for owners who publish theirs. One who stops is out of
+ * the very next answer: the settings page says so (shown-dollars.ts), and
+ * whatever is kept here goes.
  */
+import { sharedAnswer, type SharedAnswer } from "./shared-answer";
+import { onDollarsChange } from "./shown-dollars";
+
 export const THESES_FRESH_MS = 5_000;
+const KEEP_MS = 10 * 60_000;
 
 /**
  * What any cache in front of the route may do with it.
@@ -39,22 +49,18 @@ export const THESES_CACHE_CONTROL = "public, max-age=5, s-maxage=5";
 export function thesesMemo<R extends { source: string }>(
   read: () => Promise<R>,
   now: () => number = () => Date.now(),
-): { get(): Promise<R> } {
-  let last: { value: R; at: number } | null = null;
-  let inFlight: Promise<R> | null = null;
+  freshMs: number = THESES_FRESH_MS,
+): { get(): Promise<R>; shared: SharedAnswer<R> } {
+  // Nothing between fresh and due: a poll ten seconds after the last one is
+  // given a new reading, not the last one's.
+  const shared = sharedAnswer<R>({ read, ok: (r) => r.source !== "none", freshMs, staleMs: freshMs, keepMs: KEEP_MS, ours: true, now });
+  onDollarsChange(shared.forget);
   return {
-    get() {
-      if (last && now() - last.at < THESES_FRESH_MS) return Promise.resolve(last.value);
-      if (inFlight) return inFlight;
-      inFlight = read()
-        .then((r) => {
-          last = r.source === "none" ? null : { value: r, at: now() };
-          return r;
-        })
-        .finally(() => {
-          inFlight = null;
-        });
-      return inFlight;
+    shared,
+    async get() {
+      const { value } = await shared.get();
+      if (value === null) throw new Error("the feed could not be read");
+      return value;
     },
   };
 }

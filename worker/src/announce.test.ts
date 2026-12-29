@@ -480,10 +480,10 @@ describe("the personalised line", () => {
     for (const rule of ["not-armed", "no-executor", "real-trading-not-open", "rollout-hold", "sells-only"]) {
       const line = personalLine(rule);
       assert.match(line, /<b>Your agent, right now:<\/b> \S/, rule);
-      assert.doesNotMatch(line, /button|app\.merrymen\.dev/, rule);
+      assert.doesNotMatch(line, /button|Home|app\.merrymen\.dev/, rule);
     }
     for (const rule of ["dead-policy", "wrong-chain", "grant-too-wide", "live-not-enabled", "no-gas", "no-cash"]) {
-      assert.match(personalLine(rule), /the banner on your agent names the button\.$/, rule);
+      assert.match(personalLine(rule), /Home says what it is and has the button for it\.$/, rule);
     }
   });
 
@@ -540,7 +540,7 @@ describe("the phone-fireable trigger on the orchestrator", () => {
     // It runs on the reconcile loop, so it re-enters on every restart. The
     // per-recipient record in `announcements` is what makes that harmless —
     // without it, a redeploy loop would message everyone repeatedly.
-    assert.match(ORCH, /if \(cohortPasses === 1\) await runAnnouncementIfAsked\(\);/);
+    assert.match(ORCH, /if \(cohortPasses === 1\) await steps\.run\("the announcement", async \(\) => \{\s*await runAnnouncementIfAsked\(\);/);
     assert.match(code, /SELECT tenant FROM announcements WHERE announce_id = \$1/);
   });
 

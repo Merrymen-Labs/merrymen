@@ -24,6 +24,8 @@ export const idleChat: ChatController = {
   confirming: false,
   confirm: async () => {},
   unread: false,
+  waiting: null,
+  sawOrder: noop,
   settings: null,
   ceiling: null,
   send: async () => false,

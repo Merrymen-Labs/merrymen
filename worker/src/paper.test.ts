@@ -95,63 +95,43 @@ describe("paper fills — the loop with zero funds", () => {
 /**
  * ERC-8056 splits in the paper book.
  *
- * A Stock Token never rebases: a corporate action moves uiMultiplier() and the
- * reference price moves inversely, so value is unchanged. The paper book used to
- * store plain UI shares and skip the multiplier entirely, which meant a 2-for-1
- * split halved paper equity — and paper equity feeds the drawdown breaker, so it
- * would retire an agent over an event that cost nobody a cent.
+ * A Stock Token never rebases: a corporate action moves uiMultiplier(), and the
+ * feed's price of ONE TOKEN counts it already (read on chain: SGOV's feed stands
+ * at its price a share times its multiplier). So neither moves a book by itself.
  */
 describe("paper fills — ERC-8056 splits", () => {
   const px = (p: number) => (t: `0x${string}`) => (t === QQQ ? { priceUsd: p, stale: false } : null);
   const mul = (m: number | null) => () => m;
+  const sale: TradeIntent = { kind: "swap", target: ROUTER, sellToken: QQQ, buyToken: USDG, sellAmountRaw: 0n, notionalUsdg: 0n };
 
-  it("a 2-for-1 split leaves paper equity unchanged", () => {
-    // Buy 100 USDG of QQQ at $500, unsplit.
-    const bought = applyPaperIntent(buy(100), book(), [], {
-      ...OPTS, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(1),
-    });
-    assert.equal(bought.ok, true);
-
-    const before = paperEquityUsdg(bought.book, bought.positions, px(500), mul(1));
-    // The split: multiplier doubles, price halves. Nothing else happens.
-    const after = paperEquityUsdg(bought.book, bought.positions, px(250), mul(2));
-    assert.ok(
-      Math.abs(before - after) < 1e-6,
-      `a split must be value-neutral, got ${before} → ${after}`,
-    );
+  it("a multiplier that moves changes nothing: the price is of one token and counts it", () => {
+    const at = (m: number) => ({ ...OPTS, slippageBps: 0, priceUsdOf: px(500), multiplierOf: mul(m) });
+    const bought = applyPaperIntent(buy(100), book(), [], { ...at(1), notionalUsdg: 100 });
+    assert.equal(bought.positions[0]!.unit, 1);
+    for (const m of [1.0019, 2, 8]) assert.equal(paperEquityUsdg(bought.book, bought.positions, px(500), mul(m)), 1000, `at ${m}`);
+    const sold = applyPaperIntent(sale, bought.book, bought.positions, { ...at(8), notionalUsdg: 1000 });
+    assert.deepEqual([sold.book.cashUsdg, sold.positions.length], [1000, 0], "and it is sold for what it was marked at");
   });
 
-  it("without the multiplier, the same split would look like a 50% loss", () => {
-    // This is the OLD behaviour, kept as a test so the regression is visible
-    // rather than theoretical: omit multiplierOf and the price halving is
-    // uncompensated.
-    const bought = applyPaperIntent(buy(100), book(), [], {
-      ...OPTS, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(1),
-    });
-    const held = paperEquityUsdg(bought.book, bought.positions, px(500));
-    const naive = paperEquityUsdg(bought.book, bought.positions, px(250));
-    const posValue = held - bought.book.cashUsdg;
-    assert.ok(posValue > 0, "sanity: the position is worth something");
-    assert.ok(Math.abs(held - naive - posValue / 2) < 1e-6, "the naive read loses half the position");
+  it("a price that halves is half the holding lost, whatever the multiplier does", () => {
+    const bought = applyPaperIntent(buy(100), book(), [], { ...OPTS, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(1) });
+    const held = paperEquityUsdg(bought.book, bought.positions, px(500), mul(1)), worth = held - bought.book.cashUsdg;
+    assert.ok(worth > 0, "sanity: the position is worth something");
+    assert.ok(Math.abs(held - paperEquityUsdg(bought.book, bought.positions, px(250), mul(2)) - worth / 2) < 1e-6);
   });
 
-  it("stores split-invariant shares, so a buy after a split records half as many", () => {
-    // Post-split the price is halved, so 100 USDG buys twice the TRADEABLE
-    // shares — but the stored, multiplier-normalised count is the same as if it
-    // had been bought pre-split, which is what makes valuation stable.
-    const pre = applyPaperIntent(buy(100), book(), [], {
-      ...OPTS, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(1),
-    });
-    const post = applyPaperIntent(buy(100), book(), [], {
-      ...OPTS, notionalUsdg: 100, priceUsdOf: px(250), multiplierOf: mul(2),
-    });
-    assert.ok(
-      Math.abs(pre.positions[0]!.shares - post.positions[0]!.shares) < 1e-9,
-      "the same cash at the same real value stores the same invariant quantity",
-    );
-    // The receipt speaks in tradeable shares, which DID double.
-    assert.match(pre.receipt!, /\+0\.1980 QQQ/);
-    assert.match(post.receipt!, /\+0\.3960 QQQ/);
+  it("the same cash at the same price is the same number of tokens, whatever the multiplier stands at", () => {
+    const at = (m: number) => applyPaperIntent(buy(100), book(), [], { ...OPTS, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(m) });
+    const [one, two] = [at(1), at(2)];
+    assert.equal(one.positions[0]!.shares, two.positions[0]!.shares);
+    for (const r of [one, two]) assert.match(r.receipt!, /\+0\.1980 QQQ/);
+  });
+
+  it("a holding from before keeps its worth, and is counted at the multiplier it was first seen with", () => {
+    const old: PaperPosition[] = [{ symbol: "QQQ", token: QQQ, shares: 0.2 / 1.0019 }];
+    const more = applyPaperIntent(buy(100), book(), old, { ...OPTS, slippageBps: 0, notionalUsdg: 100, priceUsdOf: px(500), multiplierOf: mul(1.0019) });
+    assert.equal(more.positions[0]!.unit, 1.0019);
+    for (const m of [1.0019, 8]) assert.ok(Math.abs(paperEquityUsdg(more.book, more.positions, px(500), mul(m)) - 1100) < 1e-5, `at ${m}`);
   });
 
   it("sells the right quantity after a split and closes cleanly", () => {

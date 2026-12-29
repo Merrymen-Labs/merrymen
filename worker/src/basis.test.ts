@@ -93,11 +93,11 @@ describe("applyFill — weighted-average cost basis", () => {
 
 describe("basis is split-invariant (ERC-8056)", () => {
   it("a 2-for-1 split changes uiMultiplier, not rawBalance — so basis is untouched", () => {
-    // Bought 1 raw unit for $500. A split doubles uiMultiplier and halves the
-    // reference price; rawBalance (and therefore basis) does not move at all.
+    // Bought 1 raw unit for $500. A split doubles uiMultiplier and leaves the
+    // price of the token; rawBalance (and therefore basis) does not move at all.
     const b = applyFill(ZERO_BASIS, { side: "buy", qtyRaw: SHARE, cashUsdg: usdg(500) }).basis;
-    // Market value post-split is still $500 (positionValueUsdg handles the
-    // multiplier), so unrealized is still 0 — a split is not a 50% loss.
+    // Market value post-split is still $500 (every price is of one token,
+    // positions.ts), so unrealized is still 0 — a split is not a 50% loss.
     assert.equal(unrealizedUsdg(b, usdg(500)), 0n);
     assert.equal(avgCostUsdgPerUnit(b), usdg(500), "cost per RAW unit is unchanged by the split");
   });

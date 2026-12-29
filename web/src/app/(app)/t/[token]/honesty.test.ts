@@ -3,19 +3,24 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import type { Thesis } from "../../../../terminal/live";
+import { pageReadOf, type TokenPageData } from "../../../../terminal/token-page-read";
 import { seatsOf } from "../../../../terminal/token-seats";
 
 /**
- * WHAT THE TOKEN PAGE IS ALLOWED TO SAY.
+ * WHAT THE TOKEN PAGE IS ALLOWED TO SAY, and what it is told in order to say it.
  *
  * This page took a product that showed no market figures at all and gave it
  * several, which is exactly the change that invents claims. Each assertion here
  * is a sentence the page would otherwise state without evidence — most of them
  * arrived as one-line conveniences that looked like formatting choices.
  *
- * Source scans rather than renders, in the idiom the discoveries panel already
- * uses: these are properties of how the page is WRITTEN, and a render test
- * would pass on a page that had simply not hit the branch yet.
+ * What stands on the page itself is read off the drawn page now, in
+ * world/places/market/coin-page.test.ts: the fully diluted value that is never
+ * called a market cap, the reserve of a launch curve, the missing four hours,
+ * buyers against sellers, a refusal of ours before an absence of theirs, the
+ * halt, practice and estimates beside an entry price. Here is what the page
+ * stands on: what the server may put into its answer, and what one answer
+ * amounts to before anything is drawn.
  */
 
 const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -33,77 +38,8 @@ const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
 const PAGE = at("./page.tsx");
-const SCREEN = at("../../../../terminal/screens/Token.tsx");
-const FACTS = at("../../../../components/TokenFacts.tsx");
-const FACTS_CODE = code(FACTS);
-const TIMELINE = at("../../../../components/EntryTimeline.tsx");
 const READ_TOKEN = at("../../../../lib/read-token.ts");
 const MARKET = at("../../../../lib/market.ts");
-
-describe("the strip only prints figures it has", () => {
-  it("calls fully-diluted value FDV, never market cap", () => {
-    // The index substitutes FDV for market cap whenever it lacks a circulating
-    // supply, so the label is the only thing separating the two numbers.
-    assert.ok(!/Market cap/i.test(FACTS_CODE), "FDV must not be labelled market cap");
-    assert.match(FACTS, /label="FDV"/);
-  });
-
-  it("never shows an on-curve coin's reserve as depth", () => {
-    // A fresh curve reports about $4,100 of reserve while holding none of it.
-    assert.match(FACTS, /onCurve \?[\s\S]{0,120}?pre-graduation/);
-  });
-
-  it("has no 4H cell, because the index has no 4H bucket", () => {
-    // The reference product's grid reads 5M / 1H / 4H / 1D. Relabelling the
-    // six-hour bucket "4H" is a fabrication nothing downstream could detect.
-    assert.ok(!/\b4H\b/i.test(FACTS_CODE), "there is no four-hour window to show");
-    assert.ok(!/\bh4\b/.test(FACTS_CODE), "the index publishes no h4 key");
-    assert.match(FACTS, /h6: "6h"/);
-  });
-
-  it("distinguishes a token with no feed from a read that failed", () => {
-    // "no feed" is a fact about the token. A dash is a fact about us.
-    assert.match(FACTS, /const noFeed =/);
-    assert.match(FACTS, /noFeed \?[\s\S]{0,120}?no feed/);
-  });
-
-  it("checks UNREADABLE before ABSENT", () => {
-    // The same ordering the launchpad panel is pinned to. Reversed, a refused
-    // read renders as "the index has nothing", which is a claim about the
-    // market made out of our own outage.
-    const unread = FACTS.indexOf('read === "unread"');
-    const absent = FACTS.indexOf('read === "absent"');
-    assert.ok(unread > 0 && absent > 0, "both states must be handled");
-    assert.ok(unread < absent, "the unreadable case must be checked first");
-  });
-
-  it("says nothing about what the INDEX knows, only about its feeds", () => {
-    // What we hold is page one of three feeds, not the index's knowledge, so
-    // "not indexed" would be a claim we are in no position to make.
-    assert.ok(!/not indexed/i.test(FACTS_CODE));
-    assert.match(FACTS, /trending, new or top lists/);
-  });
-});
-
-describe("a proportion needs both of its numbers", () => {
-  it("renders no bar at all when either side is missing", () => {
-    assert.match(FACTS, /if \(lo === null \|\| hi === null\) return null;/);
-  });
-
-  it("guards the zero split by name", () => {
-    // lo / (lo + hi) is NaN when nothing traded, and the obvious fallback
-    // paints half the track green — an even split asserted about a window with
-    // no trades in it.
-    assert.match(FACTS, /const nothingTraded = total === 0;/);
-    assert.match(FACTS, /nothingTraded \? 0 :/);
-  });
-
-  it("refuses the dollar buy/sell split in writing", () => {
-    // Volume arrives as one scalar per window with no side attached. The
-    // refusal is recorded so the next person does not go looking for it.
-    assert.match(FACTS, /TWO BARS AND NOT THREE/);
-  });
-});
 
 describe("a halt is never guessed at", () => {
   it("market.ts does not fall back to a false paused flag", () => {
@@ -120,22 +56,25 @@ describe("a halt is never guessed at", () => {
     assert.ok(!/rialtoLiquid:[^,\n]*\?\?\s*false/.test(MARKET));
     assert.match(MARKET, /rialtoLiquid: boolean \| null;/);
   });
-
-  it("the strip asserts halted only when paused is TRUE", () => {
-    assert.match(FACTS, /stock\.paused === true/);
-    assert.ok(!/\{stock\.paused &&/.test(FACTS_CODE), "a null must not read as halted");
-  });
 });
 
-describe("the timeline says why it is empty", () => {
-  it("checks fillsRead BEFORE claiming the ledger forgot", () => {
-    // "the position is real, the trade that opened it is older than what the
-    // ledger keeps" is a positive claim about ledger RETENTION. It used to be
-    // printed whenever the list was empty, including when the query had thrown.
-    const gate = TIMELINE.indexOf("if (!fillsRead)");
-    const claim = TIMELINE.indexOf("older than what the ledger keeps");
-    assert.ok(gate > 0 && claim > 0);
-    assert.ok(gate < claim, "the unread case must be checked first");
+describe("what the page is told about who holds it", () => {
+  // RUN, NOT READ: the decision is a function now (terminal/token-page-read.ts).
+  const answer = (ledger: Partial<TokenPageData["ledger"]>): TokenPageData =>
+    ({ ledger: { symbol: "TSLA", holders: [], privateHolders: 0, fillsRead: true, ...ledger }, market: { symbolClash: false, coin: null }, evidence: null });
+
+  it("fills that were not read are a read that failed, never an empty list", () => {
+    // An empty list says that nobody holds it, or that the trade which opened a
+    // position is older than what the ledger keeps. Both are claims about the
+    // agents, and both were once made whenever the query had thrown.
+    assert.equal(pageReadOf({ ok: true, data: answer({ fillsRead: false }) }).holdersRead, "failed");
+    assert.equal(pageReadOf({ ok: false }).holdersRead, "failed");
+    const empty = pageReadOf({ ok: true, data: answer({}) });
+    assert.deepEqual([empty.holdersRead, empty.coverage], ["ok", { published: 0, total: 0 }]);
+  });
+
+  it("the clash of two names comes with the read it was found in", () => {
+    assert.equal(pageReadOf({ ok: true, data: { ...answer({}), market: { symbolClash: true, coin: null } } }).symbolClash, true);
   });
 
   it("fillsRead is set only after the query returns", () => {
@@ -148,7 +87,6 @@ describe("the timeline says why it is empty", () => {
     // A pretend fill must not look like a real one, and the price alone cannot
     // say which it is.
     assert.match(READ_TOKEN, /SELECT agent_id, created_at, fill_price_usd, basis_source/);
-    assert.match(TIMELINE, /paper \? " unsettled" : ""/);
   });
 });
 
@@ -195,7 +133,6 @@ describe("the page does not attribute words to the wrong token", () => {
     // An agent with no slug cannot be looked up at all. Printing "nothing said"
     // for it puts words in its mouth on the strength of a failed join.
     assert.deepEqual(seatsOf([holder(null), holder("robin")], [said], "TSLA", false).map((s) => s.slug), ["robin"]);
-    assert.match(SCREEN, /symbolClash &&[\s\S]{0,120}reasoning cannot be matched/);
   });
 });
 

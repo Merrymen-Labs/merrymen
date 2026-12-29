@@ -133,6 +133,7 @@ export interface OrderBody {
   symbol?: unknown;
   usdgAmount?: unknown;
   purpose?: unknown;
+  token?: unknown;
 }
 
 /** A type, not an interface, so it fits the command file's flat-scalar `args`. */
@@ -149,6 +150,13 @@ export type OrderAsked = {
    * symbol). Absent on every other order.
    */
   purpose?: "energy";
+  /**
+   * THE COIN THE OWNER WAS SHOWN, by its address in small letters. The card
+   * that names one coin sends it; an order typed by name carries none. The
+   * worker carries the order out with that coin or not at all
+   * (worker/src/order-gate.ts orderToken, anotherCoin).
+   */
+  token?: string;
   /**
    * PLACED WHILE THE AGENT WAS PRACTISING. Written by the server as it queues
    * the order (reportedPractice below), never read from a request, and only
@@ -210,6 +218,14 @@ export function readOrder(body: OrderBody): { order: OrderAsked } | { error: str
       return { error: `an energy order is a buy of ${"$" + MERRYMEN_TOKEN.symbol} and nothing else` };
     }
     order.purpose = "energy";
+  }
+  // THE COIN BY ITS ADDRESS, where the page named one. Present and not an
+  // address is refused: an order that tried to say which coin it meant is not
+  // queued as one that did not. The energy buy has one fixed token of its own
+  // and takes none.
+  else if (body.token !== undefined && body.token !== null) {
+    if (typeof body.token !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(body.token)) return { error: "that is not a coin's address" };
+    order.token = body.token.toLowerCase();
   }
   return { order };
 }
@@ -453,6 +469,13 @@ export function hostedOrderReply(
     ...(receipt ? { receipt } : {}),
   };
 }
+
+/** The store did not say who the owner's agent is. That is no sign-in that ended, and the first two say what did not happen. */
+export const AGENT_UNREAD = {
+  order: "Your agent could not be read just now. Nothing was queued. Try again in a minute.",
+  reset: "Your agent could not be read just now. Nothing was reset. Try again in a minute.",
+  look: "Your agent could not be read just now. Try again in a minute.",
+} as const;
 
 /** A ledger that could not be read, as GET answers it. */
 export const LEDGER_UNREADABLE = { status: 503, body: { error: "the ledger could not be read" } } as const;

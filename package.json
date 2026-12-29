@@ -35,7 +35,8 @@
     "!**/.env.*",
     "!**/*.test.ts",
     "!**/*.test.mjs",
-    "!worker/src/perps/fixtures"
+    "!worker/src/perps/fixtures",
+    "!worker/rehearse"
   ],
   "scripts": {
     "onboard": "node cli/bin.mjs onboard",
@@ -55,6 +56,8 @@
     "start:web": "cd web && next start -H 0.0.0.0 -p ${PORT:-3100}",
     "start:orchestrator": "node --import tsx worker/src/orchestrator.ts",
     "start:recovery-replies": "node --import tsx worker/src/recovery-replies.ts",
+    "start:finder": "node --import tsx worker/src/finder/main.ts",
+    "rehearse:buy": "tsx worker/rehearse/main.ts",
     "prepare": "node cli/build.mjs",
     "prepublishOnly": "node cli/publish-guard.mjs",
     "pack:release": "node sdk/build.mjs && node cli/prepublish.mjs && node cli/pack-runtime.mjs",

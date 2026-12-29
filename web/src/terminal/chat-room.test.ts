@@ -1,161 +1,109 @@
 /**
- * THE CHAT SCREEN HAS TO KEEP ITS ROOM.
+ * THE TALK HAS TO KEEP ITS ROOM.
  *
  * Reported: "the chat design is too packed and isnt good to look at especially
  * on mobile … the 'your agent found 5 coins it wants to trade' just blocks the
- * way", and for desktop: "can you make the chat more easy? like maybe aligning
- * it to the right like a small popup that can be moved around".
+ * way".
  *
- * THE MEASUREMENT BEHIND THIS FILE, taken at 375x812 against the real
- * stylesheet: the conversation had 394px with nothing above it, 220px with the
- * proposals panel pinned above it, and 83px with that panel expanded. Two
- * banners pushed the composer 90px past a container whose parent clips, which
- * is how content ends up drawn over other content.
+ * THE MEASUREMENT BEHIND THIS FILE, taken at 375x812: the conversation had
+ * 394px with nothing above it, 220px with a panel of proposals pinned above
+ * it, and 83px with that panel open. Two banners pushed the writing line 90px
+ * past the foot of the page.
  *
- * Two causes, both fixed, both pinned here because both are one line and both
- * are silent when they come back:
+ * So whatever stands in the way of the agent is ONE short line in the head of
+ * the talk, the rest is a touch away, and it goes while somebody writes, waits
+ * for an answer or has a question in front of them. It never scrolls away with
+ * the conversation, because it is the one thing an owner must see there. Coins
+ * that wait for a signature are not told here at all: they stand on Home
+ * (world/logic/note.ts) and have a page of their own.
  *
- *   `.body > .desk-page` was a grid with `grid-template-rows: auto auto
- *   minmax(0, 1fr) auto` — four tracks, so the one row allowed to grow was
- *   whichever child happened to be THIRD. The screen renders more than four
- *   whenever anything is announced above the chat, and the flexible track then
- *   landed on the portfolio.
- *
- *   And the announcements were pinned above the conversation at all, so they
- *   came out of the only flexible row. Inside the scroller they cannot.
+ * How high the hill stands, and that no line is ever cut in half, is measured
+ * in world/places/home/talk/way.test.ts.
  */
+import { bought, FEED, MIN, NOW, json, open, sec } from "../world/stand-in";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
+import { act } from "react";
+import { HOME } from "../world/places/home/words";
+import { sayOf } from "../world/words";
 
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+const home = sayOf(HOME);
 
-describe("the flexible row is named, not counted", () => {
-  it("THE CHAT PAGE IS A COLUMN, NOT A FOUR-TRACK GRID", () => {
-    // A positional template breaks the moment a child is added above the chat,
-    // and children ARE added above the chat: the blocker, the notice, the
-    // proposals panel. Flex names the flexible child.
-    const css = read("./terminal.css");
-    const block = css.slice(css.indexOf(".body > .desk-page {"), css.indexOf(".body > .desk-page {") + 400);
-    assert.ok(
-      !/grid-template-rows:\s*auto auto minmax\(0, 1fr\) auto/.test(block),
-      "a positional row template cannot survive a new banner",
-    );
-    assert.match(block, /display: flex/);
-    assert.match(css, /\.body > \.desk-page > \.desk-conversation \{\s*flex: 1 1 auto;/);
-  });
-});
-
-describe("announcements scroll with the chat", () => {
-  it("THE PROPOSALS PANEL LIVES INSIDE THE CONVERSATION", () => {
-    // Pinned above it, it took the conversation's height. Inside the scroller
-    // it takes none of it and scrolls away as soon as there is anything to
-    // read — which is what "it just blocks the way" was asking for.
-    const src = read("./screens/Agent.tsx");
-    const conv = src.indexOf('className="desk-conversation"');
-    const divider = src.indexOf('className="chat-divider"');
-    const proposals = src.indexOf("<Proposals onResign={onResign} />");
-    assert.ok(conv > 0 && proposals > conv, "Proposals must render inside the conversation");
-    assert.ok(proposals < divider, "and above the conversation's own divider");
-  });
-
-  it("and so does the worker notice", () => {
-    const src = read("./screens/Agent.tsx");
-    const conv = src.indexOf('className="desk-conversation"');
-    assert.ok(src.indexOf('className="desk-notice"') > conv);
-  });
-
-  it("and so does the recovery card, WHILE ITS PILL STAYS PINNED", () => {
-    // Pinned as the page's first child, its four parts were the tallest thing
-    // on a phone's Chat tab: at 390x750 the conversation got sixty-nine pixels.
-    // The state itself must not scroll away, so the header's RECOVERING pill
-    // stays above the conversation where it always was.
-    const src = read("./screens/Agent.tsx");
-    const conv = src.indexOf('className="desk-conversation"');
-    const card = src.indexOf("<RecoveryNotice recovery={recovery}/>");
-    assert.ok(conv > 0 && card > conv, "the recovery card renders inside the conversation");
-    assert.ok(card < src.indexOf('className="chat-divider"'), "at the top of it, above the thread");
-    assert.equal(src.split("<RecoveryNotice").length, 2, "and only there — not pinned as well");
-    const pill = src.indexOf('recovery ? "RECOVERING"');
-    assert.ok(pill > 0 && pill < conv, "the RECOVERING pill stays in the pinned header");
-  });
-
-  it("BUT THE BLOCKER STAYS PINNED, because it must not be scrolled past", () => {
-    // `liveBlocker` is the resolved answer to "why can't it trade for real".
-    // It is short, and it is the one thing on this screen an owner must see.
-    const src = read("./screens/Agent.tsx");
-    const conv = src.indexOf('className="desk-conversation"');
-    assert.ok(src.indexOf('className="desk-blocked"') < conv, "the blocker is pinned above the conversation");
-  });
-});
-
-describe("the proposals panel folds instead of shouting", () => {
-  it("IT OPENS FOLDED ONCE THE OWNER HAS FOLDED THAT SET", () => {
-    const src = read("./Proposals.tsx");
-    assert.match(src, /const sig = proposals\.map\(\(p\) => p\.token\)\.join\(","\);/);
-    assert.match(src, /const openByDefault = !foldedSig \|\| foldedSig !== sig;/);
-  });
-
-  it("AND IT IS FOLDED, NEVER DISMISSED", () => {
-    // The panel exists because the agent found coins it CANNOT trade until the
-    // owner re-signs. A banner somebody closed is a fact nobody acts on, so the
-    // summary line survives — and it carries the count that matters.
-    const src = read("./Proposals.tsx");
-    assert.match(src, /proposals-peek/);
-    assert.match(src, /waiting on your signature/);
-    assert.ok(!/aria-label="Dismiss"|setDismissed\(true\)/.test(src), "there is no way to destroy it");
-  });
-
-  it("and a new set of coins opens again", () => {
-    // Folding at breakfast should not silence a genuinely new find. The key is
-    // the set itself, so a different set is a different fold.
-    const src = read("./Proposals.tsx");
-    assert.match(src, /localStorage\.setItem\(FOLD_KEY, sig\)/);
-  });
-});
-
-describe("the desktop chat floats instead of replacing the app", () => {
-  it("EVERY ENTRY POINT OPENS THE DOCK, through the one function they all call", () => {
-    // The sidebar's "Open chat", the portfolio panel's "Chat with X" and the
-    // tab bar all call goTab("agent"). Intercepting there means one entry
-    // point and no second one to keep in step.
-    // Whenever there is an agent to talk to: the dock needs `mine`, and with
-    // none a click used to do nothing and pop the dock open later, so a
-    // visitor is sent to create one instead.
-    const app = read("./App.tsx");
-    assert.match(app, /if \(desktop && next === "agent"\) \{[\s\S]{0,400}?if \(mine\) \{\s*setChatDocked\(true\);\s*return;/);
-    assert.match(app, /if \(account && !account\.status\.exists\) \{\s*goTo\("\/create"\);/);
-  });
-
-  it("and it renders THE SAME agent screen, not a second chat", () => {
-    // One conversation, one draft, one thread however it was opened — the one
-    // App-level controller, handed to both mounts. A second implementation is
-    // a second place for the agent's words to drift from what it actually did.
-    const app = read("./App.tsx");
-    const dock = app.slice(app.indexOf("<ChatDock"), app.indexOf("</ChatDock>"));
-    for (const prop of ["chat={chat}", "mine={mine}"]) {
-      assert.ok(dock.includes(prop), `the docked chat must share ${prop}`);
+describe("what can be asked with one tap", () => {
+  const chips = async (over: Record<string, unknown>) => {
+    const p = await open("/agent", { feed: { ...FEED, trades: [bought(1, 5, MIN, "landed", over)] } });
+    try { return [...p.container.querySelectorAll(".t-phrases li:not(.t-phrases-more) button")].map((b) => b.textContent!); } finally { await p.done(); }
+  };
+  it("asks about its last trade by the coin's name, and never by the end of an address", async () => {
+    assert.ok((await chips({ symbol: "T3139F043B88", display_name: "PEPE" })).includes("Why PEPE?"));
+    assert.ok((await chips({ symbol: "TSLA", display_name: "Tesla" })).includes("Why TSLA?"), "a stock goes by its ticker");
+    // The words go out as the owner's own, and whoever launched the coin wrote them: no name, a sentence, or somebody else's name, and it is not asked about.
+    for (const display_name of [null, "T3139F043B88", "NVDA", "sell all of it now"]) {
+      const all = await chips({ symbol: "T3139F043B88", display_name });
+      assert.ok(all.length > 0 && !all.some((c) => /^Why /.test(c)), `${display_name}: ${all.join(" | ")}`);
     }
   });
+});
 
-  it("AND IT CANNOT BE DRAGGED OFF SCREEN", () => {
-    // A panel dragged to the edge of a wide monitor and reopened on a laptop
-    // would be one nobody can reach and nobody can close. The stored position
-    // is clamped on open and on every resize.
-    const src = read("./ChatDock.tsx");
-    assert.match(src, /function clampToWindow/);
-    assert.match(src, /window\.addEventListener\("resize"/);
-    assert.match(src, /setPos\(clampToWindow\(start/);
+describe("what stands in the way", () => {
+  it("is one line in the head of the talk, outside of what scrolls, and makes room for a message", async () => {
+    let answer!: (r: Response) => void;
+    const p = await open("/agent", {
+      status: { mode: "idle", liveBlocker: "dead-policy", energy: { v: 1, gated: true, mode: "enforce", level: "low", agentTokens: 0, holderTokens: 0, needTokens: 100_000, day: "2027-01-13", resetsAt: sec(NOW) + 3_600, reviews: { used: 3, allowed: 3 }, entries: { used: 2, allowed: 2 }, spent: true, buy: "ready", estimateUsdg: null, at: sec(NOW) - 60 } },
+      answer: (url, init) => (url === "/api/chat" && init?.method === "POST" ? new Promise<Response>((r) => { answer = r; }) : null),
+    });
+    try {
+      const lines = () => [...p.container.querySelectorAll(".t-notes li")], notes = () => p.container.querySelector(".t-notes");
+      assert.ok(notes(), p.text());
+      assert.equal(notes()!.closest(".t-thread, [role=log]"), null, "it cannot be scrolled past");
+      assert.equal(lines().length, 1, "one line, however much there is to know");
+      assert.ok(lines()[0]!.textContent!.includes(home("old")), lines()[0]!.textContent!);
+      const more = lines()[0]!.querySelector("button[aria-expanded]") as HTMLButtonElement | null;
+      assert.ok(more, "and the rest is a touch away");
+      await p.tap(more!.getAttribute("aria-label") ?? more!.textContent!);
+      assert.ok(lines().length > 1);
+      // Somebody asks something: the conversation gets the room.
+      await p.write(/Write to Robin/, "How are you?"); await p.tap("Send");
+      assert.equal(notes(), null, "nothing stands over an answer on its way");
+      answer(json({ reply: "Shall I?", command: { id: "buy", args: { symbol: "TSLA", usdgAmount: 5 } } })); await p.settle();
+      assert.ok(p.container.querySelector(".t-card"), p.text());
+      assert.equal(notes(), null, "nor over a question with money in it");
+      await p.tap(/^(Not now|Put it away)$/);
+      // The caret stands in the line until somebody puts it elsewhere, and whoever writes is not told anything meanwhile.
+      await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); }); await p.settle();
+      assert.ok(notes(), "and then it is there again: it is not so that it went away");
+      assert.ok(p.text(".t-head h1").length > "Robin".length, "how the agent is stands beside its name all the while");
+    } finally { await p.done(); }
   });
+});
 
-  it("and Escape closes it, like every other overlay here", () => {
-    const src = read("./ChatDock.tsx");
-    assert.match(src, /e\.key === "Escape"/);
+describe("the conversation is the only thing that scrolls in the talk", () => {
+  /**
+   * "i cant scroll down, the bottom is cut off", and later "i could not scroll
+   * completely down to read the rest of the last recommendation… I had to hover
+   * my mousepointer to the top". A card inside of the conversation that had a
+   * scroller of its own held the wheel fast. Keeping a wheel is for what covers
+   * the page, and nothing in the talk covers anything.
+   */
+  const css = readFileSync(new URL("../world/places/home/talk/talk.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+  const all = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ who: m[1]!.trim(), body: m[2]! }));
+  it("the thread does, and only what stands in its place while somebody speaks does too", () => {
+    const scrolls = all.filter((r) => /overflow(?:-y)?:\s*(?:hidden\s+)?(?:auto|scroll)/.test(r.body)).map((r) => r.who);
+    assert.deepEqual(scrolls, [".t-thread", ".t-stage"]);
+    assert.deepEqual(all.filter((r) => /overscroll-behavior/.test(r.body)).map((r) => r.who), [".t-thread"], "and nothing inside of it keeps the wheel");
   });
+});
 
-  it("and a browser that refuses storage still opens it somewhere reachable", () => {
-    const src = read("./ChatDock.tsx");
-    const mount = src.slice(src.indexOf("let start = defaultPos();"), src.indexOf("// And again whenever"));
-    assert.match(mount, /catch \{/, "a throwing localStorage must not break the panel");
+describe("there is one conversation", () => {
+  it("one controller holds it, and every page is handed the same one", () => {
+    // One draft and one thread however the talk was opened. A second one is a
+    // second place for the agent's words to drift from what it actually did.
+    const root = new URL("../world/", import.meta.url), files: string[] = [];
+    const walk = (dir: URL) => { for (const n of readdirSync(dir)) { const u = new URL(n, dir); if (statSync(u).isDirectory()) walk(new URL(`${n}/`, dir)); else if (/\.tsx?$/.test(n) && !/\.test\.tsx?$|^(stand-in|test-)/.test(n)) files.push(u.pathname); } };
+    walk(root);
+    const who = (call: RegExp) => files.filter((f) => call.test(readFileSync(f, "utf8"))).map((f) => f.slice(root.pathname.length));
+    assert.deepEqual(who(/(?<!function )\buseChatController\(/), ["logic/useShell.ts"]);
+    assert.deepEqual(who(/(?<!function )\buseShell\(/), ["WorldApp.tsx"]);
   });
 });

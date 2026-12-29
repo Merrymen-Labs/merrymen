@@ -1,18 +1,19 @@
+/**
+ * WHAT A FIGURE ABOUT AN AGENT MAY SAY, from the answer of /api/leaderboard to
+ * the words of a row: a measured value and return, paper apart from live, a
+ * private book without its dollars, and nothing made up where nothing was read.
+ * The agents go through the real wire mapping and the row's own words, as on
+ * the page. The pages are read in world/places/agents/{ranking,returns}.test.ts.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { JSDOM } from "jsdom";
-import { autonomyOf } from "@merrymen/core";
-import { loadLive, type LiveAgent, type LiveMine } from "./live";
-import { Board } from "./screens/Board";
-import { DesktopSidebar } from "./Desktop";
+import { loadLive, type LiveAgent } from "./live";
+import { boardOrder } from "./board-order";
 import { performanceOf, type AgentPerformance } from "./agent-performance";
+import { rankOf, retiredOf } from "@/world/logic/board-rows";
 import type { OwnFigures } from "@/lib/read-agent";
 import { fullDateTime } from "@/lib/format";
 
-(globalThis as unknown as { React: typeof React }).React = React;
-const noop = () => {};
 const performance = (over: Partial<AgentPerformance> = {}): AgentPerformance => ({
   book: "live", equityUsdg: 1125, equityAt: 1_790_000_100, pnlUsdg: 125,
   pnlBps: 1250, pnlAt: 1_790_000_100, publicBook: true, gasComplete: true, held: false, ...over,
@@ -31,13 +32,13 @@ async function read(rows: Record<string, unknown>[]) {
   finally { globalThis.fetch = original; }
 }
 
-function board(agents: LiveAgent[], preview = false) {
-  return new JSDOM(renderToStaticMarkup(React.createElement(Board, {
-    agents, preview, theses: [], mine: null, onProfile: noop, onDesk: noop,
-  }))).window.document;
+/** Every row of the ranking by the name of its agent, as the page is handed it. */
+function board(agents: LiveAgent[], nowSec = 1_790_000_160) {
+  const rows = new Map(boardOrder(agents).map((r) => [r.agent.name, rankOf(r, nowSec)]));
+  return (name: string) => { const row = rows.get(name); assert.ok(row, `${name} is not listed`); return row; };
 }
 
-test("the real leaderboard mapping renders current value and measured P&L, with paper distinct from live", async () => {
+test("the real leaderboard mapping gives current value and measured P&L, with paper distinct from live", async () => {
   const live = await read([
     row("Gain"),
     row("Loss", { performance: performance({ equityUsdg: 975, pnlUsdg: -25, pnlBps: -250 }) }),
@@ -46,25 +47,15 @@ test("the real leaderboard mapping renders current value and measured P&L, with 
       performance: performance({ book: "paper", equityUsdg: 999.961086, pnlUsdg: -0.038914, pnlBps: -0.38914, gasComplete: null }) }),
     row("Zero", { performance: performance({ equityUsdg: 0, pnlUsdg: 0, pnlBps: 0 }) }),
   ]);
-  for (const preview of [false, true]) {
-    const doc = board(live.agents, preview);
-    const rows = [...doc.querySelectorAll(".rank")];
-    const gain = rows.find(r => r.textContent!.includes("Gain"))!;
-    assert.equal(gain.querySelector(".rank-have")!.textContent, "$1,125.00");
-    assert.equal(gain.querySelector(".chg")!.textContent, "+12.5%");
-    assert.equal(gain.querySelector(".rank-pnl")!.textContent, "+$125.00 P&L");
-    const loss = rows.find(r => r.textContent!.includes("Loss"))!;
-    assert.equal(loss.querySelector(".chg")!.textContent, "−2.5%");
-    assert.equal(loss.querySelector(".rank-pnl")!.textContent, "−$25.00 P&L");
-    const julian = rows.find(r => r.textContent!.includes("Julian"))!;
-    assert.equal(julian.querySelector(".chg")!.textContent, "−0.0039%");
-    assert.equal(julian.querySelector(".rank-book")!.textContent, "Paper");
-    assert.equal(julian.querySelector(".n")!.textContent, "—", "paper return does not give a live rank");
-    const zero = rows.find(r => r.textContent!.includes("Zero"))!;
-    assert.equal(zero.querySelector(".rank-have")!.textContent, "$0.00");
-    assert.equal(zero.querySelector(".chg")!.textContent, "0.0%");
-    assert.equal(zero.querySelector(".chg")!.className, "chg ", "a measured zero has no gain/loss direction");
-  }
+  const of = board(live.agents);
+  const said = (name: string) => { const r = of(name); return [r.performance.value, r.words, r.performance.pnl]; };
+  assert.deepEqual(said("Gain"), ["$1,125.00", "+12.5%", "+$125.00"]);
+  assert.deepEqual(said("Loss"), ["$975.00", "−2.5%", "−$25.00"]);
+  assert.equal(of("Julian").words, "−0.0039%");
+  assert.equal(of("Julian").performance.bookLabel, "Paper");
+  assert.equal(of("Julian").place, "—", "paper return does not give a live rank");
+  assert.deepEqual(said("Zero").slice(0, 2), ["$0.00", "0.0%"]);
+  assert.equal(of("Zero").displayedReturn, 0, "a measured zero is a figure, with no gain/loss direction");
 });
 
 test("private, unknown, held and older-server data do not manufacture an amount or fall back to a legacy return", async () => {
@@ -79,54 +70,24 @@ test("private, unknown, held and older-server data do not manufacture an amount 
   ]);
   assert.equal(live.agents[0]!.performance!.equityUsdg, null, "private dollars are discarded at the mapping boundary");
   assert.equal(live.agents[0]!.performance!.pnlUsdg, null);
-  const doc = board(live.agents);
-  const rows = [...doc.querySelectorAll(".rank")];
-  const privateRow = rows.find(r => r.textContent!.includes("Private"))!;
-  assert.equal(privateRow.querySelector(".rank-have")!.textContent, "Private");
-  assert.equal(privateRow.querySelector(".rank-pnl"), null);
-  assert.doesNotMatch(privateRow.outerHTML, /9876|5432/);
-  const unknown = rows.find(r => r.textContent!.includes("Unknown"))!;
-  assert.equal(unknown.querySelector(".rank-have")!.textContent, "—");
-  assert.equal(unknown.querySelector(".chg")!.textContent, "Awaiting valuation");
-  assert.doesNotMatch(unknown.textContent!, /99\.0%|0\.0%|\$0\.00/);
-  const held = rows.find(r => r.textContent!.includes("Held"))!;
-  assert.equal(held.querySelector(".rank-book")!.textContent, "Live", "pending is in the title, not under the figure");
-  const title = held.querySelector(".rank-value")!.getAttribute("title")!;
-  assert.match(title, /Valued .*P&L measured .*pending reconciliation/);
-  const gas = rows.find(r => r.textContent!.includes("Gas"))!;
-  assert.equal(gas.querySelector(".chg")!.textContent, "Awaiting valuation");
-  assert.doesNotMatch(gas.textContent!, /Gas accounting/);
+  const of = board(live.agents);
+  assert.deepEqual([of("Private").performance.value, of("Private").performance.pnl, of("Private").words], ["Private", null, "+12.5%"]);
+  assert.doesNotMatch(JSON.stringify(of("Private")), /9876|5432/);
+  assert.deepEqual([of("Unknown").performance.value, of("Unknown").words], ["—", "Awaiting valuation"]);
+  assert.doesNotMatch(JSON.stringify([of("Unknown").words, of("Unknown").performance]), /99\.0%|0\.0%|\$0\.00/);
+  assert.equal(of("Held").performance.bookLabel, "Live", "pending is in what stands behind the figure, not under it");
+  assert.match(of("Held").performance.title, /Valued .*P&L measured .*pending reconciliation/);
+  assert.equal(of("Gas").words, "Awaiting valuation");
   // A withheld return says the server's reason, not "awaiting".
-  assert.equal(rows.find(r => r.textContent!.includes("Nodeposit"))!.querySelector(".chg")!.textContent, "no deposit");
+  assert.equal(of("Nodeposit").words, "no deposit");
   // A return with some gas off the record is printed, marked approximate.
-  const approx = rows.find(r => r.textContent!.includes("Approx"))!;
-  assert.equal(approx.querySelector(".chg")!.textContent, "≈ +12.5%");
-  assert.match(approx.querySelector(".rank-pnl")!.textContent!, /^≈ \+\$12\.50 P&L$/);
-  assert.equal(approx.querySelector(".n")!.textContent, "—", "an approximate return is never ranked");
-  const legacy = rows.find(r => r.textContent!.includes("Legacy"))!;
-  assert.equal(legacy.querySelector(".rank-have")!.textContent, "—", "the old curve is never reused as current equity");
-  assert.equal(legacy.querySelector(".chg")!.textContent, "+0.3%");
+  assert.deepEqual([of("Approx").words, of("Approx").performance.pnl], ["≈ +12.5%", "≈ +$12.50"]);
+  assert.equal(of("Approx").place, "—", "an approximate return is never ranked");
+  assert.equal(of("Legacy").performance.value, "—", "the old curve is never reused as current equity");
+  assert.equal(of("Legacy").words, "+0.3%");
 });
 
-test("desktop discovery cards keep the same value, precise return and private-dollar boundary", async () => {
-  const { agents } = await read([
-    row("Julian", { performance: performance({ book: "paper", pnlBps: -0.38914, pnlUsdg: -0.038914 }) }),
-    row("Private", { performance: performance({ publicBook: false, equityUsdg: 9876, pnlUsdg: 5432 }) }),
-  ]);
-  const mine: LiveMine = { name: "Mine", slug: "mine", handle: null, owner: "you", mode: null, equity: null, glance: { id: "custom", label: "" },
-    autonomy: autonomyOf({ mode: null, liveBlocker: null }), moves: [], thesis: null, chg24: null };
-  const html = renderToStaticMarkup(React.createElement(DesktopSidebar, {
-    agents, mine, tokens: [], theses: [], screen: { kind: "tab", tab: "home" }, section: "agents", onSection: noop,
-    onScreen: noop, onTab: noop, reads: { market: "ok", board: "ok", theses: "ok", discoveries: "ok", mine: "ok" },
-  }));
-  const doc = new JSDOM(html).window.document;
-  const cards = [...doc.querySelectorAll(".sidebar-agent-performance")];
-  assert.match(cards[0]!.textContent!, /\$1,125\.00Paper−0\.0039%−\$0\.04 P&L/);
-  assert.match(cards[1]!.textContent!, /PrivateLive\+12\.5%/);
-  assert.doesNotMatch(cards[1]!.outerHTML, /9876|5432|\$/);
-});
-
-test("retired accounts are listed under their count with their frozen final returns, private dollars withheld", async () => {
+test("retired accounts keep their frozen final returns, private dollars withheld", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async input => new Response(JSON.stringify(String(input).includes("/api/leaderboard")
     ? { source: "sqlite", agents: [row("Alive")], retired: 3, retiredAgents: [
@@ -138,19 +99,8 @@ test("retired accounts are listed under their count with their frozen final retu
   let live;
   try { live = await loadLive(); } finally { globalThis.fetch = original; }
   assert.equal(live.retiredAgents.length, 3);
-  const doc = new JSDOM(renderToStaticMarkup(React.createElement(Board, {
-    agents: live.agents, retired: live.retired, retiredAgents: live.retiredAgents,
-    theses: [], mine: null, onProfile: noop, onDesk: noop,
-  }))).window.document;
-  assert.match(doc.querySelector(".board-retired summary")!.textContent!, /Retired accounts \(3\)/);
-  const rows = [...doc.querySelectorAll(".board-retired-list .rank")];
-  assert.equal(rows.length, 3);
-  assert.equal(rows[0]!.querySelector(".chg")!.textContent, "≈ +4.2%");
-  assert.match(rows[0]!.querySelector(".rank-pnl")!.textContent!, /≈ \+\$4\.20 P&L/);
-  assert.equal(rows[1]!.querySelector(".chg")!.textContent, "−1.5%");
-  assert.equal(rows[1]!.querySelector(".rank-pnl"), null);
-  assert.equal(rows[1]!.querySelector("button")!.hasAttribute("disabled"), true, "an unlinked account has no profile");
-  assert.equal(rows[2]!.querySelector(".chg")!.textContent, "No trades");
+  const said = live.retiredAgents.map((r) => { const line = retiredOf(r); return [line.words, line.pnl, line.trades]; });
+  assert.deepEqual(said, [["≈ +4.2%", "≈ +$4.20", "7 trades"], ["−1.5%", null, "2 paper trades"], ["No trades", null, "No trades"]]);
 });
 
 test("a malformed performance field stays unavailable rather than coercing empty data into zero", async () => {
@@ -158,11 +108,10 @@ test("a malformed performance field stays unavailable rather than coercing empty
     book: "live", publicBook: true, pnlBps: "", equityUsdg: "0", pnlUsdg: null,
     equityAt: 1e20, pnlAt: -1, gasComplete: null, held: false,
   } })]);
-  const doc = board(agents);
-  assert.equal(doc.querySelector(".rank-have")!.textContent, "—");
-  assert.equal(doc.querySelector(".chg")!.textContent, "Awaiting valuation");
-  assert.match(doc.querySelector(".rank-value")!.getAttribute("title")!, /Valuation time unavailable.*Measured P&L unavailable/);
-  assert.doesNotMatch(doc.body.textContent!, /99\.0%|0\.0%|\$0\.00/);
+  const { performance: figure, words } = board(agents)("Malformed");
+  assert.deepEqual([figure.value, words], ["—", "Awaiting valuation"]);
+  assert.match(figure.title, /Valuation time unavailable.*Measured P&L unavailable/);
+  assert.doesNotMatch(JSON.stringify([figure, words]), /99\.0%|0\.0%|\$0\.00/);
 });
 
 test("a row silent since the recovery hold is stamped by nothing but its own facts: when it was last valued, and nothing about expiry", async () => {
@@ -175,18 +124,15 @@ test("a row silent since the recovery hold is stamped by nothing but its own fac
     row("Unvalued", { mode: "paper", notRunning: true, performance: undefined, pnlBps: null }),
     row("Running"),
   ]);
-  for (const preview of [false, true]) {
-    const doc = board(agents, preview);
-    const rows = [...doc.querySelectorAll(".rank")];
-    for (const r of rows) assert.doesNotMatch(r.textContent!, /Not running|Last valued/);
-    const quiet = rows.find(r => r.textContent!.includes("Quiet"))!;
-    assert.match(quiet.querySelector(".rank-value")!.getAttribute("title")!, /^Paper portfolio\. Valued \S/, "when it was last measured stays on the row");
-    assert.equal(quiet.querySelector(".rank-have")!.textContent, "Private", "a private book stays private");
-    // An idle row the board lists is said to be inactive, as it was before the hold.
-    const flagged = rows.find(r => r.textContent!.includes("Flagged"))!;
-    assert.ok([...flagged.querySelectorAll(".tag")].some(t => t.textContent === "Inactive"));
-    assert.doesNotMatch(rows.find(r => r.textContent!.includes("Unvalued"))!.querySelector(".rank-value")!.getAttribute("title")!, /Valued \S/, "no time is invented for an unvalued book");
-    assert.doesNotMatch(doc.body.textContent!, /expire|re-?sign|renew/i);
+  const of = board(agents);
+  assert.match(of("Quiet").performance.title, /^Paper portfolio\. Valued \S/, "when it was last measured stays with the row");
+  assert.equal(of("Quiet").performance.value, "Private", "a private book stays private");
+  // An idle row the board lists is said to be inactive, as it was before the hold.
+  assert.deepEqual(["Quiet", "Flagged", "Unvalued", "Running"].map((name) => of(name).stamp), [null, "Inactive", "Paper", null]);
+  assert.doesNotMatch(of("Unvalued").performance.title, /Valued \S/, "no time is invented for an unvalued book");
+  for (const name of ["Quiet", "Flagged", "Unvalued", "Running"]) {
+    const { words, stamp, performance: figure } = of(name);
+    assert.doesNotMatch(JSON.stringify([words, stamp, figure]), /Not running|expire|re-?sign|renew/i);
   }
 });
 

@@ -568,7 +568,7 @@ describe("one predicate for history", () => {
   it("registerLedgerSource refuses on sharedLedgerHistory itself, so the two can never disagree", () => {
     const src = readFileSync(new URL("./ledger-import.ts", import.meta.url), "utf8");
     const body = src.slice(src.indexOf("export async function registerLedgerSource("));
-    assert.match(body, /if \(await sharedLedgerHistory\(db, tenant, account\) !== null\) throw refuse\(\);/);
+    assert.match(body, /if \(await sharedLedgerHistory\(db, tenant, account\) !== null\) throw refuse\("no-receipt"\);/);
     assert.doesNotMatch(body.slice(0, body.indexOf("\n}\n")), /FROM paper_checkpoints|FROM mirror_state/, "no second copy of the predicate");
   });
 

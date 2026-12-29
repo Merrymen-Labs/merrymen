@@ -26,7 +26,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { readPoolEvidence, summarizeEvidence, EVIDENCE_BUDGET_MS, type EvidenceRead, type PriceBar, type MarketTrade } from "./pool-evidence";
+import { evidenceBudgetMs, readPoolEvidence, summarizeEvidence, EVIDENCE_BUDGET_MS, EVIDENCE_BUDGET_PUBLIC_MS, type EvidenceRead, type PriceBar, type MarketTrade } from "./pool-evidence";
 import { fetchGeckoPoolsResult, resetGeckoFeedsForTest } from "./geckoterminal";
 import type { FeedClock } from "./fleet-feed-cache";
 
@@ -240,5 +240,34 @@ describe("a leg past its budget gives up its place in the lane", () => {
     assert.equal(c.trades.failed, false);
     assert.deepEqual(asked.slice(-2), [{ leg: "0x33:candles", at: 7000 }, { leg: "0x33:trades", at: 10_000 }]);
     assert.ok(asked.slice(-2).every((r) => r.at - 7000 < EVIDENCE_BUDGET_MS));
+  });
+
+  it("on the public index a review waits long enough for its candles and its trades, a page of the tape between them", async () => {
+    const vc = virtualClock();
+    resetGeckoFeedsForTest(vc.clock);
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const asked: { source: string; leg: string; at: number }[] = [];
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = new URL(String(input)), paid = url.hostname === "pro-api.coingecko.com";
+        const leg = url.pathname.endsWith("/trades") ? "trades" : url.pathname.includes("/ohlcv/") ? "candles" : "tape";
+        asked.push({ source: paid ? "paid" : "public", leg, at: vc.now() });
+        if (paid) return new Response(JSON.stringify({ status: { error_code: 10005 } }), { status: 401 });
+        if (leg === "candles") return Response.json({ data: { attributes: { ohlcv_list: [] } }, meta: { base: { address: url.searchParams.get("token") } } });
+        return Response.json({ data: [] });
+      }) as typeof globalThis.fetch;
+      const pool = (n: string) => `0x${n.repeat(40)}`, token = `0x${"b".repeat(40)}`;
+      assert.equal(evidenceBudgetMs(), EVIDENCE_BUDGET_MS, "with a key, the paid pace is expected");
+      await vc.run(readPoolEvidence(pool("4"), token));
+      assert.equal(evidenceBudgetMs(), EVIDENCE_BUDGET_PUBLIC_MS, "the last answer came from the public one");
+
+      const [b] = await vc.run(Promise.all([readPoolEvidence(pool("5"), token, evidenceBudgetMs()), fetchGeckoPoolsResult("trending_pools")]));
+      assert.equal(b.candles.failed, false);
+      assert.equal(b.trades.failed, false);
+      assert.equal(b.candles.provider, "geckoterminal-public");
+      const free = asked.filter(a => a.source === "public").map(a => a.at);
+      assert.ok(free.length >= 4 && free.every((at, i) => i === 0 || at - free[i - 1]! >= 6500), "and the public index is never asked faster than it allows");
+    } finally { console.warn = warn; }
   });
 });

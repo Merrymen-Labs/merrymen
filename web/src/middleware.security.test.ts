@@ -112,7 +112,7 @@ test("dotted application paths and unknown documents match middleware and receiv
     assert.equal(unstable_doesMiddlewareMatch({ config: middlewareConfig, nextConfig, url }), true, pathname);
     assert.match(middleware(request(url, {}, "GET")).headers.get("content-security-policy") ?? "", /script-src [^;]*'nonce-/, pathname);
   }
-  for (const pathname of ["/sw.js", "/fonts/Inter-latin.woff2", "/sdk/merrymen-browser.js", "/offline.html"]) {
+  for (const pathname of ["/sw.js", "/fonts/NotoSansThai-thai.woff2", "/sdk/merrymen-browser.js", "/offline.html"]) {
     assert.equal(middleware(request(`http://localhost:3100${pathname}`, {}, "GET")).headers.get("content-security-policy"), null, pathname);
   }
 });

@@ -176,17 +176,16 @@ test("duplicates among the owner's own entries collapse", () => {
   assert.equal(list.filter((x) => x.address.toLowerCase() === t.address.toLowerCase()).length, 1);
 });
 
-test("the list is capped, because the sweep is ONE atomic operation", () => {
-  // An unbounded call list is one that runs out of gas and moves nothing at
-  // all — the worst possible outcome for an escape hatch.
-  const many = Array.from({ length: 200 }, (_, i) => ({
+test("the list is capped, because every row costs a read", () => {
+  // How many of them ONE operation carries is another cap, and what it leaves
+  // is named: recover-vaults.test.ts.
+  const many = Array.from({ length: 400 }, (_, i) => ({
     symbol: `T${i}`,
     address: `0x${i.toString(16).padStart(40, "0")}`,
     decimals: 18,
   }));
   const list = sweepList(MAINNET, many);
-  assert.ok(list.length <= sweepList(MAINNET).length + 50, `capped, got ${list.length}`);
-  assert.ok(list.length > sweepList(MAINNET).length, "…but not to zero");
+  assert.equal(list.length, sweepList(MAINNET).length + 200, "capped");
 });
 
 test("no token list behaves exactly like an empty one", () => {

@@ -39,6 +39,12 @@ after(async () => {
 });
 
 describe("who has already been shown around", () => {
+  it("the version kept here is the one the iPhone app asks for, or its every answer would be a refusal", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const app = await readFile(new URL("../../../ios-native/Sources/TourProgress.swift", import.meta.url), "utf8");
+    assert.equal(Number(/static let version = (\d+)/.exec(app)?.[1]), TOUR_VERSION);
+  });
+
   it("new tour versions do not inherit old dismissals in either store", async () => {
     const old = new FileTourStore(2), next = new FileTourStore(3);
     const tenant = "0x1111111111111111111111111111111111111111" as const;

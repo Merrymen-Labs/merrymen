@@ -102,6 +102,7 @@ describe("classifyStage maps the existing vocabularies, keeping the original rea
 
   it("execution reject rules", () => {
     const want: [string, FunnelStep][] = [
+      ["route-unread", "RESEARCH_INCOMPLETE"], // nobody answered, which says nothing about the coin
       ["no-route", "UNSUPPORTED_ROUTE"], ["impact-cap", "UNSUPPORTED_ROUTE"], ["impact-unknown", "UNSUPPORTED_ROUTE"],
       ["sponsor-refused", "SPONSORSHIP_UNAVAILABLE"], ["no-gas", "SUBMISSION_FAILED"], ["not-recorded", "SUBMISSION_FAILED"],
       ["fence-v4-refused", "SUBMISSION_FAILED"], ["entry-energy-withheld", "BUDGET_EXHAUSTED"], ["energy-needs-live", "BUDGET_EXHAUSTED"],
@@ -305,8 +306,9 @@ describe("discovery: the screen and the verified slice", () => {
 
   it("each screen rule reads to a DISCOVERY_SCREENED_OUT code", () => {
     const cases: [Partial<GeckoPool>, TrenchScreen][] = [
-      [{ volume24hUsd: 99_999 }, "volume-below-min"], [{ volume24hUsd: null }, "volume-unknown"], [{ buyers24h: 19 }, "buyers-below-min"],
-      [{ buys24h: 0 }, "no-buys-24h"], [{ sells24h: null }, "no-sells-24h"],
+      [{ volume24hUsd: 99_999, buckets: { ...emptyGeckoBuckets(), h1: { ...emptyGeckoBuckets().h1, volumeUsd: 1 } } }, "volume-below-min"], [{ volume24hUsd: null }, "volume-unknown"], [{ buyers24h: 19 }, "buyers-below-min"],
+      [{ buys24h: 0 }, "no-buys-24h"], [{ sells24h: 0 }, "no-sells-24h"], [{ sells24h: null }, "sells-unknown"], [{ buys24h: null }, "buys-unknown"], [{ buyers24h: null }, "buyers-unknown"],
+      [{ volume24hUsd: 99_999, buckets: emptyGeckoBuckets() }, "h1-volume-unknown"],
     ];
     for (const [over, want] of cases) {
       const r = trenchScreenReason(pool(A, over));

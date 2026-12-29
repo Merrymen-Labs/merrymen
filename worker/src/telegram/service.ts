@@ -1639,8 +1639,8 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
           `🖥️ <b>remote control</b> — master ${on ? "ON" : "OFF"}`,
           rows,
           on
-            ? `enabled: ${[...caps].join(", ") || "(none — turn some on in the dashboard)"}`
-            : `turn it on in the dashboard → settings → remote control.`,
+            ? `enabled: ${[...caps].join(", ") || "(none — turn some on in Settings → For experts)"}`
+            : `turn it on in Settings → For experts → “This computer, from Telegram”.`,
           `shell + type + files + power always ask for /confirm first.`,
         ].join("\n");
       },
@@ -1722,11 +1722,11 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
         return;
       }
       if (!cfg.telegramPcControlEnabled || !cfg.telegramCapabilities.includes("voice")) {
-        await say("🎙️ voice is off — enable “remote control” + the voice capability in the dashboard.");
+        await say("🎙️ voice is off — turn on PC control and its voice part in Settings → For experts → “This computer, from Telegram”.");
         return;
       }
       if (!cfg.telegramTranscribeKey) {
-        await say("🎙️ add a transcription key (OpenAI-compatible) in the dashboard to talk to me by voice.");
+        await say("🎙️ add a transcription key (OpenAI-compatible) in Settings → For experts → “Voice notes” to talk to me by voice.");
         return;
       }
       const { url } = await getFileUrl({ token }, msg.voiceFileId);
@@ -1777,7 +1777,7 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
       }
       const llm = resolveLlm(cfg);
       if (!llm) {
-        await say("🤖 agent mode needs an AI provider — pick one in the dashboard (Settings → AI provider).");
+        await say("🤖 agent mode needs an AI provider — pick one in Settings → My AI.");
         return;
       }
       if (agentRuns.has(msg.chatId)) {
@@ -2117,7 +2117,7 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
         // as bold rather than showing the stars, and adds no other tag.
         if (cmd.kind === "chat") cmd = { kind: "chat", reply: escModel(cmd.reply) };
       } else {
-        cmd = { kind: "chat", reply: "pick an AI provider and paste its key in the dashboard (Settings → AI provider) to chat in plain English — Groq, Google and Cerebras are free, or run Ollama locally. For now, try /help." };
+        cmd = { kind: "chat", reply: "pick an AI provider and paste its key in Settings → My AI to chat in plain English — Groq, Google and Cerebras are free, or run Ollama locally. For now, try /help." };
       }
       // UNCONDITIONAL. This was guarded by a "same as the last user message?"
       // check, to avoid a double-push from a bare-amount branch that also wrote
@@ -2142,7 +2142,7 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
       cmd.kind === "agent";
     if (stateChanging && msg.chatId !== msg.fromId && !cfg.telegramAllowlist.includes(msg.fromId)) {
       await say(
-        "🚫 in a group, only individually-allowlisted users can run that. The owner can add your Telegram user id in the dashboard.",
+        "🚫 in a group, only individually-allowlisted users can run that. The owner can add your Telegram user id in Settings → Telegram → “Who may command me”.",
       );
       return;
     }

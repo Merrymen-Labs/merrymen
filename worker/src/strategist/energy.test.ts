@@ -22,6 +22,7 @@ import { describe, it } from "node:test";
 import { capEntries, makeLlmStrategist, type StrategistDecision } from "./strategy";
 import { buildStrategy } from "../strategies/registry";
 import type { Snapshot, Strategy, Tick } from "../strategies/types";
+import { BUYS_WAIT_WHY } from "../exec-mode";
 
 const TSLA = "0x0000000000000000000000000000000000000001" as const;
 const NVDA = "0x0000000000000000000000000000000000000002" as const;
@@ -153,6 +154,20 @@ describe("today's new trades used up", () => {
     assert.ok(out.kind === "swap" && out.sellToken === TSLA && out.buyToken === USDG);
     assert.deepEqual(decisions.filter((d) => d.action).map((d) => d.action), ["sell"], "no public decision for a buy that cannot happen");
     assert.ok(notes.some((n) => /withheld — today's energy for new trades is used up; sells still run/.test(n)), notes.join("\n"));
+  });
+
+  it("NO ROOM FOR ANOTHER REASON is said as that one, never as energy", async () => {
+    for (const [energy, said] of [
+      [{ entriesLeft: 0, waits: BUYS_WAIT_WHY.fees }, BUYS_WAIT_WHY.fees],
+      [{ entriesLeft: 0, waits: BUYS_WAIT_WHY.room }, BUYS_WAIT_WHY.room],
+      [{ entriesLeft: -1 }, "it is not paid for, so it opens nothing new"],
+    ] as const) {
+      const notes: string[] = [];
+      const t = await tickOf(build(driverSaying([BUY, SELL]).driver, { claimWindow: async () => true, notes }), snap({ holdings: holding(), energy }));
+      assert.equal(t.intents.length, 1, "the sell, and only the sell");
+      assert.ok(notes.includes(`strategist: 1 buy proposal(s) withheld — ${said}; sells still run`), notes.join("\n"));
+      assert.ok(!notes.some((n) => /energy/.test(n)));
+    }
   });
 
   it("an entry still left, or no energy figure at all, withholds nothing", async () => {

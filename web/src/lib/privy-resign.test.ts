@@ -13,13 +13,14 @@
  * `usePrivyOwner` returns whichever embedded wallet is connected RIGHT NOW —
  * and a different Privy login in the same browser is a different owner.
  *
- * The other half of this file is the invariant Wallet.tsx states about itself
- * and had not finished keeping: "ONE SIGNING CONTROL, ONE SET OF CONDITIONS,
- * and everything else points at it."
+ * The other half of this file is the invariant the permission page states about
+ * itself: "ONE SIGNING CONTROL, ONE SET OF CONDITIONS, and everything else
+ * points at it."
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
+import { MONEY } from "../world/places/money/words";
 
 const codeOf = (src: string) =>
   src
@@ -29,7 +30,12 @@ const codeOf = (src: string) =>
     .join("\n");
 
 const SESSION = codeOf(readFileSync(new URL("./session.ts", import.meta.url), "utf8"));
-const WALLET = codeOf(readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8"));
+/** Every drawing of the new world, by its path: the permission page is one of them, and no other may sign for it. */
+const WORLD = new URL("../world/", import.meta.url);
+const DRAWINGS = readdirSync(WORLD, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".tsx")).map((path) => [path, codeOf(readFileSync(new URL(path, WORLD), "utf8"))] as const);
+const page = (name: string) => DRAWINGS.find(([path]) => path === `places/money/${name}`)![1];
+/** What the permission page knows and does. */
+const LOGIC = codeOf(readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8"));
 const OWNER = codeOf(readFileSync(new URL("../terminal/usePrivyOwner.ts", import.meta.url), "utf8"));
 
 describe("re-signing lands on the account it claims", () => {
@@ -71,22 +77,22 @@ describe("a Privy agent can re-sign at all", () => {
   it("THE RENEW PATH TAKES EITHER OWNER", () => {
     // It used to `return` on a missing owner key — which a Privy agent never
     // has, by design — so the cohort CreateAgent mints had no re-sign path.
-    assert.match(WALLET, /const resignBy: "owner-key" \| "privy" \| null/);
-    assert.match(WALLET, /isPrivyOwned\(grant\) && privyOwner/);
-    assert.match(WALLET, /if \(!grant \|\| !resignBy \|\| renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\|/,
+    assert.match(LOGIC, /const resignBy: "owner-key" \| "privy" \| null/);
+    assert.match(LOGIC, /isPrivyOwned\(grant\) && privyOwner/);
+    assert.match(LOGIC, /if \(!grant \|\| !resignBy \|\| renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\|/,
       "both owner types remain eligible, but invalid limits, missing consent or concurrent operations cannot sign");
-    assert.match(WALLET, /createPrivyOwnedWallet\(privyOwner!\.account, privyOwner!\.did, options\)/);
+    assert.match(LOGIC, /createPrivyOwnedWallet\(privyOwner!\.account, privyOwner!\.did, options\)/);
   });
 
   it("and it states which account it is re-signing", () => {
-    assert.match(WALLET, /expectAccount: grant\.smartAccount as `0x\$\{string\}`/);
+    assert.match(LOGIC, /expectAccount: grant\.smartAccount as `0x\$\{string\}`/);
   });
 
   it("both owners share ONE set of options", () => {
     // The fresh settings, the selected chain, the current caps and the adapter
     // verification are the conditions; branching before them would be two
     // signing controls wearing one name.
-    const renew = WALLET.slice(WALLET.indexOf("async function renewKey()"));
+    const renew = LOGIC.slice(LOGIC.indexOf("async function renewKey()"));
     const opts = renew.indexOf("const options = {");
     const branch = renew.indexOf('resignBy === "privy"');
     assert.ok(opts > 0 && branch > opts, "the branch comes after the options are built");
@@ -103,24 +109,20 @@ describe("a Privy agent can re-sign at all", () => {
 
 describe("one signing control, and everything else points at it", () => {
   it("EXACTLY ONE PLACE CALLS renewKey", () => {
-    // The file states this rule about itself, after a real hole: a second
+    // The page states this rule about itself, after a real hole: a second
     // button called renewKey() with `disabled={renewing}` as its only guard,
     // and it became a chain-move bypass the moment the panel gained one. The
     // uncovered-tokens prompt was still the same shape.
-    assert.equal(
-      (WALLET.match(/void renewKey\(\)/g) ?? []).length,
-      1,
-      "every other prompt must scroll to the control, not sign",
-    );
+    const presses = DRAWINGS.flatMap(([path, src]) => [...src.matchAll(/\brenewKey\(/g)].map(() => path));
+    assert.deepEqual(presses, ["places/money/renewal.tsx"], "every other prompt must lead to the control, not sign");
+    assert.doesNotMatch(LOGIC, /(?:void|await) renewKey\(\)/, "and the hook presses nothing by itself");
   });
 
-  it("and the prompts that used to sign now scroll", () => {
-    assert.equal(
-      (WALLET.match(/getElementById\("resign"\)/g) ?? []).length,
-      2,
-      "the expiry prompt and the uncovered-tokens prompt both point at it",
-    );
-    assert.match(WALLET, /id="resign"/, "and the control it points at exists");
+  it("and the prompts that used to sign now lead to it", () => {
+    // Renewing, a number, a set, a chain: each is an address of this page. That none of them sends anything is
+    // pressed through in places/money/permission.test.ts, "signs nothing … by opening it, by an address, …".
+    assert.match(page("permission.tsx"), /const to = \(at: "renew" \| "limits", cap: Cap \| null = null\) => \{ setPicked\(cap\); f\.go\(`\/grant#\$\{at\}`\); \}/);
+    assert.match(page("renewal.tsx"), /id="resign"/, "and the control they point at exists");
   });
 });
 
@@ -129,23 +131,28 @@ describe("what a Privy owner is told when they cannot re-sign", () => {
     // The old panel told the entire Privy cohort to paste a key that does not
     // exist for their account: advice that cannot be followed, which is the
     // failure this codebase keeps refusing.
-    assert.match(WALLET, /there is no key to paste, which\s+is the point of it/);
-    assert.match(WALLET, /sign in as that account and this control comes back/);
+    assert.match(MONEY.hdSignWhy, /Sign in with the same email or X as before\. There is no key to paste\./);
+    assert.doesNotMatch(MONEY.hdSign + MONEY.hdSignWhy, /recovery key|bring it here/i);
   });
 
   it("and the two remedies are behind isPrivyOwned, not behind a missing key", () => {
     // A missing key means two different things — session.ts:104-120 says so at
-    // length — and the binding version is the durable signal.
-    const at = WALLET.indexOf("Re-signing {short(grant.smartAccount)} needs the login");
-    assert.ok(at > 0, "the Privy sentence must exist");
-    assert.ok(WALLET.lastIndexOf("isPrivyOwned(grant) ?", at) > 0, "chosen by the binding version");
+    // length — and the binding version is the durable signal. Both are drawn in
+    // places/money/permission.test.ts and end.test.ts.
+    const hand = page("hand.tsx"), at = hand.indexOf('say("hdSignWhy")'), key = hand.indexOf('say("hdKey")');
+    assert.ok(at > 0 && key > at, "the sentence of a sign-in comes first, the one of a key after it");
+    assert.ok(hand.lastIndexOf("isPrivyOwned(grant) ?", at) > 0, "chosen by the binding version");
   });
 
   it("the expiry and uncovered warnings reach Privy owners too", () => {
     // Both were gated on the owner key, so the cohort least able to act was
     // also the one never told it needed to.
     // The window is the shared RENEW_SOON_DAYS (three days), not a literal.
-    assert.match(WALLET, /secsLeft > RENEW_SOON_DAYS \* 86_400 \|\| !resignBy/);
-    assert.match(WALLET, /uncoveredNames\.length > 0 && resignBy/);
+    assert.match(LOGIC, /secsLeft > RENEW_SOON_DAYS \* 86_400 \|\| !resignBy/);
+    // The page about the permission says both to whoever opens it, whatever key it was made with.
+    const facts = page("permission.tsx").slice(page("permission.tsx").indexOf("function Facts("));
+    assert.match(facts, /\{g\.uncoveredNames\.length > 0 && <Line/);
+    assert.match(facts, /end = grant\.expiresAt \? day\(/);
+    assert.doesNotMatch(facts, /resignBy|isPrivyOwned|demoOwnerPrivateKey/, "nothing on it waits for a key of one's own");
   });
 });

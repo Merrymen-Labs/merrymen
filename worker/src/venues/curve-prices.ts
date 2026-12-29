@@ -108,7 +108,7 @@ export async function readCurvePrices(deps: CurvePricesDeps): Promise<CurvePrice
       refused.push({
         symbol: t.symbol,
         kind: "no-curve",
-        reason: "I know this token but not where it trades",
+        reason: "no launch curve is known for this token",
       });
       continue;
     }

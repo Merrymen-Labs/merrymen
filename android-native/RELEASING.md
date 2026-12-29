@@ -108,7 +108,7 @@ still performs the expensive full ranking/profile/feed reads. Test actual public
 agents, recent activity and a profile against the deployed routes; an empty state
 or a timeout is not a successful data check.
 
-The current mark is the 19 rounded bars from `web/src/terminal/ui.tsx` and
+The current mark is the 19 rounded bars from `site/components/Logo.tsx` and
 `ui/Logo.kt`, also in `site/public/favicon.svg`. The older feather files in
 `web/public/icon-*.png` are not the current brand. The Android adaptive foreground
 uses the current geometry within the safe area. Store artwork uses that same mark.

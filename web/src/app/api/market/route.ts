@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
-import { fetchMarket } from "@/lib/market";
+import { sharedMarket } from "@/lib/market";
 import { walletNotSupported } from "@/lib/route-guard";
+import { sharedJson, unreadJson } from "@/lib/shared-json";
 
 /**
  * NOT PRERENDERED AT BUILD, and that is a correctness rule rather than a
@@ -25,8 +25,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  const data = await fetchMarket();
-  return NextResponse.json(data, {
-    headers: { "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60" },
-  });
+  const got = await sharedMarket.get();
+  if (!got.value) return unreadJson("market-unread", "The stock prices could not be read just now.");
+  return sharedJson({ ...got, value: got.value }, "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
 }

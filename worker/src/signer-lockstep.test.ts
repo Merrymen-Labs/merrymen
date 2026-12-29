@@ -373,14 +373,16 @@ test("the worker never quotes a v4 leg the wall does not cover", () => {
   // A scoped wall trades stocks on v3 only, and on any wall a coin added since
   // signing is on no adapter leg. Both v4 gates — the quote and the impact
   // probe that re-prices it — ask the same function the wall was built from.
+  // The quote's stands in waysFor, which the exit's own quote asks as well.
   const INDEX = readFileSync(`${HERE}index.ts`, "utf8");
-  const gates = [...INDEX.matchAll(/\bv4:\s*\n?[^,]*?grantV4Adapter\(active\.grant\) !== null[\s\S]{0,160}/g)].map((m) => m[0]);
+  const gates = [...INDEX.matchAll(/\bv4:\s*\n?[^,]*?grantV4Adapter\((?:a|active)\.grant\) !== null[\s\S]{0,160}/g)].map((m) => m[0]);
   assert.equal(gates.length, 2, "the quote gate and the impact-probe gate");
   for (const g of gates) {
     // When the adapter will execute, its legs decide — the legacy marker is
     // only the fallback for a grant with no live adapter, never an OR beside it.
-    assert.match(g, /!== null\s*\?\s*grantV4AdapterReaches\(active\.grant, intent\.sellToken, intent\.buyToken\)\s*:\s*grantHasV4\(active\.grant\)/);
+    assert.match(g, /!== null\s*\?\s*grantV4AdapterReaches\((?:active\.grant, intent\.sellToken, intent\.buyToken|a\.grant, tokenIn, tokenOut)\)\s*:\s*grantHasV4\((?:a|active)\.grant\)/);
   }
+  assert.match(INDEX, /\.\.\.\(await waysFor\(active, intent\.sellToken, intent\.buyToken, intent\.custody === "trencher"\)\)/);
 });
 
 test("both signers seal perps, mint its marker and write grant.perp from ONE value", () => {

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22505" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="evg-VC-001">
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22504"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="evg-SC-001">
+            <objects>
+                <viewController id="evg-VC-001" sceneMemberID="viewController">
+                    <view key="view" clipsSubviews="YES" contentMode="scaleToFill" id="evg-VW-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="evg-GR-001">
+                                <rect key="frame" x="0.0" y="426" width="393" height="426"/>
+                                <color key="backgroundColor" red="0.17254901960784313" green="0.10196078431372549" blue="0.24705882352941178" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                            </view>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="Evening" translatesAutoresizingMaskIntoConstraints="NO" id="evg-IM-001">
+                                <rect key="frame" x="0.0" y="229.5" width="393" height="393"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" secondItem="evg-IM-001" secondAttribute="height" id="evg-C0-001"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="evg-SA-001"/>
+                        <color key="backgroundColor" red="0.20000000000000001" green="0.20392156862745098" blue="0.49803921568627452" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="evg-IM-001" firstAttribute="leading" secondItem="evg-VW-001" secondAttribute="leading" id="evg-C1-001"/>
+                            <constraint firstItem="evg-IM-001" firstAttribute="trailing" secondItem="evg-VW-001" secondAttribute="trailing" id="evg-C2-001"/>
+                            <constraint firstItem="evg-IM-001" firstAttribute="centerY" secondItem="evg-VW-001" secondAttribute="centerY" id="evg-C3-001"/>
+                            <constraint firstItem="evg-GR-001" firstAttribute="leading" secondItem="evg-VW-001" secondAttribute="leading" id="evg-C4-001"/>
+                            <constraint firstItem="evg-GR-001" firstAttribute="trailing" secondItem="evg-VW-001" secondAttribute="trailing" id="evg-C5-001"/>
+                            <constraint firstItem="evg-GR-001" firstAttribute="top" secondItem="evg-VW-001" secondAttribute="centerY" id="evg-C6-001"/>
+                            <constraint firstItem="evg-GR-001" firstAttribute="bottom" secondItem="evg-VW-001" secondAttribute="bottom" id="evg-C7-001"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="evg-FR-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="0.0" y="0.0"/>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="Evening" width="1024" height="1024"/>
+    </resources>
+</document>

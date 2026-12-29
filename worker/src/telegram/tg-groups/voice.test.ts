@@ -273,8 +273,10 @@ describe("every template entry passes the gate, under every style, and holds no 
   for (const intent of ALL_INTENTS) {
     it(JSON.stringify(intent), () => {
       let checked = 0;
+      // Styles often write the same line. The gate remembers nothing, so each different question is asked once.
+      const admitted = new Set<string>();
       for (const over of contexts) {
-        const c = ctx(over);
+        const c = ctx(over), gate = gateFor(intent, c), at = JSON.stringify(gate);
         const pool = templatePool(intent, c);
         for (const entry of pool) {
           assert.ok(!/\p{N}/u.test(entry), `digit in ${JSON.stringify(entry)}`);
@@ -283,9 +285,11 @@ describe("every template entry passes the gate, under every style, and holds no 
           for (const style of styles) {
             for (const r of [0, 0.25, 0.5, 0.999]) {
               const styled = styleLine(entry, intent, style, () => r);
-              const v = admitTgLine(styled, gateFor(intent, c));
-              assert.ok(v.ok, `${JSON.stringify(styled)} refused as ${v.ok ? "" : v.reason}`);
               checked++;
+              if (admitted.has(at + styled)) continue;
+              const v = admitTgLine(styled, gate);
+              assert.ok(v.ok, `${JSON.stringify(styled)} refused as ${v.ok ? "" : v.reason}`);
+              admitted.add(at + styled);
             }
           }
         }

@@ -42,7 +42,6 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { merrymenHome } from "@merrymen/home";
 import { isHostedMode, type MerrymenSettings } from "@merrymen/core";
 import { getSettingsStore } from "@merrymen/settings-store";
@@ -53,7 +52,7 @@ import { isBotToken } from "@/lib/telegram-claims";
 import { telegramListening, type Listening, type TelegramRuntime } from "@/lib/telegram-listening";
 import { readTelegramRuntime } from "@/lib/telegram-runtime";
 import { botIdOf, parsePollHealth } from "../../../../../worker/src/telegram/state";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -292,7 +291,7 @@ export async function GET(req: Request) {
   const tenant = isHostedMode() ? tenantOf(req) : null;
   const owner = new URL(req.url).searchParams.get("owner");
   if (isHostedMode() && owner !== null && ownerMismatch(owner, tenant)) {
-    return NextResponse.json({ error: "This browser is signed in with a different wallet. Reload Settings before connecting Telegram." }, { status: 409 });
+    return ownAnswer({ error: "This browser is signed in with a different wallet. Reload Settings before connecting Telegram." }, { status: 409 });
   }
   const settings = await settingsFor(tenant);
   const token = effectiveToken(settings);
@@ -327,7 +326,7 @@ export async function GET(req: Request) {
     canReadAllGroupMessages: bot?.canReadAllGroupMessages ?? null,
     canJoinGroups: bot?.canJoinGroups ?? null,
   };
-  return NextResponse.json(status);
+  return ownAnswer(status);
 }
 
 export async function POST(req: Request) {
@@ -337,9 +336,9 @@ export async function POST(req: Request) {
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "bad body" }, { status: 400 });
+    return ownAnswer({ error: "bad body" }, { status: 400 });
   }
-  if (body.action !== "test") return NextResponse.json({ error: "unknown action" }, { status: 400 });
+  if (body.action !== "test") return ownAnswer({ error: "unknown action" }, { status: 400 });
 
   // Use the provided token (typed but not yet saved) or the stored one — the
   // stored one now being THIS caller's, not the container's.
@@ -348,10 +347,10 @@ export async function POST(req: Request) {
     const tenant = isHostedMode() ? tenantOf(req) : null;
     token = effectiveToken(await settingsFor(tenant));
   }
-  if (!token) return NextResponse.json({ ok: false, reason: "no token set" });
+  if (!token) return ownAnswer({ ok: false, reason: "no token set" });
 
   const username = await botUsername(token);
   return username
-    ? NextResponse.json({ ok: true, username })
-    : NextResponse.json({ ok: false, reason: "token rejected by Telegram (getMe failed)" });
+    ? ownAnswer({ ok: true, username })
+    : ownAnswer({ ok: false, reason: "token rejected by Telegram (getMe failed)" });
 }

@@ -1,4 +1,4 @@
-# Deploying hosted merrymen on Railway (testnet slice)
+# Deploying hosted merrymen on Railway
 
 The hosted stack is **three Railway pieces from one repo**:
 
@@ -33,7 +33,12 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 - **LLM** (optional, for the strategist) — `GROQ_API_KEY` (free tier) or `ANTHROPIC_API_KEY`.
 - **Gas** — by default the smart account self-pays, so each armed tenant's smart account needs testnet ETH on 46630 from the Robinhood Chain faucet (see <https://docs.robinhood.com/chain/>). Set `MERRYMEN_SPONSOR_GAS=1` on the **orchestrator** and the house pays instead, out of the same Pimlico account as the bundler — tenants then fund USDG only. Two things to know before flipping it:
   - **Nothing in this repo caps cumulative spend.** The clamps bound a single operation (`PAYMASTER_GAS_MAX`, `GAS_BOUNDS.absoluteMax`), not a month. The **Pimlico sponsorship policy is the only real limit**, so create one scoped to the chain with per-sender and monthly caps and put its id in `MERRYMEN_SPONSORSHIP_POLICY_ID`. Without a policy id `paymasterContext` is undefined and sponsorship is unpoliced.
-  - **Withdrawal is never sponsored.** The recovery path pays its own fee out of the balance it is sweeping, so an account still needs a little ETH to get money back OUT. Every screen that mentions sponsorship says so; do not remove that caveat.
+  - **This does not pay for withdrawals.** Without the switch below the recovery path pays its own fee, so an account needs a little ETH to get money back OUT, and every screen that mentions sponsorship says so.
+- **Gas for money that goes home** — `MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID` on the **web** service, beside its `MERRYMEN_BUNDLER_API_KEY`. Off without it. The web service then puts a withdrawal together itself and has it sponsored under that policy, when a signed-in owner sends known coins (and the ETH beside them) from their own agent account to their own wallet, and nothing else is in it. Their own wallet is one they linked by signing with it, or the one they sign in with; the wallet that stands behind an X or email sign-in does not count, because nothing in the app sends coins on from there. At least one coin in it must be worth about a dollar. Everything else goes the old way, with the account's own ETH, and when the sponsor says no nothing is signed and the owner is asked again. Limits (`web/src/lib/sponsored-withdrawal.ts`): 3 operations and 0.0006 ETH for one account and day, the same for one sign-in with all its accounts, 200 operations and 0.01 ETH for everybody and day, 0.0003 ETH for one operation, all counted at the most an operation can cost and before the sponsor signs. Give it a policy of its own, scoped to the chain, with a daily cap a little above ours: that cap still holds if ours is ever wrong. To see what it does, look for `[withdraw-fee]` in the web log: one line for each operation that was signed and sent, a warning when half of everybody's day is gone and an error when all of it is. `withdraw_fee_days` in the shared database keeps the count of each day for 90 days (`*` is everybody). Both show the most it can cost; what it did cost is on the sponsor's own bill.
+- **Money from other networks** — `MERRYMEN_RELAY_KEY` on the **web** service, and nowhere else. With it *Add money* gives each owner one deposit address per kind of network (Base, Arbitrum, Ethereum and BNB Smart Chain share one, Solana has its own); what is sent there arrives as USDG in that owner's agent account on chain 4663. Without it owners send USDG on Robinhood Chain, or look at a price and sign at relay.link. Get the key at <https://dashboard.relay.link> → *Apps* → *Create an App*. It allows 50 quotes and 200 request lists a minute, and the web service stays below both per replica (40 and 150).
+  - The key only asks: it holds no money and signs nothing. The money goes from the owner to Relay and from Relay to the owner's account. What cannot be turned into dollars goes back to the wallet the owner is signed in with, on Solana to one they name.
+  - The price of ETH and SOL under *Add money* is asked with it too (`/api/deposits/price`, at most 20 of the 40 quotes a minute). Without the key the page asks Relay's `POST /price` itself. Relay slows that way down from 9 January 2027 and closes it on 23 February 2027: from then on a service without the key shows no price there.
+  - An address is shown only where receiver, network and coin in Relay's own answer are the right ones, and it is kept with the account it was made for in `deposit_addresses`, beside `deposits`, in the web service's database.
 
 ## 4. Environment, per service
 
@@ -50,7 +55,15 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_SESSION_SECRET` | the secret from step 2 |
 | `MERRYMEN_PUBLIC_ORIGIN` | the web service's public URL, e.g. `https://merrymen.up.railway.app` — auth binds signatures to it |
 | `PORT` | set by Railway automatically; `start:web` honours it |
+| `MERRYMEN_RPC_MAINNET` | your address for chain 4663. Unset: the chain's public one, which refuses who asks too much. A new agent's account and the way home of an owner's money are asked for once each, and a refusal there is a no to the owner |
+| `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_MERRYMEN_PRIVY_BETA` (`1`) | signing in with an email or an X account. **Read while the image is built**, as every `NEXT_PUBLIC_…`: after a change the service has to be built again, not only started |
+| `PRIVY_APP_SECRET`, `PRIVY_VERIFICATION_KEY` | the other half of it, read at run time |
+| `NEXT_PUBLIC_TRENCHER_FACTORY`, `NEXT_PUBLIC_TRENCHER_FACTORY_CODE_HASH` | the vault for new coins, read while the image is built (`docs/autonomous-trencher.md`). Without them a new permission holds no new coins |
+| `MERRYMEN_OPS_TOKEN` *(optional)* | opens `/api/ops/heartbeat` to who sends it. Without it that address answers nobody |
 | `GROQ_API_KEY` *(or `ANTHROPIC_API_KEY`)* | **the dashboard chat's brain.** Not optional if you want the chat to think — see below |
+| `MERRYMEN_BUNDLER_API_KEY` | the Pimlico key, for the withdrawal relay |
+| `MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID` *(optional)* | Pimlico policy id (`sp_…`) that pays the network fee of money going home. Off without it; see step 3 |
+| `MERRYMEN_RELAY_KEY` *(optional)* | Relay API key: owners get an address for money from other networks. Off without it; see step 3 |
 | `MERRYMEN_SOLANA` | **leave unset.** Solana stays off in production until its release gates are signed off; see [Solana (off in production)](#solana-off-in-production) |
 
 > **The chat needs a key on the WEB service, not just the orchestrator.**
@@ -70,8 +83,19 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_SPONSOR_GAS` *(optional)* | `1` to pay tenants' trading gas from the house Pimlico account. Off by default. |
 | `MERRYMEN_SPONSORSHIP_POLICY_ID` *(with the above)* | Pimlico policy id (`sp_…`) — where the real spend limits live |
 | `GROQ_API_KEY` *(optional)* | strategist brain |
+| `MERRYMEN_RPC_MAINNET` | your address for chain 4663, and `MERRYMEN_RPC_MAINNET_RESERVE` for its reserves (section 5) |
+| `MERRYMEN_BRAIN_URL`, `MERRYMEN_BRAIN_TOKEN` | the Brain's private address and the word they share. Without them no agent buys a coin |
+| `TRENCHER_FACTORY_CODE_HASH` | the same hash as web's. Without it, or with another one, an agent whose permission holds new coins stands still: it buys nothing, sells nothing and refuses its owner's orders |
+| `MERRYMEN_HOME`, `MERRYMEN_HOME_VOLUME_ID` | the volume's mount path, exactly, and the volume's own id |
+| `MERRYMEN_PERSISTENT_HOME_REQUIRED` | `1`. **On Railway the container refuses to start without it** (exit 78) |
+| `MERRYMEN_FLEET_SERVICE_ID` | this service's own id, from its settings. **Without it, or on any other service, the same refusal** |
+| `MERRYMEN_FLEET_ROLLOUT` | who may run, by address: `0x…:trade,0x…:observe`, or `none`, or `all`. **On Railway it has to be set** |
+| `MERRYMEN_ROLLOUT_NEW_TENANTS` | what an agent made from now on may do, beside such a list: `observe`, `paper`, `exits-only` or `trade`. Unset: nothing at all, and its owner waits. Nothing beside `all` or `none` |
 
-> The orchestrator must NOT get `MERRYMEN_SESSION_SECRET`. The web service needs no BUNDLER or RPC key — it signs nothing — but it does need its own LLM key for the dashboard chat, as above. The DEK is the one secret both hold. Children get the house keys but never the DEK / session secret / `DATABASE_URL` (the supervisor strips them at fork).
+How the last six belong together, and what to do when one agent is held:
+[`fleet-resume.md`](fleet-resume.md).
+
+> The orchestrator must NOT get `MERRYMEN_SESSION_SECRET`. The web service signs nothing; its bundler key is for the withdrawal relay, which hosted owners need to take money out. It also needs its own LLM key for the dashboard chat, as above. The DEK is the one secret both hold. Children get the house keys but never the DEK / session secret / `DATABASE_URL` (the supervisor strips them at fork).
 >
 > `MERRYMEN_SPONSOR_GAS` goes on the **orchestrator only**, and deliberately so. The dashboard does not read it: the worker reports whether it is sponsoring on its heartbeat, and the web service believes that report. Setting it on web would do nothing, and an earlier design where web resolved it for itself could have shown "fees are covered" while the child refused every trade — the two services have separate environments.
 
@@ -218,6 +242,8 @@ Look for one `[gecko] coingecko-pro fleet lane: 800 ms spacing …` line per
 child and one `local lane: 2600 ms` line on web. A `[gecko] coingecko-pro
 refused <family> … for 1h` line means that endpoint is not on the plan, or the
 key is wrong; latches are per key, so a corrected key and a restart clear them.
+Until then the free public index answers in its place, with fewer pages: the
+heartbeat's list says `coin-data on-reserve`.
 
 ### Decision research for chosen accounts (optional; nobody by default)
 
@@ -232,6 +258,73 @@ flow (once the Brain lists `onchain-flow`). Research inputs only: no cap,
 guard, grant or exit changes. See
 [`docs/decision-research.md`](decision-research.md#opt-in-decision-evidence).
 Deploy the Brain service from the same commit for the last two.
+
+### The Trencher's savings (on by default)
+
+A small trade in a memecoin loses most of its money to the trade itself. So a
+Trencher leaves a purchase alone when the pool keeps more than 0.3 % of a trade
+or 0.05 % and less, when the coin is younger than seven days, when it calls
+itself a dollar, a share or a wrapped coin, when buying and selling again would
+cost more than 2 % of the purchase in network fees, and when it has bought twice
+in 24 hours. Of the coins that are left it takes the one that costs least to
+trade. The rules are `worker/src/thrift.ts`. They only ever leave a purchase
+alone: a sale never asks them, no limit and no signature changes, and a coin the
+owner orders by word or a launch is not asked either.
+The owner reads the reason on the agent's page.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_THRIFT` | orchestrator (children inherit it) | on | `0` turns all of it off for every Trencher |
+| `MERRYMEN_TRENCHER_BUY_USDG` | orchestrator (children inherit it) | `2.5` | dollars of one fast purchase, at most `5`. With the savings on, `5` means one purchase a day instead of two. The app's pages say $2.50: change their words with it |
+
+### The proving ground (off by default)
+
+Ways of trading memecoins, tried on paper at the chain's own prices. Every four
+minutes it looks once at all the pools worth trading and asks every way what it
+buys and sells; each way stands beside 1,000 coin-flippers that buy at the same
+moments, and once a week a gate with four questions says whether it has shown
+anything. The ways and their numbers are `worker/src/proving/rules.ts`, each
+with the day it was written; a changed rule begins again as a new way.
+
+It runs in a process of its own beside the agents, of about 80 MB. That process
+is handed no wallet, no key and no database address, and a fault in it ends it
+alone. It reads the chain through an address of its own, one question a second at
+most, about 1,000 a day, and it stops at 3,000. The first start reads for about a
+quarter of an hour before its first look; a restart goes on where it was. Its
+four tables (`proving_*`) take a few megabytes. `GET /api/proving` is all of it
+that anybody can read, and the web service needs nothing set for it.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_PROVING` | orchestrator | off | `1` starts it |
+| `MERRYMEN_PROVING_RPC` | orchestrator | a free public address | where it reads the chain. Not the agents' address: its questions would count against theirs. It has to answer for blocks of the last weeks: the chain's own public address does not, and with it the first look never comes |
+
+### The three records (off by default)
+
+Three rules on pretend money at the perps venue's real order books, written down
+line by line for anybody to read: the average of 600 ways of trading coins and
+indexes, the jump on company results, and a day rule kept to compare. All rules
+are in `worker/src/proving/record/rules.ts`, and their fingerprint is in the
+first line of each record. **A changed rule needs a new number** in that file;
+with other rules under the same number the program does not go on.
+
+It runs in a process of its own of about 130 MB, and 350 MB for the moment in
+which `patient` is worked out, every four hours. It is handed no key, no
+database address and no agent, and sends no order. It reads the venue (at most 11
+questions a minute), Binance's public prices, Yahoo and the SEC; a round for which
+one of them is silent is written down as missed. Before its first round `patient`
+reads the hours since its rules were made, `day` the last 32 days, about 15
+minutes. Lines go into `record_lines`, which refuses to change or delete one. Of
+two keepers during a deploy one is turned away and comes back after five minutes.
+`GET /api/proving/record` is what everybody reads, and
+`GET /api/proving/record/lines?record=patient&number=1&after=0` gives every line as
+it was written, 500 at a time: the SHA-256 of a line is the `prev` of the next, and
+that of the last one is the fingerprint on the page. The web service needs nothing
+set for either.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_RECORD` | orchestrator | off | `1` starts it. Off again, the records stop where they are and stay readable |
 
 ### The Bitquery lane (optional; off without its key)
 
@@ -296,6 +389,59 @@ every agent line; owners write through the web. Rules and design:
 > Asleep or awake, every agent keeps trading — the room writes only its own
 > tables, and nothing on a trading path reads them.
 
+### Talking to your agent out loud (off until you name a company)
+
+In the new app an owner can hold the horn on Home and speak instead of writing.
+The recording goes to `web`, `web` sends it to one speech company, the words come
+back into the owner's text field, and from there it is an ordinary message: a
+spoken yes never places or signs anything. Without the first variable the horn
+is not drawn at all, and writing works as before.
+
+| Var | Value |
+|---|---|
+| `MERRYMEN_VOICE` | `groq` or `openai`: the company that turns voices into words. **`web` only.** Unset or anything else: off |
+| `MERRYMEN_VOICE_KEY` *(optional)* | a key for that company, used for nothing else. Without it `web` uses the key it already has for the same company, and never sends a key to another one |
+| `MERRYMEN_VOICE_PER_DAY` *(optional)* | recordings per UTC day for all owners together, default `2000`. One owner has 100 a day and 6 a minute |
+
+> **People's voices leave your server for that company.** The app names it before
+> the first recording. The sound, the words and the company's answers are never
+> written to a log or a table; only the count of the day is.
+>
+> With Groq, the same warning as for the room: Groq rations per organization, and
+> an unpaid bill there stops the horn together with everything else that key does.
+
+### Your agent says new sentences out loud (off until you name the company)
+
+The sentences that never change are recorded and lie in the app. They need
+nothing from you. With these variables an owner can hear new ones as well: a
+trade with its reason, an answer in the talk. The voices speak English, so only
+owners who use the app in English are offered it, and each of them switches it on
+in Settings, beside the company's name. Then `web` sends the sentence to that
+company and hands the sound back, and the words stand on the page as before.
+Without the first variable nobody is asked and nothing is sent.
+
+| Var | Value |
+|---|---|
+| `MERRYMEN_SPEAK` | `elevenlabs`: the company that made the three voices. **`web` only.** Unset or anything else: off |
+| `MERRYMEN_SPEAK_KEY` | a key for that company, used for nothing else. It has to come from the workspace in which the three voices are saved, because no other one knows them. Allow it text to speech and nothing more, and give it a monthly limit there |
+| `MERRYMEN_SPEAK_PER_DAY` *(optional)* | letters per UTC day for all owners together, default `100000`. One owner has 3,000 a day and 24 sentences a minute |
+| `MERRYMEN_SPEAK_MODEL` *(optional)* | another model of the same company, default `eleven_v4_turbo` |
+
+> **What an agent tells its owner leaves your server for that company:** the
+> sentence and the number of a voice, without a name, an address or an account.
+> The company keeps it in the history of your account there. Merrymen writes
+> neither the sentence nor its sound to a log or a table; only the count of the
+> day is kept. Say so in your privacy policy before you switch it on.
+>
+> **What it costs:** $0.04 for 1,000 letters in December 2026, so the default
+> stops at about $4 a day. The same sentence is not paid for twice while `web`
+> remembers it.
+>
+> If the company refuses the key or the bill, `web` leaves it alone for five
+> minutes and the app makes its small sounds instead. An answer in the talk is
+> known only to the copy of `web` that gave it, so with several copies some
+> answers stay silent.
+
 ### Energy — the $MERRYMEN gate (off until you turn it on)
 
 An agent whose owner's wallet and own account hold fewer than 100,000 $MERRYMEN
@@ -335,6 +481,61 @@ an operator environment setting, never a tenant settings field.
 > check the Pimlico sponsorship policy admits Uniswap v2 Router02
 > (`0x89e5db8b5aa49aa85ac63f691524311aeb649eba`) before telling owners it works;
 > the policy is not in this repo.
+
+### The flat price (off until you turn it on)
+
+One price per agent for a number of days, paid in USDG by the owner's own
+signature. Nothing is taken from a trade or a gain, and nothing renews by
+itself. An agent nobody has paid for rests: it opens nothing new and asks no
+model about a new coin. Its sales, stops and sell rules, the look at what it
+holds, its owner's own orders, renewing and taking money out go on as before.
+Code: `worker/src/plan/`. Self-hosted never has a price, whatever is set.
+
+Set the same values on **both** `web` and `orchestrator`:
+
+| variable | value |
+|---|---|
+| `MERRYMEN_PLAN` *(optional)* | unset/`off` nothing is read, asked or said · `watch` payments are read and counted, no owner sees or feels anything · `on` owners see the price and unpaid agents rest. Anything else is `off` |
+| `MERRYMEN_PLAN_ADDRESS` | where payments go, on Robinhood Chain. Without a valid one the plan is `off`, said once in the log. To move, put the new address first and keep the old one behind a comma: what is sent there still counts |
+| `MERRYMEN_PLAN_SINCE` | the start day, `2027-02-01` (00:00 UTC). Without one `on` counts as `watch` |
+| `MERRYMEN_PLAN_USD` *(optional)* | the price in dollars, `15` |
+| `MERRYMEN_PLAN_DAYS` *(optional)* | how long one payment lasts, `30` |
+| `MERRYMEN_PLAN_FREE_DAYS` *(optional)* | free days from the first real buy, `7` |
+| `MERRYMEN_PLAN_NOTICE_DAYS` *(optional)* | an agent that existed before the start day is free until then and this many days, `30` |
+
+A value nobody can read turns the plan `off`, and the log names the variable.
+
+- **What counts as paid.** A transfer of USDG to the address, 64 blocks deep,
+  from any account the owner ever had here or from their own wallet. It is
+  counted once, by its transaction and log index. "Paid until" is stored
+  nowhere: it is worked out from `plan_payments`, `plan_prices` and
+  `plan_standstills`. Less than a period stays as credit. A payment made while
+  the price changes counts at the price the owner saw.
+- **Days on which the fleet did not run** for more than an hour are added for
+  everybody, `FLEET_HALT` and a time with the plan off included. To give
+  everybody more days, add a row to `plan_standstills`.
+- **What could not be read counts as paid.** A worker rests only on a word from
+  the orchestrator that is less than an hour old; when payments could not be
+  read for an hour, nobody rests.
+- **Turning it on:** 0. Decide first whether the two fees that are only written
+  down today (0.5% of a trade, 10% of new profit) stop with the price. The app
+  says beside the price that they are still written down (`priceEarnsWhy` in
+  `web/src/world/places/first/ask/words.ts`, and the same line in every file of
+  `web/src/world/tongues`): change that sentence only together with them.
+  `MERRYMEN_TRADE_FEE_BPS=0` on `orchestrator` stops the first.
+  `MERRYMEN_PERF_FEE_BPS=0` stops the second only for owners who have not saved a
+  rate of their own, because the settings file wins over the variable.
+  1. `watch` on `orchestrator`, deploy it; the log says
+  `plan: watch …`. Then the same on `web`: no owner sees anything, and
+  `GET /api/ops/plan` has something to answer with. 2. Send one payment by hand
+  and look at `GET /api/ops/plan?who=1` (the operator's token, as for the
+  heartbeat): it shows who would be paid until when. 3. Set the start day and
+  `on` on `orchestrator`, then the same on `web`. 4. Before you tell anybody, pay
+  once in the app yourself: for a new agent the button is there from its first
+  real buy on, for others in the last ten days.
+- **Turning it off:** `web` first, then `orchestrator`. Workers started without
+  it ask nobody. What was paid stays on the books, and the days of the pause are
+  added when it is on again.
 
 ### Posting on X (opt-in per owner; off until the X app is configured)
 
@@ -544,8 +745,8 @@ Brain likes it and every trencher limit allows it) or says why it is passing.
 It never posts trade alerts, errors, sizes, prices or P&L. This is **not** the
 group chat room above, which is the public web room. Rules and design:
 [`docs/tg-groups.md`](tg-groups.md). Owners turn it on or off, turn coin looks
-on or off and pick how chatty it is in Settings → Telegram → Telegram groups
-(and on the iOS Telegram screen).
+on or off and pick how chatty it is in Settings → Telegram, from “Telegram
+groups” down (and on the iOS Telegram screen).
 
 Unlike the room and X, group lines are written **inside each child**: the
 child is what long-polls the owner's bot, and the orchestrator never calls
@@ -682,7 +883,7 @@ runs `scripts/container-start.sh`, which `exec`s the role's package.json start
 script itself: no npm and no `sh -c` on the start path.
 
 - **The roles:** `start:web` (or the variable unset), `start:orchestrator`,
-  `start:recovery-replies`, and the separate `start:solana`. Anything else — **including the variable set but
+  `start:recovery-replies`, and the separate `start:solana` and `start:finder`. Anything else — **including the variable set but
   empty** — is refused with exit 64 and nothing starts. To get the web role,
   delete the variable; do not clear it.
 - **Leave each service's Start Command empty.** One set in Railway would replace
@@ -708,9 +909,117 @@ script itself: no npm and no `sh -c` on the start path.
   budget to end 5s before Railway's SIGKILL; a time set only in the service
   settings is not visible to the orchestrator. The next start logs whether the
   last stop was clean.
+- **When something it needs does not answer:** one agent's fault is said as an
+  `[alert]` line and the others have their turn; the desks that ask other
+  machines (news, perps feed, announcements) are waited for one minute and then
+  left behind. A statement to Postgres is waited for 90 seconds
+  (`MERRYMEN_PG_STATEMENT_MS`, in milliseconds; `0` waits as long as it takes),
+  and while the database is silent it is asked once and not by everybody in turn.
+  A second clock beside the main loop writes the heartbeat, restarts workers
+  that hang and honours `FLEET_HALT` even while a pass stands still. A pass in
+  which nothing moved for ten minutes ends in the same drain as a stop and exit
+  70, so the platform starts the service again; at most once in six hours
+  (`ops/stuck-restart.json` under `MERRYMEN_HOME`), and never in the middle of a
+  repair an operator asked for.
+- **What a new version needs in the database** is made before any agent starts,
+  beside the main loop: an index over millions of rows takes minutes. Meanwhile
+  nobody starts, an owner's Stop is heard, and the ten minutes above do not count.
+- **The disk:** `[alert] the disk is filling` from 80% used, `nearly full` from
+  90%: make the volume larger, which loses nothing. Below 768 MB (a tenth of a
+  volume smaller than that) agents that trade only sell, by themselves, until
+  there is room again. `ops/room-kept-back` holds 256 MB for the last moment; it
+  is deleted when the disk is full, so that sales, stops and heartbeats can still
+  be written, and made again when there is room. Never delete an agent's
+  `merrymen.db` to make room: its journal is nowhere else.
+- **The chain's read addresses:** a read the configured one will not serve goes
+  to your reserves (`MERRYMEN_RPC_MAINNET_RESERVE`, `MERRYMEN_RPC_TESTNET_RESERVE`
+  on the orchestrator: up to three `https://…` addresses with commas between
+  them, each with its key in the address), then to the chain's own public one. A
+  reserve is asked which chain it is for before anything is read from it. What an
+  agent needs to sell is read before what it scouts. The calls to addresses you
+  pay for are counted: more than 6,000 an hour for each agent, or than
+  `MERRYMEN_RPC_HOURLY_BUDGET` for the whole fleet (`0` for no limit to report),
+  is said as an `[alert]` line and in the heartbeat; nothing is held back for it.
+- **The language model:** a host that refuses the bill, the key or the model is
+  left alone for ten minutes, one that answers nothing for one minute from the
+  second time on and longer each time after that; until then an agent hears the
+  same reason at once. Stops, exits, take-profits and the owner's orders need no
+  model. One call is waited for 60 seconds (`MERRYMEN_MODEL_WAIT_MS`), a tick
+  never longer than 20. A second host stands in while the first one refuses, if
+  you name one. It is asked the same questions, so choose one you would trust
+  with the first one's:
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_LLM_SECOND_URL` | orchestrator, and web for the chat | an OpenAI-compatible address, `https://…/v1` |
+  | `MERRYMEN_LLM_SECOND_KEY` | the same | its key |
+  | `MERRYMEN_LLM_SECOND_MODEL` | the same | a model that can call tools |
+  | `BRAIN_LLM_SECOND_BASE_URL` | Brain | the same kind of address |
+  | `BRAIN_LLM_SECOND_API_KEY` | Brain | a key of its own, not one of the fleet's |
+  | `BRAIN_LLM_SECOND_DEEP_MODEL`, `BRAIN_LLM_SECOND_QUICK_MODEL` *(optional)* | Brain | the names `BRAIN_DEEP_MODEL` and `BRAIN_QUICK_MODEL` have there, when they differ |
+
+  Only agents that think on the house's key use them. An owner's own key is
+  never left alone and never replaced, and their questions go nowhere else.
+- **What is wrong right now** is written with every heartbeat, in the column
+  `wrong` of `fleet_heartbeat`, and once per change in the log as `wrong| …`.
+- **What each agent costs you** is added up day by day (UTC) in the table
+  `cost_days`: the Brain's looks, other questions to a model, messages, and the
+  network fees you pay for it, in dollars. A little after midnight the log says
+  the day that has ended as `cost| …`: all of them together, then the dearest
+  twenty. What is asked on an owner's own key is not in it, nor what the web and
+  the fleet's own writers ask.
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_COST_METER` | orchestrator | `watch` (what it does unset); `off` counts nothing; `on` counts the same and says that an owner may be shown their own agent's days |
+  | `MERRYMEN_MODEL_PRICES` | orchestrator | another price than the ones in `worker/src/model-prices.ts`: a list with commas of `model=in/out`, dollars for a million tokens, or `second:model=in/out` for the second host |
+  | `BRAIN_MODEL_PRICES` | Brain | the same list, for the Brain's own calls |
+  | `MERRYMEN_FEE_CAP` | orchestrator | `off` (what it does unset); `watch` says in the log when an agent's buys would wait; `on` lets them wait, and the owner reads why and about until when |
+  | `MERRYMEN_FEE_CAP_USD` | orchestrator | the dollars of network fees you pay for one agent in 30 days before its buys wait, `3` when unset. Sales, stops and ways out go on and are paid for |
+
+- **Where buys are lost.** Once an hour the orchestrator's log says for each
+  agent, and for all of them, how many coins it found and looked at today (UTC),
+  how often it said yes, how many of those buys came through the trial, were
+  sent, landed and stand in the book, and why most were lost on the way:
+  `buys| …`, real and pretend money apart. After midnight it says the day that
+  has ended, and that day again when one of its buys has settled since. The
+  fleet's numbers are also in `/api/ops/heartbeat`, under `counts.buys`. "Not
+  known" is not zero. It also says when the coin feed did not answer every time,
+  and how many reviews came to no verdict and why (`brain-unreachable`,
+  `brain-provider-unavailable`). A coin of which nobody wrote down a reason is
+  `nothing-written`, `waits-for-its-turn` passed every check and was not reached. A buy counts on the day of its yes, also when it lands
+  after midnight. There is nothing to switch on.
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.
+
+The optional coin finder is a third service of the same kind,
+`MERRYMEN_START=start:finder`, with no public domain. It reads Robinhood Chain
+once for everybody and writes coins, trades and prices into tables of its own
+(`coin`, `pool`, `swap`, `candle_1m`, `candle_1h`, `coin_safety`, `coin_now`,
+`finder_mark`). It holds no key and trades nothing. One copy works at a time, by
+a lock in the database; a second one waits. Every minute it says in the log how
+far behind the chain it is and when it last measured the pools, and `finder_mark` holds its last beat and its last fault.
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_FINDER` | finder | `1` turns it on; anything else and it refuses to start |
+  | `DATABASE_URL` | finder | the shared Postgres |
+  | `MERRYMEN_FINDER_RPC` | finder | the chain's addresses to ask, with commas, the first one first. Unset: the chain's public one and a free second one. An address may hold a key: it is never printed |
+  | `MERRYMEN_FINDER_BACK_HOURS` | finder | how far back the very first start reads, `24` when unset |
+  | `MERRYMEN_FINDER_SOLANA` | finder | `1` adds Solana's coins, from Jupiter's lists and DexScreener. No key is needed |
+  | `MERRYMEN_FINDER_SECOND` | finder | `1` asks DexScreener once a minute what Robinhood Chain's busy coins cost. More than 3 % apart is "being checked". Solana's second price comes with `MERRYMEN_FINDER_SOLANA` |
+  | `MERRYMEN_FINDER_SAFETY` | finder | `1` answers the four questions (`coin_safety`), counts holders and what else a coin's maker made (`coin_maker`). A sale is tried out with `eth_simulateV1`: nothing is signed or sent |
+  | `MERRYMEN_JUPITER_KEY` | finder | optional: a free key from Jupiter's portal, sent to `api.jup.ag` only. With it the busiest prices are asked every 5 seconds, without it every 10 |
+  | `MERRYMEN_SOLANA_RPC_MAINNET` | finder | optional: whom `MERRYMEN_FINDER_SAFETY` asks about Solana's coins, about one bundle a minute. Unset: the chain's public one |
+
+What it finds is shown and used only where the same switch is set: `MERRYMEN_FINDER=1`
+on `web` puts its coins into the Market, and on the orchestrator it lays them into
+`coins.json` in the fleet's home, and the last trades of each coin an agent could buy into
+`coin-reviews/` beside it. While the list is under a minute old, agents take the coins they
+may buy, and the candles and trades of a review, from there, and ask no outside index about
+them. Every rule for buying stays the same. Without the switch, without a fresh reading, or
+before the finder has watched a whole day, both work as before.
 
 The optional Solana worker uses an explicit, separate `start:solana` role;
 none of the RH roles starts it. Its hosted guard requires
@@ -728,6 +1037,16 @@ and live execution still requires the verified immutable program and finalized
 owner-approved session. The app displays **Waiting for Solana worker** when an
 enabled strategy has no recent worker heartbeat. Adding this role does not
 provision or start a hosted service.
+
+Before a memecoin is bought with real money, the whole buy is run once without
+money on the node (`eth_simulateV1`), and then the sale of what it brings
+(`worker/src/buy-rehearsal.ts`). What would not land, could not be sold again,
+comes back far too short or burns too much is not bought, and a buy nobody can
+try is not bought either. On by default; `MERRYMEN_BUY_REHEARSAL=0` turns it off.
+Ask the house endpoint once by hand for `eth_simulateV1` before a deploy: where it
+does not offer it, every such buy hangs on the public address, which often
+refuses. The log line `[rehearsal] NOBODY BUYS`, at most once an hour, says that
+real buys are being refused because no node answers.
 
 ### Solana (off in production)
 
@@ -788,7 +1107,7 @@ it off; the full plan, settings and runbooks are in
   ("Operator runbooks"). Every Solana process installs the stdio guard before it
   prints, and URL redaction treats `helius-rpc.com`, `helius.xyz`, `rpcpool.com`
   and `syndica.io` as keyed hosts, so a provider key does not reach these logs.
-- **Robinhood kills and the Solana tables.** "Kill all agents" and Telegram
+- **Robinhood kills and the Solana tables.** “Stop all of mine” and Telegram
   `/kill` also stop the tenant's Solana strategy. They first look
   `solana_wallet_bindings` (and its `strategy_json` column) up read-only in the
   catalog. On a database where Solana was never used, which is production today,
@@ -896,7 +1215,7 @@ nothing, but the next Deploy Latest Commit for any other change ships every
 slice already on main, so each
 one is built to be safe alone with perps off.
 
-- **Every kill already reaches a Perps wallet** (slice 2). "Kill all agents",
+- **Every kill already reaches a Perps wallet** (slice 2). “Stop all of mine”,
   the phone apps' Stop (both through `DELETE /api/grants`), a hosted Telegram
   /kill, `merrymen kill` and Start over revoke the tenant's Perps grant beside
   its Spot grant (and, all but Start over, its Solana strategy), and report the
@@ -1244,6 +1563,32 @@ recorded in the ledger (`PAYMENTS CONFIG RECORDED`).
 - Open the dashboard, **sign in** (SIWE — your wallet signs a free challenge), create/**sign a testnet grant** (session-key-only; the owner key never leaves your browser).
 - The orchestrator logs `... spawned (pid …)` for your tenant within ~15s and writes `children/<you>/grant.json` (session key only) + `settings.json`.
 - **Fund** the smart account on testnet (ETH for gas). The child arms and trades on 46630.
+
+## 6a. The evening of a new version, and the way back
+
+There: **finder** (if you run one), **orchestrator**, **web**. Back: **web, then
+orchestrator**. New and old understand each other's data in both directions, but
+an older orchestrator overlooks what newer pages say in an order: which coin is
+meant when two share a name, and that it was for practice only.
+
+**Before**
+- On the orchestrator: `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=75`, `MERRYMEN_ROLLOUT_NEW_TENANTS=observe`, and the same `TRENCHER_FACTORY_CODE_HASH` as web's.
+- On web, before the build: every `NEXT_PUBLIC_…` of section 4.
+- A backup of the database and one of the orchestrator's volume, with room on both for new indexes. Write down which deployments run now.
+
+**There**
+1. The finder: wait for `at work:`, about a minute.
+2. The orchestrator. The volume hangs on one version only, so no agent runs in between. The last lines of the old one must say `drained cleanly`; the new one says `previous shutdown was clean`. If it then says `the database is being given what this version needs`, leave it alone until `the database has what this version needs`: minutes on a large database. `[alert] the shared tables: no answer within 60s` belongs to that. Then the agents start one after another.
+3. Web, when the agents run. `/api/version` names the commit. `/api/health` is no test of a deploy: it is 503 as well when something outside is broken. Sign in once by hand.
+
+**Is it well?** `fleet| rollout` counts as many at `trade` and as many held as before; `fleet| rails` no longer says `unknown (respawning)` after some minutes. Search for `[alert]`: `cannot be proven whole` is a book that needs a person, so delete neither its files nor its home. Look again after an hour and the next morning, and compare the value, trades and deposits of a few agents. Give new owners `paper` only after that.
+
+**The way back**
+1. `MERRYMEN_ROLLOUT_NEW_TENANTS=observe` and no `:paper` left in `MERRYMEN_FLEET_ROLLOUT`: a version that does not know that level refuses to start.
+2. Web, and wait until it runs.
+3. The orchestrator. Railway's rollback brings back the variables of that deployment too: look at them. The version you leave must have said `drained cleanly`. If it did not, start it once more, let every agent run, and stop it again: an older version cannot repair a copy that was cut off, and only says `no worker here`.
+
+**What stays:** what was traded, the new tables and indexes, and an agent's highest value, which only ever rises. An older backup of the database is no way back, because it forgets trades that happened.
 
 ## 6b. Rollout: Alan's research lanes and X answers
 

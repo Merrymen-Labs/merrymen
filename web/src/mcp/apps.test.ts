@@ -804,13 +804,13 @@ test("proposal view: paper banner, terminal and failed timelines, expired propos
     status: "paper_filled", status_explained: "Filled in the practice (paper) book. No real money moved.",
     result: {
       note: "a simulated fill in the practice book; no money moved",
-      simulated_because: { rule: "live-trading-off", rule_family: "live_gate", rule_label: "Live trading is off", rule_remedy: "Turn on live trading in Settings." },
+      simulated_because: { rule: "live-trading-off", rule_family: "live_gate", rule_label: "Live trading is off", rule_remedy: "Turn on “Trade with real money” in Settings → Real money." },
     },
   }));
   const why = Array.from(p.doc.querySelectorAll("dt")).find((x) => x.textContent === "Why it was simulated")!.nextElementSibling!;
   assert.match(why.textContent!, /Live trading is off/);
   assert.ok(why.querySelector(".ut-inline"), "the rule slug is still marked");
-  assert.match(p.text(), /What you can doTurn on live trading in Settings\./);
+  assert.match(p.text(), /What you can doTurn on “Trade with real money” in Settings → Real money\./);
   assert.doesNotMatch(p.text(), /simulated because|\{"rule"/, "an object is not dumped as a generic row");
   assert.equal(p.doc.querySelector(".banner")!.className, "banner paper");
   assert.match(p.text(), /PAPER · practice book, simulated/);

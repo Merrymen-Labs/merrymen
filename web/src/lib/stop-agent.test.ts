@@ -52,6 +52,18 @@ it("a replacement names its wallet: Spot's request is the one it always was, Per
   assert.equal(urls.length, 2);
 });
 
+it("a replacement may outlive its page: the request leaves at once, with the same body, and only when it is asked for", async () => {
+  const sent: RequestInit[] = [];
+  globalThis.fetch = async (_url, init) => { sent.push(init!); return new Response(JSON.stringify({ ok: true })); };
+  const leaving = stopAgentForReplacement("spot", "0xowner", "0xaccount", "0xsession", { keepalive: true });
+  assert.equal(sent.length, 1, "nothing is waited for before it has left");
+  await leaving;
+  await stopAgentForReplacement("spot", "0xowner", "0xaccount", "0xsession");
+  await deleteAgent("0xowner");
+  assert.deepEqual(sent.map((init) => init.keepalive), [true, undefined, undefined]);
+  assert.equal(sent[0]!.body, sent[1]!.body);
+});
+
 it("replacement failures never fall back to the destructive stop", async () => {
   let calls = 0;
   globalThis.fetch = async (_url, init) => {

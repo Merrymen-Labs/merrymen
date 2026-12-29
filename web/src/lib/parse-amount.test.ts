@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { parseAmount, toAsciiDigits, type AmountField } from "./parse-amount";
+import { CAP_FIELD, parseAmount, toAsciiDigits, type AmountField } from "./parse-amount";
 
 /**
  * THE PROMISE: THE APP NEVER GUESSES WHICH NUMBER SOMEBODY MEANT.
@@ -37,6 +37,20 @@ describe("the decimal separator is read, not assumed", () => {
     assert.deepEqual(parseAmount("1", MONEY), { ok: true, value: 1 });
   });
 
+  it("a dollar sign beside the number is taken away where dollars are asked, and nowhere else", () => {
+    const DOLLARS = { ...MONEY, dollars: true };
+    for (const twenty of ["20", "$20", "20$", "20 $", "$ 20", "US$ 20", "us$20", "20 US$", "20\u00a0$US", "USD 20", "20 USD", "20usd", "USDG 20", "20 USDG", "$20 USD", "＄20", "$20.00", "20,00 $", "20,00\u202fUS$"]) {
+      assert.deepEqual(parseAmount(twenty, DOLLARS), { ok: true, value: 20 }, twenty);
+      if (twenty !== "20") assert.deepEqual(parseAmount(twenty, MONEY), { ok: false, reason: "malformed" }, `${twenty}, where no dollars are asked`);
+    }
+    assert.deepEqual(parseAmount("$1,234.56", DOLLARS), { ok: true, value: 1234.56 }); assert.deepEqual(parseAmount("1.234,56 US$", DOLLARS), { ok: true, value: 1234.56 }); assert.deepEqual(parseAmount("$0,50", DOLLARS), { ok: true, value: 0.5 });
+    // The sign alone is a beginning, not a mistake.
+    for (const none of ["$", " $ ", "USD", "US$"]) assert.deepEqual(parseAmount(none, DOLLARS), { ok: false, reason: "empty" }, none);
+    // Another currency, another coin, a word or a second sign is not the dollar, and a minus stays a minus.
+    for (const other of ["R$ 20", "20 R$", "A$20", "20 €", "20 dollars", "20 USDC", "20 USDT", "20 CUSD", "20 ETH", "$$20", "20 $$", "$20$20", "-$5", "$-5", "$1e3", "$20k", "$abc"]) assert.deepEqual(parseAmount(other, DOLLARS), { ok: false, reason: "malformed" }, other);
+    assert.equal(CAP_FIELD.dollars, true);
+  });
+
   it("NEVER TURNS 10,50 INTO 1050 — the hundredfold error", () => {
     // Stripping commas is the obvious way to 'add European support' and it is
     // the single most expensive thing anyone could do to this file. A $10.50
@@ -53,6 +67,18 @@ describe("the decimal separator is read, not assumed", () => {
     assert.deepEqual(parseAmount("1.000", MONEY), { ok: true, value: 1000 });
     assert.deepEqual(parseAmount("1,234.56", MONEY), { ok: true, value: 1234.56 });
     assert.deepEqual(parseAmount("1.234,56", MONEY), { ok: true, value: 1234.56 });
+  });
+
+  it("WHAT BEGINS WITH NOUGHT IS A PART OF ONE, with a point and with a comma", () => {
+    for (const half of ["0.5", "0,5", "0.50", "0,50", "0.500", "0,500", "00.500"]) assert.deepEqual(parseAmount(half, MONEY), { ok: true, value: 0.5 }, half);
+    for (const five of ["0.05", "0,05", "0.050", "0,050"]) assert.deepEqual(parseAmount(five, MONEY), { ok: true, value: 0.05 }, five);
+    // Less than a cent is too little, and says so in both writings; a digit the field cannot hold is refused and not rounded away.
+    for (const less of ["0.005", "0,005", "0.0001", "0,0001"]) assert.deepEqual(parseAmount(less, MONEY), { ok: false, reason: "out-of-range", min: 0.01, max: 1_000_000 }, less);
+    for (const odd of ["0.255", "0,255", "0 500", "0'500", "0.001.000", "0,012,345"]) assert.equal(parseAmount(odd, MONEY).ok, false, odd);
+    for (const part of ["0.500", "0,500", "0.005"]) assert.equal(parseAmount(part, WHOLE).ok, false, `${part} is no whole number`);
+    assert.deepEqual(parseAmount("0", WHOLE), { ok: true, value: 0 });
+    // A nought in front of a whole number changes nothing about it.
+    assert.deepEqual(parseAmount("012", MONEY), { ok: true, value: 12 }); assert.deepEqual(parseAmount("0012,5", MONEY), { ok: true, value: 12.5 });
   });
 
   it("A GROUPED NUMBER IS NOT SILENTLY DIVIDED BY A THOUSAND", () => {

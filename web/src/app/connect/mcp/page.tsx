@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { mcpConfig } from "@/mcp/config";
-import "../connect.css";
-import "../mcp-connect.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 import { McpConnectClient } from "./McpConnectClient";
 
 export const metadata: Metadata = {

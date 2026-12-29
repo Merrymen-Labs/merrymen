@@ -70,7 +70,7 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-type Board = { agents: { pnl_usdg: number | null; contributions_withheld: string | null; gas_usdg: number; gas_unpriced_trades: number }[] };
+type Board = { agents: { pnl_usdg: number | null; contributions_withheld: string | null; gas_usdg: number | null; gas_unpriced_trades: number | null }[] };
 const board = async () => (await (await GET(new Request("http://localhost/api/scoreboard"))).json()) as Board;
 
 it("capital is counted once per movement", async () => {
@@ -85,8 +85,21 @@ it("gas is charged once per operation, reverts included — a deliberate correct
   const [a] = (await board()).agents;
   assert.ok(a);
   // Summed raw, this was the landed row alone: 0.2, and no unpriced count.
-  assert.ok(Math.abs(a.gas_usdg - 0.3) < 1e-12, `the copy is not charged twice and the revert is charged: ${a.gas_usdg}`);
+  assert.ok(Math.abs(a.gas_usdg! - 0.3) < 1e-12, `the copy is not charged twice and the revert is charged: ${a.gas_usdg}`);
   assert.equal(a.gas_unpriced_trades, 1, "the unpriced revert is counted, once");
+});
+
+it("gas that could not be read is null, never a cost of nothing, and no P&L is worked out without it", async () => {
+  const raw = new DatabaseSync(path.join(dir, "merrymen.db"));
+  try {
+    raw.exec("ALTER TABLE trades RENAME COLUMN gas_usdg TO gas_elsewhere");
+    const [a] = (await board()).agents;
+    assert.deepEqual([a!.gas_usdg, a!.gas_unpriced_trades, a!.pnl_usdg, a!.contributions_withheld], [null, null, null, null]);
+  } finally {
+    raw.exec("ALTER TABLE trades RENAME COLUMN gas_elsewhere TO gas_usdg");
+    raw.close();
+  }
+  assert.ok(Math.abs((await board()).agents[0]!.gas_usdg! - 0.3) < 1e-12, "and it is there again once it can be read");
 });
 
 it("a deposit booked under another spelling of the account is subtracted too — a deliberate correction", async () => {

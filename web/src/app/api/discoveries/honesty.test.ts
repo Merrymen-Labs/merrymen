@@ -32,12 +32,14 @@ const ROUTE =
   readFileSync(new URL("../../../lib/read-discoveries.ts", import.meta.url), "utf8") +
   readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 /**
- * The coins view moved out of the console onto its own page. These assertions
- * follow it: the properties belong to the CARDS and to the ORDER the page
- * checks its empty states in, not to the file that happened to hold them.
+ * What the MARKET makes of this answer is asked of the page itself, in
+ * world/places/market/lists-page.test.ts: that a gap is said once and above
+ * the list, that a coin whose name was not read is shown by its address and
+ * accused of nothing, that all of a coin is worth its FULLY DILUTED value and
+ * never its market cap, and that a launchpad nobody could read is not quiet.
+ * The rules behind it are in world/logic/market-rows.test.ts. This file keeps
+ * the read, which is where every one of them has to be possible.
  */
-const CARDS = readFileSync(new URL("../../../components/TokenCards.tsx", import.meta.url), "utf8");
-const PAGE = readFileSync(new URL("../../(app)/tokens/TokensClient.tsx", import.meta.url), "utf8");
 
 describe("an unread coin is not accused of silence", () => {
   it("`bare` defaults to FALSE when the metadata read failed", () => {
@@ -50,26 +52,10 @@ describe("an unread coin is not accused of silence", () => {
     assert.match(ROUTE, /bare:\s*m\s*\?\s*m\.bare\s*:\s*false/);
   });
 
-  it("the card only says 'published nothing' when the read actually succeeded", () => {
-    // Three states, not two: has a description / read and genuinely empty /
-    // never read. The middle one is the only one that earns the sentence.
-    assert.match(CARDS, /f\.description \?[\s\S]{0,200}?:\s*f\.bare \?/);
-  });
-
-  it("calls fully-diluted value FDV, never market cap", () => {
-    // The index substitutes FDV for market cap whenever it has no circulating
-    // supply, so the two were the same number under a label that overstates it
-    // — a token reads bigger, older and safer than it is. worker/src/venues/
-    // token-stats.ts made this argument first; the card had not heard it.
-    assert.ok(!/Market cap/.test(CARDS), "FDV must not be labelled market cap");
-    assert.match(CARDS, /<i>FDV<[/]i>/);
-  });
-
-  it("a missing ticker renders the ADDRESS, not the word 'unnamed'", () => {
+  it("hands out a name it did not get as nothing, never as a word", () => {
     // "unnamed" is a statement about the coin. The coin has a name; we failed
-    // to fetch it. The address is true and still useful.
-    assert.ok(!/f\.symbol \|\| "unnamed"/.test(CARDS));
-    assert.match(CARDS, /f\.symbol \|\| short\(f\.token\)/);
+    // to fetch it. So the page has to be able to tell, and gets an empty one.
+    assert.doesNotMatch(ROUTE, /["'`](unnamed|unknown|no name)["'`]/i);
   });
 });
 
@@ -90,20 +76,6 @@ describe("a wave failure is reported once, not per coin", () => {
     assert.match(ROUTE, /chain\.clock = /);
   });
 
-  it("the console renders the gap once, above the grid", () => {
-    assert.match(CARDS, /function chainGap/);
-    // Computed ONCE at the top of the page and rendered above the grid, never
-    // per card — the three on-chain reads fail as a wave, so thirty copies of
-    // "unknown" would read as thirty broken coins instead of one bad read.
-    assert.match(PAGE, /const gap = disc \? chainGap\(disc\) : "";/);
-    assert.match(PAGE, /\{gap && <div className="mm-readfail">/);
-  });
-
-  it("chainGap tolerates a payload from before the field existed", () => {
-    // A cached response mid-deploy has no `chain`, and reading `.meta` off
-    // undefined would blank the whole page over a missing banner.
-    assert.match(CARDS, /if \(!c\) return "";/);
-  });
 });
 
 describe("a degraded read is not cached like a good one", () => {
@@ -166,12 +138,5 @@ describe("a launchpad that could not be read is not reported as quiet", () => {
   it("the route tracks the launchpad read separately from the enrichment", () => {
     assert.match(ROUTE, /launchpad:\s*boolean/);
     assert.match(ROUTE, /chain\.launchpad = true;/);
-  });
-
-  it("the page distinguishes unreadable from quiet, and checks the flag first", () => {
-    const unreadable = PAGE.indexOf("!disc.chain.launchpad");
-    const quiet = PAGE.indexOf("Nothing launched in the last few minutes");
-    assert.ok(unreadable > 0, "the page must handle an unreadable launchpad");
-    assert.ok(unreadable < quiet, "the unreadable case must be checked BEFORE the empty-list case");
   });
 });

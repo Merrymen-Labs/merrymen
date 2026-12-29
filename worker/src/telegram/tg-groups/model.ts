@@ -111,13 +111,13 @@ function dedicated(env: Env): { creds: LlmCreds | null; problem: string | null }
   const model = env.MERRYMEN_TG_GROUPS_MODEL?.trim() ?? "";
   if (provider === "groq") {
     return {
-      creds: { provider: "groq", transport: "openai", baseUrl: TG_GROUPS_GROQ_BASE_URL, apiKey: key, model: model || TG_GROUPS_GROQ_DEFAULT_MODEL, vision: false },
+      creds: { provider: "groq", transport: "openai", baseUrl: TG_GROUPS_GROQ_BASE_URL, apiKey: key, model: model || TG_GROUPS_GROQ_DEFAULT_MODEL, vision: false, bill: { what: "talks" } },
       problem: null,
     };
   }
   if (provider === "anthropic") {
     return {
-      creds: { provider: "anthropic", transport: "anthropic", baseUrl: "", apiKey: key, model: model || TG_GROUPS_ANTHROPIC_DEFAULT_MODEL, vision: false },
+      creds: { provider: "anthropic", transport: "anthropic", baseUrl: "", apiKey: key, model: model || TG_GROUPS_ANTHROPIC_DEFAULT_MODEL, vision: false, bill: { what: "talks" } },
       problem: null,
     };
   }
@@ -131,7 +131,7 @@ function dedicated(env: Env): { creds: LlmCreds | null; problem: string | null }
         problem: "MERRYMEN_TG_GROUPS_LLM_PROVIDER=openai needs an https MERRYMEN_TG_GROUPS_LLM_BASE_URL and a MERRYMEN_TG_GROUPS_MODEL",
       };
     }
-    return { creds: { provider: "openai", transport: "openai", baseUrl: base, apiKey: key, model, vision: false }, problem: null };
+    return { creds: { provider: "openai", transport: "openai", baseUrl: base, apiKey: key, model, vision: false, bill: { what: "talks" } }, problem: null };
   }
   return { creds: null, problem: "MERRYMEN_TG_GROUPS_LLM_PROVIDER is not groq, anthropic or openai" };
 }

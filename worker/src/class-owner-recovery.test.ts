@@ -46,8 +46,8 @@ describe("recovery reaches the class vault at all", () => {
     // finds the prose and reads it as the code.
     assert.match(
       RECOVER,
-      /if \(plan\.balances\.length === 0 && nativeSweptWei === 0n && plan\.classHoldings\.length === 0\)/,
-      "the early return must consider the vault before claiming nothing to recover",
+      /if \(plan\.balances\.length === 0 && nativeSweptWei === 0n && plan\.classHoldings\.length === 0 && !newCoins\?\.holdings\.length\)/,
+      "the early return must consider every vault before claiming nothing to recover",
     );
     // ACROSS EVERY VAULT, now that an account can have two. Counting only the
     // primary one would print "this account is empty" over a full second vault

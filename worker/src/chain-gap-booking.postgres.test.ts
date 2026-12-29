@@ -663,7 +663,9 @@ test("Postgres: the write transaction is SERIALIZABLE, and only an answer that p
   })), 0, printed.join("\n"));
   assert.equal(reportWhileOpen, "unknown", "the report was on disk before the COMMIT was sent");
   const openId = parseApplyReport(readFileSync(paused, "utf8")).xact!.id;
-  for (const [i, why] of [[0, /had not ended when this read began: it may be still open on the server/], [1, new RegExp(`its transaction ${openId} is still open on the server`)]] as const) {
+  // The server's own housekeeping (autovacuum) may end a newer transaction at any moment: then the first look already reads like the second.
+  const stillOpen = `its transaction ${openId} is still open on the server`;
+  for (const [i, why] of [[0, new RegExp(`had not ended when this read began: it may be still open on the server|${stillOpen}`)], [1, new RegExp(stillOpen)]] as const) {
     assert.deepEqual([whileOpen[i]!.verdict, whileOpen[i]!.view.transaction.status], ["unknown", "in-progress"], String(i));
     assert.ok(whileOpen[i]!.line.startsWith("STILL UNKNOWN booking") && why.test(whileOpen[i]!.line), whileOpen[i]!.line);
   }

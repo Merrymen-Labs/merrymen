@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE } from "@/lib/locale";
 import { AppsClient } from "./AppsClient";
-import "../connect.css";
-import "../mcp-connect.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 
 export const metadata: Metadata = {
   title: "Connected apps · merrymen",

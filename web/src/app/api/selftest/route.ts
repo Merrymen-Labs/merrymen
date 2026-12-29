@@ -20,9 +20,10 @@
 import { NextResponse } from "next/server";
 import { merrymenHome } from "@merrymen/home";
 import { isHostedMode } from "@merrymen/core";
-import { writeCommand } from "@merrymen/command-files";
+import { writeCommand } from "../../../../../worker/src/command-files";
 import { withReadDb } from "@/lib/ledger";
-import { hostedAgentFor, diskAgent } from "@/lib/agent-for";
+import { hostedAgentOrUnread, diskAgent } from "@/lib/agent-for";
+import { AGENT_UNREAD } from "@/lib/order-state";
 import { queueRecoveryCheckedCommand } from "@/lib/recovery-commands";
 import { walletNotSupported } from "@/lib/route-guard";
 
@@ -33,12 +34,13 @@ export const dynamic = "force-dynamic";
 // why the `agents.owner_address` lookup cannot work here. Self-hosted has no
 // auth; the localhost middleware is the perimeter and the grant on disk is the
 // agent. The branch lives here because this file is server-side.
-const agentFor = (req: Request) => (isHostedMode() ? hostedAgentFor(req, "spot") : diskAgent("spot"));
+const agentFor = (req: Request) => (isHostedMode() ? hostedAgentOrUnread(req, "spot") : diskAgent("spot"));
 export async function POST(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const agent = await agentFor(req);
   if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (agent === "unread") return NextResponse.json({ error: AGENT_UNREAD.order }, { status: 503 });
 
   // The id is generated HERE rather than accepted from the caller: an id a
   // client chooses is an id a client can collide with somebody else's.
@@ -85,6 +87,7 @@ export async function GET(req: Request) {
   if (walletRefused) return walletRefused;
   const agent = await agentFor(req);
   if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (agent === "unread") return NextResponse.json({ error: AGENT_UNREAD.look }, { status: 503 });
 
   const row = await withReadDb(async (db) => {
     if (!db) return null;

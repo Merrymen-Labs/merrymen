@@ -17,6 +17,6 @@ export async function assertInstallHasBundler(purpose: GrantPurpose = "spot"): P
     return;
   }
   if (ctx?.clientSide !== true && ctx?.hasBundler === false) {
-    throw new Error("This install has no bundler: add your Pimlico key in Settings, then try again. Nothing was stopped or signed.");
+    throw new Error("This install has no bundler: add your Pimlico key in Settings → For experts, then try again. Nothing was stopped or signed.");
   }
 }

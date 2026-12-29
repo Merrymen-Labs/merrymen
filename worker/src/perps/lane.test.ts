@@ -149,6 +149,7 @@ interface Rig {
   smartAccount: `0x${string}`;
   lane: PerpLane;
   events: string[];
+  logs: string[];
   /** What the lane asked of the budget, in order: reserve, count (refresh), keep, release. */
   budget: { reserved: bigint[]; released: bigint[]; kept: bigint[]; steps: string[] };
   cfg: PerpLaneConfig;
@@ -170,6 +171,7 @@ async function rig(
     reuse?: Rig;
     /** A lane no agent arms, as every Spot worker's is (index.ts arms it only for a Perps wallet's worker). */
     unarmed?: boolean;
+    onActive?: () => void;
   } = {},
 ): Promise<Rig> {
   const hex = opts.reuse ? opts.reuse.smartAccount.slice(2) : (n++).toString(16).padStart(40, "0");
@@ -197,6 +199,7 @@ async function rig(
     id,
     smartAccount: `0x${hex}`,
     events: [] as string[],
+    logs: [] as string[],
     budget: { reserved: [] as bigint[], released: [] as bigint[], kept: [] as bigint[], steps: [] as string[] },
     cfg: { ...CFG, ...(opts.cfg ?? {}) },
   } as Rig;
@@ -232,7 +235,8 @@ async function rig(
     events: async (_level, message) => void r.events.push(message),
     decide: opts.decide ?? (async () => ({ ok: true })),
     paperExecutor: (o) => (opts.wrap ?? ((x) => x))(createPaperPerpExecutor(o)),
-    log: () => {},
+    onActive: opts.onActive,
+    log: (line) => void r.logs.push(line),
   });
   return r;
 }
@@ -1895,6 +1899,127 @@ describe("an owner's exit, at most once (command-files.ts: the claim is the unli
     assert.deepEqual(queuedCommandIds(home), ["exit-refused"], "and the owner's Close still waits, unclaimed");
   });
 
+  /** The feed names BTC's payment for the hour the clock stands 20 seconds after. */
+  const nameHour = () => {
+    const file = JSON.parse(readFileSync(FEED, "utf8")) as { markets: Record<string, LighterFeedFileMarket> };
+    Object.assign(file.markets["1"]!, { lastFundingRatePctPerHour: "0.0012", lastFundingAt: clock - 19_000 });
+    writeFileSync(FEED, JSON.stringify(file));
+  };
+  const passOf = (r: Rig, pass: number) => r.lane.protectPass({ lock: r.lane.lock, signal: new AbortController().signal, pass });
+  const HOUR_MS = 1_790_712_000_000;
+  /** BTC opened ten minutes before the hour, the clock 20 seconds after it, the payment not named yet. */
+  async function overTheHour(): Promise<Rig> {
+    clock = HOUR_MS - 600_000;
+    writeFeed();
+    const r = await rig();
+    await r.lane.execute(await openDraft(r), { equityUsdg: u(100), equityKnown: true });
+    clock = HOUR_MS + 20_000;
+    writeFeed();
+    return r;
+  }
+
+  it("an hour an exit left unpaid is charged by a later pass, once, also after a restart with perps switched off", async () => {
+    const was = clock;
+    const r = await overTheHour();
+    assert.equal((await r.lane.close("BTC-PERP", { book: "paper" })).ok, true);
+    assert.equal((await store.listPerpFundingOwed(r.id)).length, 1);
+    let starts = 0;
+    // index.ts's own two lines ("the wiring in index.ts" holds them to it).
+    const host = createPerpFeedHost({
+      hostedChild: () => false,
+      wanted: () => off.cfg.perpsEnabled || (off.lane.last()?.held ?? false) || off.lane.heldMarketIds().length > 0,
+      start: () => (starts++, { stop() {} }),
+    });
+    const off = await rig({ reuse: r, cfg: { perpsEnabled: false }, onActive: () => host.ensure() });
+    assert.equal((await off.lane.refresh()).active, false);
+    assert.equal(starts, 1, "a self-hosted worker reads prices for it");
+    assert.deepEqual(off.lane.heldMarketIds(), [1], "its market stays in the feed until it is paid");
+    nameHour();
+    for (let pass = 1; pass <= 2; pass++) await passOf(off, pass);
+    assert.equal(off.logs.filter((l) => /BTC-PERP funding paid/.test(l)).length, 1, "and the money it moved is logged");
+    assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM perp_funding WHERE agent_id = ?").get(r.id.toLowerCase()) as { n: number }).n, 1);
+    assert.deepEqual(await store.listPerpFundingOwed(r.id), []);
+    await off.lane.refresh();
+    assert.deepEqual(off.lane.heldMarketIds(), []);
+    clock = was;
+  });
+
+  it("a late payment that fails is said once, with perps on or off, and so is what an exit itself paid", async () => {
+    const was = clock;
+    const paid = await overTheHour();
+    nameHour();
+    assert.equal((await paid.lane.close("BTC-PERP", { book: "paper" })).ok, true);
+    assert.equal(paid.logs.filter((l) => /BTC-PERP funding paid/.test(l)).length, 1);
+    const r = await overTheHour();
+    assert.equal((await r.lane.close("BTC-PERP", { book: "paper" })).ok, true);
+    await store.setPaperBook(r.id, { ...(await store.getPaperBook(r.id, 100)), cashUsdg: 0 });
+    nameHour();
+    const off = await rig({ reuse: r, cfg: { perpsEnabled: false } });
+    for (let pass = 1; pass <= 3; pass++) await passOf(off, pass);
+    assert.equal(off.events.filter((e) => /could not book funding on BTC-PERP .*cannot fund/.test(e)).length, 1, JSON.stringify(off.events));
+    assert.equal((await store.listPerpFundingOwed(r.id)).length, 1, "and it is still owed");
+    clock = was;
+  });
+
+  it("a kept hour that cannot be read stops no Close", async () => {
+    const was = clock;
+    const r = await overTheHour();
+    raw.prepare("INSERT INTO perp_funding_owed (agent_id, mode, market_id, from_hour, to_hour, side, base, margin_micro) VALUES (?, 'paper', 1, 3600, 3600, 'long', '20', 'x')").run(r.id.toLowerCase());
+    const read = await r.lane.refresh();
+    await r.lane.refresh();
+    assert.notEqual(read.book, "unread");
+    assert.equal(r.logs.filter((l) => /still owes is unreadable/.test(l)).length, 1, "said once");
+    assert.equal((await r.lane.close("BTC-PERP", { book: "paper" })).ok, true);
+    assert.equal((await store.getPerpPositions(r.id, "paper")).length, 0);
+    clock = was;
+  });
+
+  it("an hour the feed will never name again is told to the owner once and ended", async () => {
+    const was = clock;
+    const r = await overTheHour();
+    assert.equal((await r.lane.close("BTC-PERP", { book: "paper" })).ok, true);
+    clock = HOUR_MS + 86_400_000 + 3_620_000;
+    writeFeed();
+    const file = JSON.parse(readFileSync(FEED, "utf8")) as { markets: Record<string, LighterFeedFileMarket> };
+    Object.assign(file.markets["1"]!, { fundings1h: [{ t: (HOUR_MS + 86_400_000) / 1000, rate: "0.0012", direction: "long" }], fundingsObservedAt: clock - 5_000 });
+    writeFileSync(FEED, JSON.stringify(file));
+    const off = await rig({ reuse: r, cfg: { perpsEnabled: false } });
+    for (let pass = 1; pass <= 2; pass++) await passOf(off, pass);
+    const said = off.events.filter((e) => /could not be read/.test(e));
+    assert.equal(said.length, 1);
+    assert.match(said[0]!, /the funding of one hour from 2026-\d\d-\d\d \d\d:00 UTC on your earlier BTC-PERP long could not be read\. It is not in your practice result/);
+    assert.deepEqual(await store.listPerpFundingOwed(r.id), []);
+    assert.deepEqual(off.lane.heldMarketIds(), []);
+    assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM perp_funding WHERE agent_id = ?").get(r.id.toLowerCase()) as { n: number }).n, 0, "nothing is guessed");
+    clock = was;
+  });
+
+  it("a report still being written when another agent takes the lane is not remembered as that agent's", async () => {
+    let id = "0xa";
+    let release = () => {};
+    const written: string[] = [];
+    const lane = createPerpLane({
+      ...({} as Parameters<typeof createPerpLane>[0]),
+      store: { ...store, setAgentPerps: async (agent: string) => { written.push(agent); if (agent === "0xa") await new Promise<void>((done) => { release = done; }); } },
+      armed: () => ({ agentId: id, smartAccount: id, limits: { perTradeUsdg: 0n, expiresAt: 0 } as AgentLimits }),
+      config: () => ({ ...CFG, perpsEnabled: false }),
+      execMode: () => ({ mode: "live" }),
+      readFeed: () => null,
+      now: () => clock,
+      events: async () => {},
+      log: () => {},
+    });
+    const pass = () => lane.protectPass({ lock: lane.lock, signal: new AbortController().signal, pass: 1 });
+    const first = pass();
+    while (written.length === 0) await new Promise((next) => setImmediate(next));
+    id = "0xb";
+    await lane.refresh();
+    release();
+    await first;
+    await pass();
+    assert.deepEqual(written, ["0xa", "0xb"], "the same words, and still written for the second agent");
+  });
+
   it("…and one that waited past its window is answered expired when perps come back, with nothing sent", async () => {
     writeFeed();
     const r = await rig();
@@ -1942,6 +2067,11 @@ describe("the wiring in index.ts", () => {
     return CODE.slice(at, end);
   };
   const PROTECT = /\b(protectPass|startProtect|stopProtect|evaluateProtection|startProtectLoop|protectCadenceMs|createPerpLaneLock)\b/;
+
+  it("the feed is wanted while an exit still owes funding, and the lane is what starts it", () => {
+    assert.match(CODE, /wanted: \(\) => cfg\.perpsEnabled \|\| \(perpLane\.last\(\)\?\.held \?\? false\) \|\| perpLane\.heldMarketIds\(\)\.length > 0,/);
+    assert.match(CODE, /onActive: \(\) => perpFeed\.ensure\(\)/);
+  });
 
   it("the protective loop is NEVER reached from tick() — pause and a tick's early returns cannot stop it", () => {
     const tick = fn("tick");
@@ -2171,7 +2301,7 @@ describe("the wiring in index.ts", () => {
   it("PAUSE STOPS NEW PERP ENTRIES: the tick's pause return comes before the perps route, and after the order drain", () => {
     const tick = fn("tick");
     const drain = tick.indexOf("if (!(await drainOnTick(plan, () => (active ? runQueuedCommand(active.agentId, drainReads) : Promise.resolve())))) return;");
-    const paused = tick.indexOf("if (isPaused()) return;", drain);
+    const paused = tick.indexOf('if (isPaused()) return buyNotes.blocked("paused");', drain);
     const route = tick.indexOf("await perpLane.runRoute(");
     assert.ok(drain > 0 && paused > drain && route > paused, `${drain} < ${paused} < ${route}`);
   });

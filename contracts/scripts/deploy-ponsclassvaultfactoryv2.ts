@@ -252,7 +252,7 @@ async function main() {
       // USDG is a dollar: price exactly 1.0, multiplier exactly 1.0, nothing to
       // read and nothing to go stale. SAME FUNCTION as every other quote, so the
       // short-circuit cannot drift into being a second, different rule.
-      const raw = rawCapFor(usd, dp, 100_000_000n, UI_ONE);
+      const raw = rawCapFor(usd, dp, 100_000_000n);
       // THE SAME TWO GUARDS THE STOCK BRANCH APPLIES. This branch skipped them
       // because "it is a dollar, what could go wrong" — and an absurd figure
       // would have sealed a cap past the vault's uint96 slot, which the factory
@@ -297,12 +297,12 @@ async function main() {
     })) as boolean;
     if (paused) throw new Error(`${symbol} is PAUSED by its issuer right now. Not sealing a cap for it.`);
 
-    const raw = rawCapFor(usd, dp, price8, uiMultiplier);
+    const raw = rawCapFor(usd, dp, price8);
     if (raw === 0n) throw new Error(`${symbol}: $${usd} rounds to zero raw units at this price.`);
     if (raw > MAX_CAP) throw new Error(`${symbol}: ${usd} is ${raw} raw, past the vault's uint96 slot.`);
     console.log(
       `    ${symbol.padEnd(6)} $${String(usd).padStart(6)}  →  ${raw} raw  ` +
-        `($${(Number(price8) / 1e8).toFixed(2)}/share, multiplier ${uiMultiplier === UI_ONE ? "1.0" : uiMultiplier.toString()}, ` +
+        `($${(Number(price8) / 1e8).toFixed(2)}/token, multiplier ${uiMultiplier === UI_ONE ? "1.0" : uiMultiplier.toString()}, ` +
         `feed ${Math.round(age / 60)}m old)`,
     );
     quotes.push(q.address);

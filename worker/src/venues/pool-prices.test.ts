@@ -78,7 +78,7 @@ function stubClient(plan: {
           return plan.liquidity ? plan.liquidity(args.address.toLowerCase()) : 0n;
         case "observe": {
           const t = plan.tickCumulatives(args.address.toLowerCase());
-          if (!t) throw new Error("OLD");
+          if (!t) throw new Error("execution reverted: OLD");
           return [t, [0n, 0n]];
         }
         default:
@@ -160,6 +160,18 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
     assert.equal(reads, first, "within the TTL, nothing more is fetched");
   });
 
+  it("re-reads at once the coin a round was woken for, and no other", async () => {
+    const reader = createPoolPriceReader({ ttlSec: 60 });
+    await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_000 });
+    reads = 0;
+    await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_010, fresh: new Set([KITTY.address]) });
+    assert.equal(reads, 0);
+    const r = await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_010, fresh: new Set([CATE.address]) });
+    assert.ok(reads > 0 && r.quotes.has("CATE"));
+    const kept = await reader.read({ client: noPools, tokens: [CATE], guard: GUARD, nowSec: 1_020, fresh: new Set([CATE.address]) });
+    assert.ok(kept.quotes.has("CATE"), "a chain that does not answer leaves the price that was known");
+  });
+
   it("re-reads once the TTL has passed", async () => {
     const reader = createPoolPriceReader({ ttlSec: 60 });
     reads = 0;
@@ -219,13 +231,30 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
   });
 
   /**
-   * readRoutedPrice returns null both for "no pool exists" and for "the RPC
-   * didn't answer", and nothing downstream can tell those apart. Neither extreme
-   * is safe: always trusting the old route keeps pricing a drained pool forever,
+   * A route is kept through "no pool exists" and through "the RPC didn't
+   * answer". Neither extreme is safe: always trusting the old route keeps pricing a drained pool forever,
    * always dropping it means one flaky call pauses equity and the drawdown
    * breaker. So a failed refresh buys a bounded grace period and no more.
    */
   const flaky = { readContract: async () => { throw new Error("rpc down"); } } as unknown as PublicClient;
+
+  it("nobody answered is not 'no pool': another venue is not asked, and the next round asks again", async () => {
+    const reader = createPoolPriceReader({ ttlSec: 60 });
+    const first = await reader.read({ client: flaky, tokens: [CATE], guard: GUARD, nowSec: 1_000 });
+    assert.deepEqual(first.refused.map((r) => r.kind), ["stale-read"]);
+    assert.ok((await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_001 })).quotes.has("CATE"));
+  });
+
+  it("WETH itself, with nobody answering: refused, and no promise is left that would end the whole worker", async () => {
+    const loose: unknown[] = [], note = (e: unknown) => loose.push(e);
+    process.on("unhandledRejection", note);
+    try {
+      const { refused } = await createPoolPriceReader().read({ client: flaky, tokens: [{ ...CATE, symbol: "WETH", address: CASH.WETH as `0x${string}` }], guard: GUARD, nowSec: 1_000 });
+      assert.deepEqual(refused.map((r) => r.kind), ["stale-read"]);
+      await new Promise((r) => setTimeout(r, 2_500));
+      assert.deepEqual(loose, []);
+    } finally { process.off("unhandledRejection", note); }
+  });
 
   it("one flaky read does not yank a held position's valuation away", async () => {
     const reader = createPoolPriceReader({ ttlSec: 1 });
@@ -602,6 +631,16 @@ describe("PriceQuote.liquidityUsdg", () => {
     // a $25,000 floor.
     assert.ok(q.liquidityUsdg! >= GUARD.minLiquidityUsdg);
     assert.equal(Math.round(Number(q.liquidityUsdg) / 1e6), 50_000);
+  });
+
+  it("carries what its pool keeps, and what another large pool of it keeps", async () => {
+    const two = stubClient({
+      poolFor: (a, b, fee) => ((a === (CASH.USDG as string).toLowerCase() || b === (CASH.USDG as string).toLowerCase()) && fee >= 3000 ? `0x${"0".repeat(35)}${fee}`.slice(0, 42).padEnd(42, "0") as `0x${string}` : null),
+      cashInPool: (pool) => usdgD(pool.includes("10000") ? 90_000 : 50_000),
+      token0: () => CATE.address, sqrtPriceX96: () => 2n ** 96n, liquidity: () => usdgD(50_000), tickCumulatives: () => [0n, 0n],
+    });
+    const q = (await createPoolPriceReader().read({ client: two, tokens: [CATE], guard: GUARD, nowSec: 1_000 })).quotes.get("CATE")!;
+    assert.deepEqual([q.poolFee, q.otherPoolFees], [10_000, [3_000]]);
   });
 
   it("would have been unreadable through the prose on a non-comma locale", () => {

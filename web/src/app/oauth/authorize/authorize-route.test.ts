@@ -53,3 +53,17 @@ test("a client registered on a 127.0.0.1 loopback redirect reaches consent throu
   assert.equal(row.redirect_uri, redirect);
   assert.equal(row.state, "st-127.0.0.1-x", "state round-trips unchanged");
 });
+
+test("a request that cannot start is told so on a page that loads nothing and shows what was sent as plain letters", async () => {
+  const d = await makeTestDb();
+  restore = installFixtures(d);
+  const res = await GET(new NextRequest(authorizeUrl("<img src=x>", "st-bad")));
+  const html = await res.text();
+  assert.ok(res.status >= 400 && res.status < 500, String(res.status));
+  assert.equal(res.headers.get("location"), null, "the browser is never sent to an address that was not registered");
+  assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.match(html, /<h1>This app could not start a Merrymen connection<\/h1>/);
+  assert.match(html, /Error: [a-z_]+\. Nothing was shared\. Go back to the app and try connecting again\./);
+  assert.doesNotMatch(html, /<script|<img|<link|url\(|@import|https?:\/\//);
+});

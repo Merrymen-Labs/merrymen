@@ -255,7 +255,7 @@ export function agentShellVerdict(
   if (opts.autoShell) return { run: true }; // owner armed free-form shell
   return {
     run: false,
-    reason: "not in the shell allowlist and auto-shell is off. The owner can enable auto-shell in the dashboard (Settings → agent mode) or add this command to the allowlist.",
+    reason: "not in the shell allowlist and auto-shell is off. The owner can enable auto-shell, or add this command to the allowlist, in Settings → For experts → “This computer, from Telegram”.",
   };
 }
 
@@ -634,7 +634,7 @@ export async function runAgentTask(task: string, deps: AgentRunDeps): Promise<vo
   });
 
   if (tools.length === 0) {
-    await deps.send("🤷 no agent tools are enabled — turn on capability groups (shell, files, screen…) in the dashboard.");
+    await deps.send("🤷 no agent tools are enabled — turn on capability groups (shell, files, screen…) in Settings → For experts → “This computer, from Telegram”.");
     return;
   }
 
@@ -677,7 +677,7 @@ export async function runAgentTask(task: string, deps: AgentRunDeps): Promise<vo
       }
       messages.push({ role: "tools", results });
     }
-    await deps.send(`⏸️ hit the ${deps.cfg.maxSteps}-step budget. Send another /agent task to continue, or raise the budget in the dashboard.`);
+    await deps.send(`⏸️ hit the ${deps.cfg.maxSteps}-step budget. Send another /agent task to continue, or raise the budget in Settings → For experts → “This computer, from Telegram”.`);
   } catch (e) {
     const m = errorText(e);
     deps.note("warn", `Telegram agent: failed — ${m.slice(0, 200)}`);

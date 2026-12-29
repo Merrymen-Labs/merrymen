@@ -16,6 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import { purposeHome } from "../../../worker/src/home";
 import { wrapSqlite, makePgDb, type Db } from "../../../worker/src/db";
 import { isGrantPurpose, type GrantPurpose } from "../../../packages/core/src/grant";
+import { lane, laneDb } from "./lane";
 
 /**
  * Run `fn` against the ledger's read driver, or against `null` when there is no
@@ -62,6 +63,22 @@ export function createReadDb(openPostgres: (url: string) => Promise<Db> = makePg
 }
 
 export const withReadDb = createReadDb();
+
+/**
+ * THE SAME LEDGER BY A NARROWER WAY (lane.ts). This server has twenty
+ * connections (pg-waits.ts) and most of them stay with an owner's own quick
+ * questions: is there an agent, what does it hold, what did it do.
+ *
+ *   public   what everybody may read: the board, the feed, an agent's page, a
+ *            coin's page. Worked out once for all who ask, so six are plenty.
+ *   slow     an owner's own questions that read a long way back: why it is
+ *            quiet, the chart, the activity of weeks.
+ */
+const LANES = { public: lane(6), slow: lane(5) };
+const by = (way: keyof typeof LANES): typeof withReadDb => (fn, wallet) =>
+  withReadDb((db) => fn(db && laneDb(db, LANES[way])), wallet);
+export const withPublicReadDb = by("public");
+export const withSlowReadDb = by("slow");
 
 /**
  * Format unix seconds to the exact string sqlite's `datetime(x,'unixepoch')`

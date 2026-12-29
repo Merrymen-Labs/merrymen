@@ -233,3 +233,8 @@ export function redactLighterSecrets(text: string): string {
 export function errorText(e: unknown): string {
   return redactUrls(e instanceof Error ? e.message : String(e));
 }
+
+/** The same on one line: what went wrong and the answer that came. The whole request, which viem writes under it, is left out. */
+export function errorLine(e: unknown): string {
+  return errorText(e).split("\n").filter((l, i) => i === 0 || /^(Status|Details): /.test(l)).join(" ");
+}

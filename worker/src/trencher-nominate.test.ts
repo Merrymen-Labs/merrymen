@@ -227,11 +227,13 @@ describe("trencherReadiness: the first failing row wins", () => {
     }
   });
 
-  it("the reasons that need a fix name Settings, and the Brain one says what to add", () => {
+  it("the reasons that need a fix name the place where it is done, and the Brain one says what is missing and whose it is", () => {
     for (const k of ["off", "stocks-only", "slow", "no-brain", "no-vault", "live-off"] as const) {
       const input = { "off": { strategy: "x" }, "stocks-only": { assetMode: "stocks" }, "slow": { trencherFastEnabled: false },
         "no-brain": { brainUrl: "" }, "no-vault": { hasTrencherGrant: false }, "live-off": { trencherLiveEnabled: false } }[k];
-      assert.match(trencherReadiness({ ...readyLive, ...input }).ownerReason, /Settings/);
+      // No page takes a Brain URL, and the permission is signed at /grant: neither may send its reader to Settings.
+      const place = k === "no-brain" ? /only whoever runs the server/ : k === "no-vault" ? /\/grant\b/ : /Settings → (New coins|What I buy)/;
+      assert.match(trencherReadiness({ ...readyLive, ...input }).ownerReason, place, k);
     }
     assert.match(trencherReadiness({ ...readyLive, brainUrl: null }).ownerReason, /Brain URL and token/);
     assert.match(trencherReadiness({ ...readyLive, hasTrencherGrant: false }).ownerReason, /Autonomous Trencher/);

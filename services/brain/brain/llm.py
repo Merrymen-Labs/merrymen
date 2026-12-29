@@ -22,13 +22,14 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import httpx
 
 from .budget import RunBudget
-from .credential import Credential, CredentialRefused, resolve as resolve_credential
+from .credential import SECOND_KEY_VAR, Credential, CredentialRefused, resolve as resolve_credential
+from .hosts import TROUBLE, HostRest, HostState
 
 log = logging.getLogger(__name__)
 
@@ -41,9 +42,10 @@ class ProviderError(RuntimeError):
     "rate-limit" (429), "server" (5xx), "invalid-json" (the provider's JSON mode
     rejected the model's own output — on Groq, `json_validate_failed`, which is
     also what a reasoning model that ran out of output tokens produces),
-    "bad-request" (any other 4xx), "auth" (401/403), "timeout", "network",
-    "bad-response" (a 2xx that is not JSON), "empty" (a 200 with no choices)
-    and "config" (no key).
+    "bad-request" (any other 4xx), "auth" (401/403), "billing" (the account
+    behind the key is on hold for money), "no-model" (the host does not know the
+    model), "timeout", "network", "bad-response" (a 2xx that is not JSON),
+    "empty" (a 200 with no choices) and "config" (no key).
 
     Every one of these used to read "provider-failed" in the orchestrator log
     and nothing more, so a 400 caused by the Brain's own payload was taken for
@@ -65,7 +67,18 @@ class ProviderError(RuntimeError):
         self.code = code
 
 
+#: THE ACCOUNT IS ON HOLD FOR MONEY, in the codes that say so: Groq's 400
+#: `organization_delinquent`, OpenAI's 429 `insufficient_quota`. Named codes
+#: only: an ordinary rate limit also talks of billing pages (llm-failure.ts).
+_ON_HOLD = frozenset({"organization_delinquent", "insufficient_quota", "insufficient_credits"})
+_NO_MODEL = frozenset({"model_not_found", "model_decommissioned"})
+
+
 def _kind_of(status: int, code: str | None) -> str:
+    if status == 402 or code in _ON_HOLD:
+        return "billing"
+    if status == 404 or code in _NO_MODEL:
+        return "no-model"
     if status == 429:
         return "rate-limit"
     if status >= 500:
@@ -188,6 +201,8 @@ class LlmConfig:
     #: reasoning does not hang the run; it gets truncated and the node says so.
     max_output_tokens: int = 1400
     request_timeout_s: float = 45.0
+    #: The host that is asked when this one refuses or does not answer (hosts.py).
+    second: LlmConfig | None = None
 
     @staticmethod
     def from_env() -> LlmConfig:
@@ -201,7 +216,7 @@ class LlmConfig:
         """
         base = os.getenv("BRAIN_LLM_BASE_URL", "https://api.groq.com/openai/v1")
         cred = resolve_credential()
-        return LlmConfig(
+        first = LlmConfig(
             base_url=base.rstrip("/"),
             api_key=cred.key,
             provider=os.getenv("BRAIN_LLM_PROVIDER", "groq"),
@@ -209,14 +224,52 @@ class LlmConfig:
             quick_model=os.getenv("BRAIN_QUICK_MODEL", "openai/gpt-oss-20b"),
             max_output_tokens=int(os.getenv("BRAIN_MAX_OUTPUT_TOKENS", "1400")),
         )
+        return replace(first, second=LlmConfig._second_from_env(first))
+
+    @staticmethod
+    def _second_from_env(first: LlmConfig) -> LlmConfig | None:
+        """
+        THE HOST THAT STANDS IN: `BRAIN_LLM_SECOND_BASE_URL` and
+        `BRAIN_LLM_SECOND_API_KEY`, and the names the same models have there
+        (`BRAIN_LLM_SECOND_DEEP_MODEL`, `BRAIN_LLM_SECOND_QUICK_MODEL`) when
+        they differ. The key obeys the first one's rule: never the fleet's.
+        Anything missing or refused leaves Brain on its first host, and says so.
+        """
+        base = os.getenv("BRAIN_LLM_SECOND_BASE_URL", "").strip().rstrip("/")
+        if not base:
+            return None
+        if not base.startswith("https://"):
+            log.warning("llm: BRAIN_LLM_SECOND_BASE_URL is not an https address; there is no second host")
+            return None
+        try:
+            key = resolve_credential(name=SECOND_KEY_VAR).key
+        except CredentialRefused as e:
+            log.warning("llm: there is no second host: %s", e)
+            return None
+        return replace(
+            first,
+            base_url=base,
+            api_key=key,
+            provider=os.getenv("BRAIN_LLM_SECOND_PROVIDER", "second"),
+            deep_model=os.getenv("BRAIN_LLM_SECOND_DEEP_MODEL", first.deep_model),
+            quick_model=os.getenv("BRAIN_LLM_SECOND_QUICK_MODEL", first.quick_model),
+        )
+
+
+#: How long the first host is waited for when a second one stands by: a healthy
+#: one answers within a few seconds, and a decision has 55 in all.
+FIRST_WAITS_S = 12.0
 
 
 class Llm:
     """A chat client that reports what it spent, every time."""
 
-    def __init__(self, cfg: LlmConfig, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, cfg: LlmConfig, client: httpx.AsyncClient | None = None, rest: HostRest | None = None) -> None:
         self.cfg = cfg
         self._client = client
+        self._rest = rest or HostRest()
+        #: Who answered last, and what is wrong with the first host.
+        self.host = HostState()
 
     async def _http(self) -> httpx.AsyncClient:
         if self._client is None:
@@ -250,10 +303,74 @@ class Llm:
         caller raising the effort must raise the cap with it, because reasoning
         tokens are completion tokens and a thinking model under the default cap
         spends it all before writing the answer.
+
+        A host that refuses, or that answers nothing, is not asked again for a
+        while, and the second host is asked instead when there is one (hosts.py).
         """
+        ask = {
+            "node": node, "budget": budget, "system": system, "user": user, "deep": deep,
+            "json_schema": json_schema, "reasoning_effort": reasoning_effort, "max_tokens": max_tokens,
+        }
         budget.check_before(node)
-        model = self.cfg.deep_model if deep else self.cfg.quick_model
-        if not self.cfg.api_key:
+        second = self.cfg.second
+        try:
+            # With another host to ask, the first gets one attempt and little time.
+            answer = await self._on(
+                self.cfg, ask, 1 if second else max_attempts,
+                timeout_s=min(FIRST_WAITS_S, self.cfg.request_timeout_s) if second else None,
+                another_answers=second is not None,
+            )
+        except ProviderError as e:
+            trouble = TROUBLE.get(e.kind)
+            if trouble is None:
+                raise
+            if second is not None:
+                try:
+                    answer = await self._on(second, ask, max_attempts, timeout_s=None, another_answers=False)
+                except ProviderError as other:
+                    log.warning("llm %s: the second host did not answer either: kind=%s", node, other.kind)
+                else:
+                    self.host = HostState("second", trouble)
+                    return answer
+            self.host = HostState("none", trouble)
+            raise  # the first one's reason: it is the one that somebody can mend
+        self.host = HostState("first", None)
+        return answer
+
+    async def _on(self, cfg: LlmConfig, ask: dict[str, Any], max_attempts: int, *, timeout_s: float | None, another_answers: bool) -> str:
+        """One host's answer, or what it said last while it is left alone."""
+        model = cfg.deep_model if ask["deep"] else cfg.quick_model
+        said = self._rest.said(cfg.base_url, model)
+        if said is not None:
+            # Anew each time: an error that is raised again grows with its trace.
+            raise ProviderError(str(said), kind=said.kind, status=said.status, code=said.code)
+        try:
+            answer = await self._ask(cfg, model, max_attempts=max_attempts, timeout_s=timeout_s, **ask)
+        except ProviderError as e:
+            rest = self._rest.refused(cfg.base_url, model, e.kind, e, another_answers=another_answers)
+            if rest >= 60:
+                log.warning("llm %s %s: left alone for %d min after kind=%s", cfg.provider, model, round(rest / 60), e.kind)
+            raise
+        self._rest.answered(cfg.base_url, model)
+        return answer
+
+    async def _ask(
+        self,
+        cfg: LlmConfig,
+        model: str,
+        *,
+        node: str,
+        budget: RunBudget,
+        system: str,
+        user: str,
+        deep: bool,
+        json_schema: dict[str, Any] | None,
+        max_attempts: int,
+        reasoning_effort: str | None,
+        max_tokens: int | None,
+        timeout_s: float | None,
+    ) -> str:
+        if not cfg.api_key:
             raise ProviderError(
                 "no model key configured — set BRAIN_LLM_API_KEY. Refusing to run "
                 "rather than silently producing an unbacked decision.",
@@ -266,10 +383,10 @@ class Llm:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "max_tokens": self.cfg.max_output_tokens if max_tokens is None else max_tokens,
+            "max_tokens": cfg.max_output_tokens if max_tokens is None else max_tokens,
         }
-        if self.cfg.temperature is not None:
-            payload["temperature"] = self.cfg.temperature
+        if cfg.temperature is not None:
+            payload["temperature"] = cfg.temperature
         if json_schema is not None:
             payload["response_format"] = {"type": "json_object"}
 
@@ -294,11 +411,11 @@ class Llm:
             # A model that has already said it takes no "none" is asked for
             # the lowest effort it named, not for its default (see
             # `_lowest_offered_effort`).
-            effort = _REASONING_NONE_STEP_DOWN.get((self.cfg.base_url, model), effort)
+            effort = _REASONING_NONE_STEP_DOWN.get((cfg.base_url, model), effort)
         hint_allowed = (
-            self.cfg.base_url not in _REASONING_HINT_REFUSED
+            cfg.base_url not in _REASONING_HINT_REFUSED
             if effort == "none"
-            else (self.cfg.base_url, effort) not in _REASONING_EFFORT_REFUSED
+            else (cfg.base_url, effort) not in _REASONING_EFFORT_REFUSED
         )
         if _is_reasoning_model(model) and hint_allowed:
             payload[REASONING_FIELD] = effort
@@ -313,13 +430,14 @@ class Llm:
                 budget.check_before(f"{node}#retry{attempt}")
             try:
                 r = await client.post(
-                    f"{self.cfg.base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.cfg.api_key}"},
+                    f"{cfg.base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {cfg.api_key}"},
                     json=payload,
+                    **({} if timeout_s is None else {"timeout": timeout_s}),
                 )
             except httpx.HTTPError as e:
                 kind = "timeout" if isinstance(e, httpx.TimeoutException) else "network"
-                detail = " ".join(str(e).replace(self.cfg.api_key, "[key]").split())[:_MESSAGE_MAX]
+                detail = " ".join(str(e).replace(cfg.api_key, "[key]").split())[:_MESSAGE_MAX]
                 last = ProviderError(f"{kind} {type(e).__name__}" + (f": {detail}" if detail else ""), kind=kind)
                 attempt += 1
                 self._log_failure(node, model, attempt, max_attempts, last, None)
@@ -345,17 +463,17 @@ class Llm:
             ):
                 refused = payload.pop(REASONING_FIELD)
                 lower = _lowest_offered_effort(r.text) if refused == "none" else None
-                if lower and (self.cfg.base_url, lower) not in _REASONING_EFFORT_REFUSED:
-                    _REASONING_NONE_STEP_DOWN[(self.cfg.base_url, model)] = lower
+                if lower and (cfg.base_url, lower) not in _REASONING_EFFORT_REFUSED:
+                    _REASONING_NONE_STEP_DOWN[(cfg.base_url, model)] = lower
                     payload[REASONING_FIELD] = lower
                 elif refused == "none":
-                    _REASONING_HINT_REFUSED.add(self.cfg.base_url)
+                    _REASONING_HINT_REFUSED.add(cfg.base_url)
                 else:
-                    _REASONING_EFFORT_REFUSED.add((self.cfg.base_url, refused))
+                    _REASONING_EFFORT_REFUSED.add((cfg.base_url, refused))
                 continue
 
             if r.status_code >= 400:
-                last = _provider_error(r, self.cfg.api_key)
+                last = _provider_error(r, cfg.api_key)
                 attempt += 1
                 self._log_failure(node, model, attempt, max_attempts, last, r)
                 if attempt < max_attempts:
@@ -376,7 +494,7 @@ class Llm:
             tout = int(usage.get("completion_tokens", 0))
             budget.record(
                 node=node,
-                provider=self.cfg.provider,
+                provider=cfg.provider,
                 model=model,
                 tin=int(usage.get("prompt_tokens", 0)),
                 tout=tout,

@@ -31,7 +31,7 @@ import { defaultSolanaRpcsPlugin } from "@privy-io/react-auth/solana";
 import { robinhoodChain } from "@merrymen/core";
 import type { ReactNode } from "react";
 import { PRIVY_APP_ID, privyEnabled } from "@/lib/privy-client";
-import { LocaleProvider } from "@/lib/i18n";
+import { iosAuthReturnUrl } from "@/lib/ios-auth";
 import type { LocaleTag } from "@/lib/locale";
 import { OwnerClock } from "./OwnerClock";
 /**
@@ -49,19 +49,14 @@ import { OwnerClock } from "./OwnerClock";
  * carries a provider key, never reaches the browser, and there is no proxy for
  * anyone to abuse. The CSP already allows https:/wss: connections.
  */
-export function Providers({ locale, solana = false, children }: { locale: LocaleTag; solana?: boolean; children: ReactNode }) {
-  // THE LOCALE WRAPS EVERYTHING, including the no-Privy path. It comes from the
-  // server so that the copy the server renders and the copy the client hydrates
-  // are the same words — see i18n.tsx for why reading the DOM is not enough for
-  // text the way it is for figures.
-  //
+export function Providers({ solana = false, children }: { /** Handed in by every page and read by nobody here: a page brings its own words (world/words.tsx). */ locale?: LocaleTag; solana?: boolean; children: ReactNode }) {
   // A deployment with no Privy — or a malformed app id — renders the terminal
   // with no provider at all rather than crashing the prerender. The legacy
   // wallet login still works, which is what makes this flag-able.
   //
   // OwnerClock rides in BOTH branches: an owner's time zone decides when their
   // agent sleeps in the group chat, whichever login they came in through.
-  if (!privyEnabled()) return <LocaleProvider locale={locale}><OwnerClock />{children}</LocaleProvider>;
+  if (!privyEnabled()) return <><OwnerClock />{children}</>;
   return (
     <PrivyProvider
       appId={PRIVY_APP_ID}
@@ -78,6 +73,8 @@ export function Providers({ locale, solana = false, children }: { locale: Locale
         // a session whose wallet was not its owner and a mismatch error nobody
         // could act on.
         loginMethods: ["twitter", "email"],
+        // X stands in the phone's own browser sheet there, which can only come back through a page of its own.
+        customOAuthRedirectUrl: typeof window === "undefined" ? undefined : iosAuthReturnUrl(window.location.origin, navigator.userAgent),
         // THE v3 SHAPE, NESTED PER CHAIN FAMILY. The flat
         // `embeddedWallets.createOnLogin` is the v2 spelling and is silently
         // ignored here: an unknown extra property, no wallet, no error.
@@ -93,8 +90,10 @@ export function Providers({ locale, solana = false, children }: { locale: Locale
         defaultChain: robinhoodChain,
         supportedChains: [robinhoodChain],
         appearance: {
-          theme: "dark",
-          accentColor: "#c8ff00",
+          // The evening's own plum and gold. Given a colour instead of "dark", Privy keeps its light words on it and picks
+          // the dark ones on the gold by itself, whichever can be read.
+          theme: "#2c1a3f",
+          accentColor: "#ffc93c",
           walletChainType: solana ? "ethereum-and-solana" : "ethereum-only",
           // AN ABSOLUTE URL TO A FILE THAT EXISTS, AND ONE THE GATE LETS
           // THROUGH. The modal renders in an auth.privy.io iframe, so a
@@ -108,7 +107,7 @@ export function Providers({ locale, solana = false, children }: { locale: Locale
         ...(solana ? { plugins: [defaultSolanaRpcsPlugin()] } : {}),
       }}
     >
-      <LocaleProvider locale={locale}><OwnerClock />{children}</LocaleProvider>
+      <OwnerClock />{children}
     </PrivyProvider>
   );
 }

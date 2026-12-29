@@ -3,6 +3,9 @@ import { cookies, headers } from "next/headers";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
 import { androidAuthReturnHref, isAndroidAuthWebView } from "@/lib/android-auth";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
+import { Outside } from "@/world/places/outside/Outside";
 import { AndroidSignIn } from "./AndroidSignIn";
 import { privyEnabled } from "@/lib/privy-client";
 
@@ -21,13 +24,13 @@ export default async function AndroidAuthPage({ searchParams }: {
       for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, item);
     }
     const href = androidAuthReturnHref(params);
-    return <main style={{ maxWidth: 480, margin: "0 auto", padding: "48px 24px" }}>
-      <h1>Return to Merrymen</h1>
+    // Whole as the server sends it, and the way back is a plain link: a browser that runs no code gets there too.
+    return <Outside title="Return to Merrymen" who="call" short>
       <p>Finish this sign-in in the Merrymen app where you started.</p>
-      {href && <a className="flow-primary" href={href} referrerPolicy="no-referrer">Return to the app</a>}
-      <p>If the app does not open, return to it and choose “Continue in Merrymen”.</p>
-      <a href="/home">Open Merrymen on the web</a>
-    </main>;
+      {href && <div className="o-acts"><a className="o-board" href={href} referrerPolicy="no-referrer">Return to the app</a></div>}
+      <p className="o-quiet">If the app does not open, return to it and choose “Continue in Merrymen”.</p>
+      <p><a href="/home">Open Merrymen on the web</a></p>
+    </Outside>;
   }
   const jar = await cookies();
   const locale = normalizeLocale(jar.get(LOCALE_COOKIE)?.value) ?? DEFAULT_LOCALE;

@@ -278,6 +278,8 @@ export function settingsSaveLockKey(tenant: string): number {
 /** Another save for this account held the lock for the whole wait. */
 export const SAVE_BUSY: unique symbol = Symbol("settings save busy");
 export const SETTINGS_BUSY_TEXT = "Another save for this agent is still going through, so this one was not saved. Please try again in a moment.";
+/** For an owner who only looks: their settings could not be read, and nothing else is shown in their place. */
+export const SETTINGS_UNREAD_TEXT = "Your settings could not be read just now. Nothing was changed. Try again in a moment.";
 
 /**
  * ONE SETTINGS SAVE AT A TIME PER HOSTED ACCOUNT, from the read the save is

@@ -43,6 +43,7 @@ import {
   shortAddress,
   type AssetMode,
 } from "@merrymen/core";
+import type { WayIn } from "../can-buy";
 import { ENERGY_RESERVE_WHY } from "../energy-reserve";
 import type { Db } from "../../../../worker/src/db";
 import { classRouteLooks } from "../../../../worker/src/class-entry-gate";
@@ -78,6 +79,7 @@ export interface EligibilityAgent {
 
 export type CheckResult = "pass" | "fail" | "unknown" | "not_applicable";
 export type CheckName =
+  | "way_in"
   | "permission_signed"
   | "permission_current"
   | "grant_can_sell"
@@ -215,6 +217,8 @@ export function judgeEligibility(o: {
   mode: Book;
   /** The rule on the agent's row (`live_blocker`), for Merrymen's own holds: they refuse a buy whatever the checks say. */
   liveBlocker?: string | null;
+  /** What agents can buy the coin through (lib/coins.ts waysInOf). Null: nothing. Left out: not known, and then nothing is said of it. */
+  way?: WayIn | null;
   now: number;
 }): EligibilityView {
   const a = o.address.toLowerCase();
@@ -240,6 +244,11 @@ export function judgeEligibility(o: {
   const checks: EligibilityCheck[] = [];
   const add = (check: CheckName, result: CheckResult, detail: string) => checks.push({ check, result, detail });
   const checkNamed = (name: CheckName) => checks.find((c) => c.check === name)!;
+
+  // ── a pool any agent can use ──
+  // Our own stocks have pools that were tried, and neither cash nor the energy reserve is bought.
+  const noWay = o.way === null && mainnet && !stock && a !== USDG && !isEnergyReserveToken(a);
+  if (noWay) add("way_in", "fail", "It only trades in pools no agent can use, so no agent can buy it. Adding it or signing again would not change that.");
 
   // ── the permission ──
   if (!o.agent.account) add("permission_signed", "fail", "No trading permission has been signed for this agent, so it cannot trade anything.");
@@ -272,8 +281,8 @@ export function judgeEligibility(o: {
       ? (TRADEABLE_SYMBOLS as readonly string[]).includes(stock.symbol)
         ? "This signature carries only the legacy QQQ/NVDA/TSLA set; re-signing the permission adds the wider tradable set."
         : "This stock token has no pool the agent can sell into, so no signature covers it."
-      : "Adding it as one of the owner's tokens in Settings and re-signing the permission would cover it.";
-    add("grant_can_sell", "fail", `The signed permission cannot approve this token for a sale, so the worker refuses to buy it: a position it could open and never close ("no-exit"). ${why}`);
+      : noWay ? "" : "Adding it by its address in Settings → What I buy and re-signing the permission would cover it.";
+    add("grant_can_sell", "fail", `The signed permission cannot approve this token for a sale, so the worker refuses to buy it: a position it could open and never close ("no-exit"). ${why}`.trimEnd());
   }
 
   // ── what the worker watches (worker policy.ts `asset-allowlist`) ──
@@ -283,8 +292,8 @@ export function judgeEligibility(o: {
   else if (reserve) add("watched_by_agent", "fail", `The worker never watches it, and adding it in Settings does not change that. ${ENERGY_RESERVE_WHY}`);
   else if (watched) add("watched_by_agent", "pass", watched.origin === "basket" ? "It is a stock token in the agent's basket, so the worker watches it." : watched.origin === "official" ? "It is an official coin the worker watches." : "It is one of the owner's own tokens, so the worker watches it.");
   else if (droppedSelf) add("watched_by_agent", "fail", `The owner added it, but the worker does not watch it. ${droppedSelf.why}`);
-  else if (stock) add("watched_by_agent", "fail", "It is a registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it. The owner can add it to the basket in Settings.");
-  else add("watched_by_agent", "fail", "The worker only trades USDG and the tokens it watches: basket stock tokens, official coins and the owner's own tokens. This is none of them; the owner can add it in Settings (and must then re-sign).");
+  else if (stock) add("watched_by_agent", "fail", "It is a registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it. The owner can add it to the basket (“My list” in Settings → What I buy).");
+  else add("watched_by_agent", "fail", "The worker only trades USDG and the tokens it watches: basket stock tokens, official coins and the owner's own tokens. This is none of them" + (noWay ? "." : "; the owner can add it by its address in Settings → What I buy (and must then re-sign)."));
 
   // ── the basket: "know about this" is not "trade this" (registry.ts legsForUniverse) ──
   if (!watched) add("in_strategy_basket", "not_applicable", "Not watched, so not a strategy leg.");
@@ -301,8 +310,8 @@ export function judgeEligibility(o: {
   const priceResult: CheckResult = priceable.state === "yes" ? "pass" : priceable.state === "no" ? "fail" : "unknown";
   add("price_guard", priceResult, priceable.reasons.join(" "));
   if (priceResult === "pass") add("scout_budget", "not_applicable", "Not needed: the token can be priced.");
-  else if (scoutOn) add("scout_budget", "pass", `Scout mode is on with a ${o.settings!.scoutBudgetUsdg} USDG budget, so the worker may buy what it cannot price, within that budget and carried at cost.`);
-  else add("scout_budget", "fail", "Scout mode is off or its budget is 0, and buying what cannot be priced is opt-in (quarantine.ts scoutAllows), so the worker refuses the buy whenever it cannot price the token.");
+  else if (scoutOn) add("scout_budget", "pass", `“Coins nobody can price” is on with a ${o.settings!.scoutBudgetUsdg} USDG budget, so the worker may buy what it cannot price, within that budget and carried at cost.`);
+  else add("scout_budget", "fail", "“Coins nobody can price” (Settings → New coins) is off or its budget is 0, and buying what cannot be priced is opt-in (quarantine.ts scoutAllows), so the worker refuses the buy whenever it cannot price the token.");
 
   // ── a halted stock token ──
   if (!stock) add("trading_not_paused", "not_applicable", "Only issuer-backed stock tokens can be halted by their issuer.");
@@ -336,14 +345,14 @@ export function judgeEligibility(o: {
     // scoutFlagsFor: isClassBuy ⇒ buyUnpriceable), so policy.ts runs
     // scoutAllows on every one: with scout mode off or a zero budget the wall
     // refuses the class buy just as it refuses any other unpriceable buy.
-    if (!scoutOn) fails.push("scout mode is off or its budget is 0, and every class buy is charged to the scout budget");
+    if (!scoutOn) fails.push("“Coins nobody can price” (Settings → New coins) is off or its budget is 0, and every class buy is charged to that budget");
     if (facts.row && !facts.row.onCurve) fails.push("the index lists it off a bonding curve, and the class route trades curves only");
     if (fails.length || looks === false) {
       add("class_route", "fail", `The class route cannot buy it: ${fails.join("; ")}.`);
     } else if (looks === null) {
       add("class_route", "unknown", "Whether the agent is on paper could not be read, and paper cannot use the class route.");
     } else {
-      add("class_route", "unknown", `Its prerequisites are met. Whether this coin qualifies depends on reads only the worker makes: a USDG-quoted curve that has not graduated, with at least ${classMinDepth} USDG of real depth, found in its factory-filtered launch feed; the buy must also fit the scout budget and its per-token cap. The permission's class marker is visible here; its sealed vault address is not.`);
+      add("class_route", "unknown", `Its prerequisites are met. Whether this coin qualifies depends on reads only the worker makes: a USDG-quoted curve that has not graduated, with at least ${classMinDepth} USDG of real depth, found in its factory-filtered launch feed; the buy must also fit the budget for coins nobody can price and its per-token cap. The permission's class marker is visible here; its sealed vault address is not.`);
     }
   }
 
@@ -386,13 +395,13 @@ export function judgeEligibility(o: {
       // idle: not trading); on paper the feed runs. An unread book decides
       // nothing either way, so it is not a failure (below).
       if ((o.mode === "live" || o.mode === "idle") && !liveTrenching) {
-        fails.push("live trenching (“let trencher trade for real”) is off and the agent is not on paper, so the worker gives the Trencher no candidates");
+        fails.push("live trenching (“Real money in the hunt”, in Settings → New coins) is off and the agent is not on paper, so the worker gives the Trencher no candidates");
       }
-      if (!priceOk) fails.push("the Trencher opens a position only on a pool price the worker trusts (or inside the scout budget), and this token's price fails the guards");
+      if (!priceOk) fails.push("the Trencher opens a position only on a pool price the worker trusts (or inside the budget for coins nobody can price), and this token's price fails the guards");
       if (fails.length) {
         add("trencher_route", "fail", `The Trencher route cannot buy it: ${fails.join("; ")}.`);
       } else if (o.mode === "unknown" && !liveTrenching) {
-        add("trencher_route", "unknown", "Whether the agent is on paper could not be read, and that decides this route: live trenching (“let trencher trade for real”) is off, so while the agent is not on paper the worker gives the Trencher no candidates; on paper its feed runs.");
+        add("trencher_route", "unknown", "Whether the agent is on paper could not be read, and that decides this route: live trenching (“Real money in the hunt”, in Settings → New coins) is off, so while the agent is not on paper the worker gives the Trencher no candidates; on paper its feed runs.");
       } else {
         trencherPrereqsMet = true;
         add("trencher_route", "unknown", `Its prerequisites are met: the permission seals a Trencher vault, the strategy is Trencher, the fast Trencher is on in the owner's settings, ${o.mode === "paper" ? "and the asset mode allows it (on paper live trenching is not needed)" : "and live trenching and the asset mode allow it"}. Whether this coin qualifies depends on the worker's own discovery and vault-verified assets: a high-volume pool on its discovery tape, verified on chain for the sealed vault, and a connected Brain approving the entry (whether a Brain is connected is not visible here). The worker caps each entry at 5 USDG and the vault at 25 USDG of buys a day. The asset allowlist and the no-exit rule do not apply to this route.`);
@@ -406,7 +415,7 @@ export function judgeEligibility(o: {
 
   // ── verdict ──
   const by = checkNamed;
-  const hard = (["permission_signed", "permission_current", "asset_mode", "trading_not_paused"] as const).map(by).filter((c) => c.result === "fail");
+  const hard = (["way_in", "permission_signed", "permission_current", "asset_mode", "trading_not_paused"] as const).map(by).filter((c) => c?.result === "fail");
   const hardUnknown = (["permission_current", "trading_not_paused"] as const).map(by).filter((c) => c.result === "unknown");
   const routeFails = (["watched_by_agent", "grant_can_sell"] as const).map(by).filter((c) => c.result === "fail");
   const price = by("price_guard");
@@ -437,7 +446,7 @@ export function judgeEligibility(o: {
     executable = {
       state: "yes",
       reasons: [
-        scout.result === "pass" && price.result !== "pass" ? "The permission and settings allow buying it, as an unpriced scout position inside the scout budget." : "The permission and settings allow buying it.",
+        scout.result === "pass" && price.result !== "pass" ? "The permission and settings allow buying it, as an unpriced position inside the budget for coins nobody can price." : "The permission and settings allow buying it.",
         caveat,
       ],
     };
@@ -525,6 +534,7 @@ export async function checkEligibility(db: Db | null, o: {
   agent: EligibilityAgent;
   settings: SettingsView | null;
   facts: TokenFacts;
+  way?: WayIn | null;
   now: number;
 }): Promise<EligibilityView> {
   const row = db && o.agent.account ? await readAgentRow(db, o.agent.account) : null;

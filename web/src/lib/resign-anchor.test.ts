@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { SIGNED_IN_RELOAD_GAP_MS, shouldJumpToResign, shouldReloadAfterSignIn } from "./resign-anchor";
@@ -39,23 +39,35 @@ describe("reloading after a sign-in, without a loop", () => {
 });
 
 describe("INVARIANT: the grant page wires both", () => {
-  const src = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
-  const hosted = readFileSync(new URL("../terminal/HostedControls.tsx", import.meta.url), "utf8");
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  /** The jump and the reload are the page's hook; the section is its drawing. */
+  const logic = read("../world/logic/useSpotGrant.ts");
 
   it("the section keeps its anchor, and the page jumps to it through the rule above", () => {
-    assert.match(src, /<div id="resign"/);
-    assert.match(src, /shouldJumpToResign\(window\.location\.hash, resignJumped\.current, present\)/);
+    assert.match(read("../world/places/money/renewal.tsx"), /<div id="resign"/);
+    assert.match(logic, /shouldJumpToResign\(window\.location\.hash, resignJumped\.current, present\)/);
     // wallet-renewal.test.ts executes delayed loading and subsequent renders:
     // the scroll must happen when the section appears, exactly once.
   });
 
-  it("the reload goes through the loop guard", () => {
-    assert.match(src, /shouldReloadAfterSignIn\(hasGrantRef\.current, lastAt, Date\.now\(\)\)/);
+  it("and the address opens the section itself: the link of Telegram and of every reminder never lands on a page about something else", () => {
+    // What is drawn at it, signed in or out, is held by places/money/permission.test.ts.
+    assert.match(read("../world/places/money/permission.tsx"), /const OPEN = \["resign", "renew", "limits"\];/);
   });
 
-  it("every sign-in announces itself", () => {
-    assert.match(hosted, /const done=\(\)=>\{announceSignedIn\(\);onDone\(\);\};/);
-    assert.match(hosted, /<PrivySignIn onDone=\{done\}\/>/);
-    assert.match(hosted, /<WalletSignIn onDone=\{done\}\/>/);
+  it("the reload goes through the loop guard", () => {
+    assert.match(logic, /shouldReloadAfterSignIn\(hasGrantRef\.current, lastAt, Date\.now\(\)\)/);
+  });
+
+  it("every sign-in announces itself: whatever page asks somebody to sign in, the others learn of it", () => {
+    const root = new URL("../", import.meta.url), drawings = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"));
+    const asks = drawings.filter((f) => /\buse(?:Privy|Wallet)SignIn\(\{/.test(read(`../${f}`))).sort();
+    assert.ok(asks.includes("world/places/first/connect.tsx") && asks.includes("world/places/money/sign-in.tsx") && asks.includes("world/places/outside/SignIn.tsx") && asks.includes("world/places/money/huts/sign-in.tsx"), asks.join());
+    for (const f of asks) {
+      const source = read(`../${f}`);
+      assert.match(source, /\bdone = \(\) => \{ announceSignedIn\(\); onDone\(\); \};/, f);
+      // And nothing in it goes past that: the plain `onDone` is only what the announcement hands on.
+      assert.equal((source.replace(/\/\*[\s\S]*?\*\//g, "").match(/onDone=\{onDone\}|onDone\(\)/g) ?? []).join(), "onDone()", f);
+    }
   });
 });

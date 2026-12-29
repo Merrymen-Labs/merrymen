@@ -193,6 +193,28 @@ describe("an exit asked again in the same minute, after its answer, is a new att
     assert.equal(again, first);
     assert.match(first, /^[0-9a-f]{32}$/);
   });
+
+  it("AND THE COIN IT NAMES BY ADDRESS IS PART OF WHAT IT IS: queued with it, and another coin of that name is another order", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const PEPE = `0x12AB${"0".repeat(32)}EF00`, OTHER = `0x99ab${"0".repeat(32)}ef11`;
+    const ask = async (more: Record<string, unknown>) => ((await (await POST(req("orders", { side: "buy", symbol: "PEPE", usdgAmount: 5, ...more }))).json()) as { id: string }).id;
+    const done = (id: string) => { claimCommandFile(home); writeCommandResult(home, { id, ok: true, line: "bought", at: Date.now() }); };
+    const plain = await ask({}); done(plain);
+    const first = await ask({ token: PEPE });
+    const queued = JSON.parse(readFileSync(path.join(commandDir(home), `${first}.json`), "utf8")) as { args: Record<string, unknown> };
+    assert.equal(queued.args.token, PEPE.toLowerCase(), "the worker reads which coin was meant");
+    done(first);
+    assert.equal(await ask({ token: PEPE.toLowerCase() }), first, "the same coin in the same minute is the same order, however it is written"); done(first);
+    const other = await ask({ token: OTHER });
+    assert.equal(new Set([plain, first, other]).size, 3);
+  });
+
+  it("a coin named by something that is no address queues nothing", async () => {
+    for (const token of ["PEPE", "0x12", 7, {}]) {
+      const res = await POST(req("orders", { side: "buy", symbol: "PEPE", usdgAmount: 5, token }));
+      assert.equal(res.status, 400); assert.equal(((await res.json()) as { error: string }).error, "that is not a coin's address");
+    }
+  });
 });
 
 describe("self-hosted, a Perps exit is bound to the account the owner reviewed (command-files.ts FileCommand.account)", () => {
@@ -386,7 +408,7 @@ describe("where no Perps worker runs, nothing is queued or read for the Perps wa
         // SELF-HOSTED, NOT "FROZEN": a Perps worker started by hand still
         // keeps what it holds on its stops (perps/lane.test.ts pins it), so
         // the refusal never tells this owner the positions cannot move.
-        assert.match(out.error ?? "", /No Perps order was queued\. Practice perpetuals are not running here, so your Perps wallet takes no orders or resets until they do\. A Perps worker still running on this machine goes on managing the practice positions it holds by their own rules: their stops, take-profits, liquidation and funding\. Kill all agents still stops it\./);
+        assert.match(out.error ?? "", /No Perps order was queued\. Practice perpetuals are not running here, so your Perps wallet takes no orders or resets until they do\. A Perps worker still running on this machine goes on managing the practice positions it holds by their own rules: their stops, take-profits, liquidation and funding\. “Stop all of mine” \(\/grant#permission-security\) still stops it\./);
         assert.doesNotMatch(out.error ?? "", /exactly as|frozen/i);
       }
       assert.equal((await GET(req("orders?wallet=perps&id=x"))).status, 403, String(lever));
@@ -406,7 +428,7 @@ describe("where no Perps worker runs, nothing is queued or read for the Perps wa
         assert.equal(res.status, 403, String(lever));
         const out = (await res.json()) as { code?: string; error?: string };
         assert.equal(out.code, "perps-wallet-not-offered");
-        assert.match(out.error ?? "", /Practice perpetuals are not running here, so your Perps wallet's practice positions stay exactly as they are until they do\. Kill all agents still stops it\./);
+        assert.match(out.error ?? "", /Practice perpetuals are not running here, so your Perps wallet's practice positions stay exactly as they are until they do\. “Stop all of mine” \(\/grant#permission-security\) still stops it\./);
         assert.doesNotMatch(out.error ?? "", /on this machine/);
       }
     }

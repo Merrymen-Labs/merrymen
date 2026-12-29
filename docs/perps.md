@@ -1071,7 +1071,7 @@ are recorded beside the constants in `packages/core/src/perps.ts`.
     with the Lighter key only, and never remove a stop from an open position.**
 
     *The Perps half of the kill* (`worker/src/perps-kill.ts`, on main from slice
-    2) is called beside the Solana half of every kill path: "Kill all agents"
+    2) is called beside the Solana half of every kill path: “Stop all of mine”
     (`DELETE /api/grants`, `delete-agent`, hosted and self-hosted, which the
     phone apps' Stop sends too), the orchestrator's `honourKill` for a hosted
     Telegram /kill or a recorded one, the self-hosted Telegram /kill, and
@@ -1313,6 +1313,10 @@ All perp money is TEXT integer micro-USDG (aggregated in application BigInt or
   size, price, fee, realized PnL, `trade_type`, attribution.
 - `perp_funding` — PK `(agent, mode, market, funding id)` plus UNIQUE on the
   funding hour.
+- `perp_funding_owed` — paper only: the hours an exit left unpaid because the
+  feed did not name them yet, with the size held; paid once under the same
+  funding id, moved in cash, and dropped by a reset. An hour older than the
+  feed's history (24 h) is told to the owner once and ended unpaid.
 - `perp_transfers` — deposits and withdrawals with their chain or venue
   identity, state (`submitted → landed → credited`, `submitted → executed →
   paid`, `failed`, `refunded`), initiator (`agent|owner|standdown`).
@@ -1470,7 +1474,7 @@ funded, authorized or receiving a healthy live feed.
 ### Autonomous operation after setup
 
 The owner enables perpetuals and chooses an automatic producer in **Settings →
-Perpetuals**. The default trend rule needs no model provider. The `strategist`
+Perps**. The default trend rule needs no model provider. The `strategist`
 producer needs the LLM strategist and a configured model; `manual` produces no
 automatic entries. Real-money use additionally needs the owner's live consent,
 regional attestation, funding/gas and a signed permission that carries the
@@ -1690,14 +1694,17 @@ The concrete internal-pilot policy and unresolved deployment evidence live in
 - Unknown-activity detection is after the fact: what a stolen API key does
   between its first transaction and the next reconcile is not bounded, and a
   compromised worker will not report itself.
-- There is no testnet venue; the first live deposit, key registration and
-  withdrawal happen on mainnet with a small amount.
+- The venue has a testnet (`https://api.rh-testnet.lighter.xyz`), but nothing
+  here talks to it yet, and on 2026-12-28 it settled on a chain of its own (id
+  123456), not on Robinhood Chain or its testnet. It could rehearse orders, not
+  our deposits: the first live deposit, key registration and withdrawal happen
+  on mainnet with a small amount.
 - Hosted, a Telegram /kill reaches the Perps wallet only through a process
   answering the owner's bot, and until the bot seat lands (slice 6a) that is
   the Spot agent's: a Perps worker runs no bot. A Perps-only owner's kill paths
   are the web and the phones until then.
 - Start over (`/api/grants/discard`) revokes both wallets' grants and resets
-  the Spot paper book, but does not stop the Solana strategy. "Kill all agents"
+  the Spot paper book, but does not stop the Solana strategy. “Stop all of mine”
   is the control that stops everything.
 
 ## Slice 5 PR 1 test inventory (D17)
@@ -1757,7 +1764,7 @@ contract; their absence is intentional:
 | `web/src/app/api/settings/perps-only.test.ts` | `web/src/app/api/settings/dual-purpose.test.ts` and `perps.test.ts`: a dedicated Perps wallet replaces switching a Spot wallet into a Perps strategy. |
 | `web/src/lib/session-minimal-perps.test.ts` | `web/src/lib/dedicated-perps-wall.test.ts`, `session-wallets.test.ts` and `packages/core/src/wall-perps-only.test.ts`: signed purpose and index 1 replace the old creation flag; D5 keeps the paper wall empty. |
 | `web/src/lib/account-purpose.test.ts` | `web/src/lib/wallet-param.test.ts` and `session-wallets.test.ts`: `?wallet=` is the transport selector; signed purpose remains authority. The helper, route guard and real reset route now refuse differently cased selector keys instead of falling back to Spot. |
-| `web/src/lib/kill-answer-purpose.test.ts` | `web/src/lib/stop-agent.test.ts`, `web/src/components/kill-switch.test.ts`, and grants `dual-purpose.test.ts` / `kill-perps.test.ts`: a kill reaches both wallets; the old per-wallet-kill expectation is dropped. Renewal stops remain separate. |
+| the kill's answer names its purpose | `web/src/lib/stop-agent.test.ts` and grants `dual-purpose.test.ts` / `kill-perps.test.ts`: a kill reaches both wallets; the old per-wallet-kill expectation is dropped. Renewal stops remain separate. |
 
 Partial-file and whole-file deferrals are explicit:
 

@@ -143,7 +143,7 @@ limited to the agents and scopes that owner chose.
   audience-bound to the resource URL they were issued for (`/mcp` or
   `/mcp/directory`; each endpoint refuses the other's tokens). Stored only as SHA-256 hashes and
   looked up on every request, so revocation is immediate. There is no signing
-  key that could be stolen or confused with the dashboard's session secret.
+  key that could be stolen or confused with the web app's session secret.
 - **Refresh tokens** (`mcp_rt_…`) are **always issued** with every code
   exchange, whether or not the client asked for `offline_access`, because MCP
   clients depend on them. They are **rotated on every use**, expire after 30

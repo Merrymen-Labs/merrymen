@@ -134,7 +134,7 @@ function connectionContext(principal: PartnerPrincipal, connection: PartnerConne
 function validGrant(input: unknown, now: number): StoredGrant {
   const body = object(input, "grant");
   if ("demoOwnerPrivateKey" in body || carriesOwnerKey(body)) return fail(422, "owner_key_forbidden", "Owner private keys must stay in the owner's wallet");
-  if (body.purpose === "perps" || body.perp !== undefined) return fail(422, "perps_owner_review_required", "Perps permissions require the connected owner's Privy-bound browser review on the Perps desk");
+  if (body.purpose === "perps" || body.perp !== undefined) return fail(422, "perps_owner_review_required", "Perps permissions require the connected owner's Privy-bound browser review on the Perps page");
   onlyFields(body, ["smartAccount", "owner", "sessionKeyAddress", "serialized", "caps", "grantedAt", "expiresAt", "chainId", "grantFeatures", "grantTokens", "v4AdapterAddress", "ponsAdapterAddress", "ponsClassVaultAddress", "ponsClassVaultFactoryAddress", "binding", "demoSessionPrivateKey"]);
   const owner = asAddress(body.owner, "owner");
   const smartAccount = asAddress(body.smartAccount, "smartAccount");
@@ -201,8 +201,8 @@ export function createPartnerEnrollmentService(overrides: Partial<PartnerEnrollm
   const identities = async () => overrides.identities ?? (await import("../../../worker/src/identity-store")).getIdentityStore();
   const derive = overrides.derive ?? (async (owner, chain) => (await import("./derive-account")).deriveKernelAccountAddress(owner, chain, "spot"));
   const classVault = overrides.classVault ?? (async (factory: Address, account: Address, chain: number) => {
-    const [{ createPublicClient }, { chainForId, resolveClassVault }, { webChainRead }] = await Promise.all([import("viem"), import("@merrymen/core"), import("./chain-read")]);
-    return resolveClassVault(createPublicClient({ chain: chainForId(chain), transport: webChainRead() }), factory, account);
+    const [{ createPublicClient }, { chainForId, resolveClassVault }, { webChainRead, webRpcFor }] = await Promise.all([import("viem"), import("@merrymen/core"), import("./chain-read")]);
+    return resolveClassVault(createPublicClient({ chain: chainForId(chain), transport: webChainRead(webRpcFor(chain)) }), factory, account);
   });
 
   return {

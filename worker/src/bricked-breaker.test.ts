@@ -78,7 +78,10 @@ describe("so the worker says it", () => {
   });
 
   it("and the signing screen can no longer mint another one", () => {
-    const wallet = read("../../web/src/terminal/screens/Wallet.tsx");
-    assert.match(wallet, /maxDrawdownPct: 1,/, "the floor is what stops this recurring");
+    const presets = read("../../web/src/world/logic/grant-presets.ts");
+    assert.match(presets, /maxDrawdownPct: 1,/, "the floor is what stops this recurring");
+    // And the signing screen reads its limits through that floor.
+    const wallet = read("../../web/src/world/logic/useSpotGrant.ts");
+    assert.match(wallet, /import \{ CAP_FIELDS, PRESETS \} from "\.\/grant-presets";/);
   });
 });

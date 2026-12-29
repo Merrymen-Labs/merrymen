@@ -49,7 +49,7 @@ final class XPostingTests: XCTestCase {
     }
 
     /// The warning the owner confirms, word for word as the web shows it
-    /// (web/src/terminal/XPosting.tsx). Paragraph three promises only the
+    /// (web/src/world/logic/useXPosting.ts). Paragraph three promises only the
     /// review window the planner keeps: at least ten minutes under Coming up.
     func testWarningNamesTheAccountAndPromisesOnlyTheTenMinuteWindow() {
         XCTAssertEqual(XPostingAccount.warning("robin_trades", active: false), [

@@ -163,6 +163,7 @@ struct WithdrawScreen: View {
         if let vault = plan["classVaults"].array.first(where: { $0["vault"].text == selectedVault }), !vault["holdings"].array.isEmpty {
             fields["approvedClass"] = .object(["vault": vault["vault"], "tokens": .array(vault["holdings"].array.map { $0["token"] })])
         }
+        fields["shown"] = .array(plan["balances"].array.map { $0["symbol"] })
         reviewed = ReviewValue(value: .object(fields)); error = nil
     }
     private func withdraw(_ input: J) async {

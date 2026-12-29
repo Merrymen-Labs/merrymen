@@ -52,6 +52,16 @@ test("Postgres: the heartbeat upsert and the funnel's grouped reads", { skip: !u
       ]);
     });
 
+    await t.test("what is wrong right now is a column that a table made by an older worker gets", async () => {
+      await db.exec("ALTER TABLE fleet_heartbeat DROP COLUMN wrong");
+      const wrong = { list: [{ what: "agents" as const, level: "bad" as const, since: 100, why: "down" as const, n: 7 }], uses: { chain: "house" as const } };
+      await writeFleetHeartbeat(db, beat({ beatAt: 300, wrong }), { create: false });
+      assert.deepEqual((await readFleetHeartbeats(db, 300)).map((h) => [h.beatAt, h.wrong]), [[300, null], [250, null]], "without it the beat goes out all the same");
+      await writeFleetHeartbeat(db, beat({ beatAt: 360, wrong }), { create: true });
+      await writeFleetHeartbeat(db, beat({ beatAt: 420, wrong }), { create: true });
+      assert.deepEqual((await readFleetHeartbeats(db, 420)).map((h) => [h.beatAt, h.wrong]), [[420, wrong], [250, null]]);
+    });
+
     await t.test("the funnel's GROUP BY names are the aliases, not same-named columns", async () => {
       await db.exec(`CREATE TABLE trades (agent_id TEXT NOT NULL, status TEXT NOT NULL, reject_rule TEXT, created_at BIGINT NOT NULL);
         CREATE TABLE decisions (source TEXT NOT NULL, action TEXT, hold_kind TEXT, at BIGINT NOT NULL);

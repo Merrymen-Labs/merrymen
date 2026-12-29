@@ -435,7 +435,8 @@ written).
 **Probe.** With an open BTC position on the Perps wallet, its resting stop,
 free collateral, and the Spot wallet's agent running beside it: `merrymen kill`
 (self-hosted). Repeat on an allowlisted hosted tenant from every kill path:
-the dashboard's "Kill all agents", Telegram /kill, "discard & start over"
+the app's “Stop all of mine” (`/grant#permission-security`; the red “Stop” on
+every page ends the Spot permission alone), Telegram /kill, “Discard & start over”
 (which owners are told is the kill switch), and the Stop of both phone apps.
 Repeat once more with a Perps-only owner (no Spot grant).
 

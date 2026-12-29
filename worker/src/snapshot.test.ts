@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PublicClient } from "viem";
-import { readAccountBalances } from "./snapshot";
+import { mainnetClient, readAccountBalances, readMarketSafety, setMainnetRpc } from "./snapshot";
 
 const ACCT = "0x00000000000000000000000000000000000000a1" as const;
 const USDG = 6n; // decimals, for readability below
@@ -84,5 +84,36 @@ describe("readAccountBalances — an unknown is never a zero", () => {
   it("a failed ETH read is reported too — gas is spent from it", async () => {
     const b = await readAccountBalances(client({ eth: "throw" }), ACCT);
     assert.deepEqual(b.unread, ["eth"]);
+  });
+});
+
+describe("only the prices of stocks are missing — and nothing else is", () => {
+  const market = async (o: { block?: "no" | "old"; paused?: "no" | "each"; feeds?: "no" | "each" }) => {
+    setMainnetRpc();
+    Object.assign(mainnetClient(), {
+      getBlock: async () => { if (o.block === "no") throw new Error("429"); return { number: 7n, timestamp: BigInt(Math.floor(Date.now() / 1000) - (o.block === "old" ? 500 : 1)) }; },
+      multicall: async ({ contracts }: { contracts: { functionName: string }[] }) => {
+        const feeds = contracts[0]!.functionName === "latestRoundData";
+        if (feeds ? o.feeds === "no" : o.paused === "no") throw new Error("429");
+        if (feeds && o.feeds === "each") return contracts.map(() => ({ status: "failure", error: new Error("429") }));
+        if (!feeds && o.paused === "each") return contracts.map(() => ({ status: "failure", error: new Error("429") }));
+        return contracts.map(() => ({ status: "success", result: feeds ? [1n, 100n, 0n, BigInt(Math.floor(Date.now() / 1000)), 1n] : false }));
+      },
+    });
+    const m = await readMarketSafety();
+    setMainnetRpc();
+    return [m.unreadable, m.onlyStockPricesMissing];
+  };
+  it("says so when every feed failed and the chain, the pauses and the blocks were read", async () => {
+    assert.deepEqual(await market({ feeds: "no" }), [true, true]);
+    assert.deepEqual(await market({ feeds: "each" }), [true, true]);
+  });
+  it("and for no other reason to stand still", async () => {
+    assert.deepEqual(await market({}), [false, false]);
+    assert.deepEqual(await market({ block: "no", feeds: "no" }), [true, false]);
+    assert.deepEqual(await market({ paused: "no", feeds: "no" }), [true, false]);
+    assert.deepEqual(await market({ paused: "each", feeds: "each" }), [true, false], "a node that refuses every call");
+    assert.deepEqual(await market({ block: "old", feeds: "no" }), [true, false], "the chain has stopped");
+    assert.deepEqual(await market({ block: "old" }), [false, false]);
   });
 });

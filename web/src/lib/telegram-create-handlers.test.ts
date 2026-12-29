@@ -553,7 +553,7 @@ describe("the Connect and Not this bot buttons", () => {
     await webhook(pressOf(connect));
     assert.equal(bodies("answerCallbackQuery")[0]!.text, "Connecting…");
     assert.deepEqual(bodies("sendMessage")[0], { chat_id: 54321, reply_markup: BACK,
-      text: "Your Merrymen agent already has a Telegram bot, so @my_merrymen_bot wasn't connected. To use @my_merrymen_bot instead, replace the bot in Settings on Merrymen." });
+      text: "Your Merrymen agent already has a Telegram bot, so @my_merrymen_bot wasn't connected. To use @my_merrymen_bot instead, replace the bot in Settings → Telegram on Merrymen." });
     const row = raw.prepare("SELECT sealed FROM tenant_settings WHERE tenant=?").get(A) as { sealed: string };
     assert.deepEqual(JSON.parse(openSecret(row.sealed, dek)), existing);
     assert.equal((await availability(service, begun.intent.id)).intent?.status, "confirm");

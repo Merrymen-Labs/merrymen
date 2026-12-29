@@ -11,7 +11,7 @@ struct TourStop {
 }
 
 extension TourStop {
-    /// Same order and screens as web/src/terminal/FirstVisit.tsx STOPS.
+    /// Same order and screens as STOPS in web/src/world/logic/useTour.ts.
     static let all: [TourStop] = [
         .init(place: nil, anchor: nil),                                   // 1 welcome
         .init(place: .tab(.home), anchor: "home-markets"),                // 2 markets

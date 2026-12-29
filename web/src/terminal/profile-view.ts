@@ -253,13 +253,17 @@ export async function fetchOwnBook(slug: string): Promise<OwnBookView | null> {
  * `ignored` — the silent drop that kept every book private for months. That is
  * NOT a save, and the owner is told so rather than shown a switch that moved
  * and a page that did not.
+ *
+ * `owner` is the login the switch was drawn for. The route refuses the save when
+ * somebody else is signed in on this browser by then. Null on somebody's own
+ * machine, where nobody signs in.
  */
-export async function saveBook(next: boolean): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function saveBook(next: boolean, owner: string | null): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
     const r = await requestJson<{ ok?: boolean; ignored?: unknown }>("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ publicBook: next }),
+      body: JSON.stringify(owner ? { publicBook: next, owner } : { publicBook: next }),
     });
     if (Array.isArray(r.ignored) && r.ignored.includes("publicBook")) {
       return { ok: false, message: "This server can't publish a book yet, so nothing changed." };

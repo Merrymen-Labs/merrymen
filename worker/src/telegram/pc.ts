@@ -25,7 +25,7 @@ export function resolveInRoot(
   root: string | undefined,
   rel: string,
 ): { ok: true; abs: string } | { ok: false; reason: string } {
-  if (!root || !root.trim()) return { ok: false, reason: "no files root is set — pick one in the dashboard" };
+  if (!root || !root.trim()) return { ok: false, reason: "no files root is set — pick one in Settings → For experts → “This computer, from Telegram”" };
   const rootAbs = path.resolve(root);
   const target = path.resolve(rootAbs, rel || ".");
   const within = (p: string) => p === rootAbs || p.startsWith(rootAbs + path.sep);
@@ -155,7 +155,7 @@ export function makePcActions(
     },
 
     async look(question) {
-      if (!cfg.anthropicApiKey) return "👁️ vision needs an Anthropic key — add one in the dashboard.";
+      if (!cfg.anthropicApiKey) return "👁️ vision needs an Anthropic key — add one in Settings → My AI.";
       const shot = await pcp.capture();
       if (!shot.ok || !shot.path) return fail(shot.reason);
       try {
@@ -190,7 +190,7 @@ export function makePcActions(
         return r.ok ? `🌐 opened ${esc(t)}` : fail(r.reason);
       }
       if (!appAllowed(t, cfg.appAllowlist)) {
-        return `🔒 "${esc(t)}" isn't in your app allowlist. Add it in the dashboard, or send a full https:// URL.`;
+        return `🔒 "${esc(t)}" isn't in your app allowlist. Add it in Settings → For experts → “This computer, from Telegram”, or send a full https:// URL.`;
       }
       const r = await pcp.openApp(t);
       note("ok", `Telegram: opened app ${t}`);

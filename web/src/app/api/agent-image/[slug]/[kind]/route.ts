@@ -14,15 +14,14 @@
  *
  * The terminal's `Face` used to build `https://robohash.org/<slug>.png` and
  * hotlink it — on a public feed, which sends every reader's IP to a third party
- * for every avatar on the page. `api/agent-face` was written as the proxy for
- * exactly that and only the unmounted `AgentAvatar` ever used it. Pointing every
- * face at THIS route closes the hotlink: an uploaded image is served from here,
- * and everything else falls to the gradient, which needs no network at all.
+ * for every avatar on the page. Pointing every face at THIS route closes the
+ * hotlink: an uploaded image is served from here, and an agent without one is
+ * drawn with its own face, which needs no network at all.
  *
  * ── SHAPE BEFORE STORE ───────────────────────────────────────────────────
  *
  * The slug is checked against the identity store's own regex before any query,
- * exactly as `bySlug` and `api/agent-face` do. An unknown or malformed id never
+ * exactly as `bySlug` does. An unknown or malformed id never
  * reaches the database.
  */
 import { NextResponse } from "next/server";

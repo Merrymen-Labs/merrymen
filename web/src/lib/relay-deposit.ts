@@ -10,15 +10,16 @@
  * deposit-path plan.
  *
  * THIS MODULE MOVES NO MONEY. The first slice is quotes plus deep links:
- * - Merrymen asks Relay's `/price` what a conversion would deliver and shows
- *   that answer.
+ * - Merrymen asks Relay what a conversion would deliver and shows that answer.
+ *   Our server asks, with its own key (/api/deposits/price). Without a key the
+ *   page asks Relay's `/price` itself, which Relay closes on 2027-02-23.
  * - "Continue on Relay" opens relay.link, prefilled with the agent account as
  *   the recipient.
  * - The owner connects whichever wallet holds the funds and signs there.
  * The server never holds funds, never signs, and converts nothing on its own.
- * Nothing here reads a session or a key.
+ * Nothing here holds a key.
  *
- * WE NEVER SEND THE OWNER'S WALLET TO RELAY. `/price` needs a sender to price
+ * WE NEVER SEND THE OWNER'S WALLET TO RELAY. A price needs a sender to price
  * against. A fixed placeholder that is nobody's wallet works on every route
  * (checked live 2026-11-19), so the owner's own address stays on this page. The
  * agent account does go: it is the recipient, and the deep link carries it
@@ -67,7 +68,7 @@ export interface RelayPriceRequest {
   slippageTolerance: string;
 }
 
-/** The body of a `/price` request for converting `amount` of `source` into USDG at `agent`. */
+/** The body of a price request for converting `amount` of `source` into USDG at `agent`. */
 export function priceRequest(source: DepositSource, amount: bigint, agent: string): RelayPriceRequest {
   return {
     user: PRICE_SENDER[source.family],
@@ -84,6 +85,7 @@ export function priceRequest(source: DepositSource, amount: bigint, agent: strin
 
 /** One fee line, in whatever currency Relay charged it. */
 export interface QuoteFee {
+  kind: "relay" | "app" | "network";
   label: string;
   amount: bigint;
   decimals: number;
@@ -123,6 +125,8 @@ const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   UNSUPPORTED_ROUTE: "Relay doesn't support this route right now.",
   UNSUPPORTED_CHAIN: "Relay doesn't support this network right now.",
 });
+/** Did Relay say no to this very question? Every other error says only that nobody answered it. */
+export const isRefusal = (code: unknown): code is string => typeof code === "string" && Object.hasOwn(REFUSALS, code);
 const GENERIC_REFUSAL = "Relay couldn't price this conversion right now. Nothing was sent. Try again in a moment.";
 
 type Json = Record<string, unknown>;
@@ -140,7 +144,7 @@ export function routeLabel(source: DepositSource): string {
 }
 
 /**
- * Relay's `/price` answer as a quote we can show, or the reason we will not.
+ * Relay's answer, of `/price` or of `/quote/v3`, as a quote we can show, or the reason we will not.
  *
  * `body` is untrusted JSON from a third party. Anything missing, malformed, or
  * different from the request refuses the whole quote.
@@ -191,19 +195,21 @@ export function parseRelayPrice(body: unknown, request: { source: DepositSource;
   const fees: QuoteFee[] = [];
   let sourceNetworkFee: bigint | null = null;
   const feeRoot = obj(root.fees);
-  const feeLine = (key: string, label: string) => {
-    const fee = obj(feeRoot?.[key]);
-    const currency = obj(fee?.currency);
-    const value = digits(fee?.amount);
-    if (!fee || !currency || value === null || typeof currency.decimals !== "number" || typeof currency.symbol !== "string") return null;
-    return { label, amount: value, decimals: currency.decimals, symbol: currency.symbol, usd: usdText(fee.amountUsd), chainId: currency.chainId, address: currency.address };
+  const feeLine = (kind: QuoteFee["kind"], label: string, ...parts: unknown[]) => {
+    const all = parts.map(obj);
+    // `/quote/v3` names one currency for all its fees, and writes what they cost in dollars with a minus.
+    const currency = obj(all[0]?.currency) ?? obj(feeRoot?.currency);
+    const amounts = all.map((fee) => digits(fee?.amount));
+    if (!currency || amounts.includes(null) || typeof currency.decimals !== "number" || typeof currency.symbol !== "string") return null;
+    const one = all.length === 1 ? usdText(all[0]!.amountUsd ?? all[0]!.usd) : null;
+    return { kind, label, amount: amounts.reduce<bigint>((sum, n) => sum + n!, 0n), decimals: currency.decimals, symbol: currency.symbol, usd: one?.replace(/^-/, "") ?? null, chainId: currency.chainId, address: currency.address };
   };
-  const relayer = feeLine("relayer", "Relay fee");
+  const relayer = feeRoot?.relayer ? feeLine("relay", "Relay fee", feeRoot.relayer) : feeLine("relay", "Relay fee", feeRoot?.execution, feeRoot?.platform);
   if (relayer && relayer.amount > 0n) fees.push(strip(relayer));
-  const app = feeLine("app", "App fee");
+  const app = feeLine("app", "App fee", feeRoot?.app);
   // Merrymen takes no fee. Should an answer ever carry one, it is shown, not hidden.
   if (app && app.amount > 0n) fees.push(strip(app));
-  const gas = feeLine("gas", `Network fee on ${source.network}`);
+  const gas = feeLine("network", `Network fee on ${source.network}`, root.originGas ?? feeRoot?.gas);
   if (gas && gas.amount > 0n) {
     fees.push(strip(gas));
     if (gas.chainId === source.relayChainId && sameAddress(gas.address, source.currency, source.family)) sourceNetworkFee = gas.amount;
@@ -228,19 +234,27 @@ export function parseRelayPrice(body: unknown, request: { source: DepositSource;
 }
 
 function strip(fee: QuoteFee & { chainId?: unknown; address?: unknown }): QuoteFee {
-  return { label: fee.label, amount: fee.amount, decimals: fee.decimals, symbol: fee.symbol, usd: fee.usd };
+  return { kind: fee.kind, label: fee.label, amount: fee.amount, decimals: fee.decimals, symbol: fee.symbol, usd: fee.usd };
 }
 
+/** What our own server says: `price` is Relay's answer, or null where nobody gave one. */
+export type PriceAnswer = { on: false } | { on: true; price: object | null };
+
 /**
- * Ask Relay for a price, from the browser. No cookie and no referrer go with
- * it. A network failure or timeout is a refusal with nothing shown, never a
- * quote.
+ * Ask for a price, from the browser: our server first, and Relay itself where
+ * the server has no key or no answer. No cookie and no referrer go to Relay. A
+ * network failure or timeout is a refusal with nothing shown, never a quote.
  */
 export async function requestRelayPrice(
   request: { source: DepositSource; amount: bigint; agent: string },
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 10_000,
 ): Promise<ParsedPrice> {
+  try {
+    const response = await fetchImpl(`/api/deposits/price?source=${request.source.id}&amount=${request.amount}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const answer = (response.ok ? await response.json() : null) as PriceAnswer | null;
+    if (answer?.on === true && answer.price) return parseRelayPrice(answer.price, request);
+  } catch { /* Relay itself is asked next. */ }
   try {
     const response = await fetchImpl(`${RELAY_API}/price`, {
       method: "POST",

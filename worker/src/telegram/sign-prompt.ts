@@ -183,7 +183,7 @@ export function signPromptText(reason: SignReason, i: SignInputs, name: string):
       return (
         `✍️ <b>${escHtml(who)} needs a fresh signature to keep trading.</b>\n` +
         `An update changed how trading permission works, and the one you signed before can't be used anymore. ` +
-        `Renewal first revokes old permissions on-chain and requires network fees. Review the renewal steps on the wallet page.`
+        `Renewal first revokes old permissions on-chain and requires network fees. Review the renewal steps on the permission page.`
       );
     case "wrong-chain":
       return (
@@ -194,7 +194,7 @@ export function signPromptText(reason: SignReason, i: SignInputs, name: string):
       return (
         `✍️ <b>${escHtml(who)} can't place its first trade.</b>\n` +
         `The permission you signed is too large to switch on. Renew it with the button below — signing on the web seals a narrower ` +
-        `permission set that usually fits; if it is still too large, drop a token or an exchange. ` +
+        `permission set that usually fits; if it is still too large, take out coins you added yourself (Settings → What I buy → “A coin by its address”). ` +
         `Revoking old permissions requires network fees.`
       );
     case "expiring":
@@ -252,22 +252,22 @@ export function signMessage(
 ): { text: string; keyboard?: InlineKeyboard } {
   const url = signUrl(base, reason);
   const body = signPromptText(reason, i, name);
-  // The words on the wallet page's own button (web/src/terminal/screens/Wallet.tsx).
-  const press = escHtml(reason === "wrong-chain" ? "move to Robinhood Chain & re-sign" : "revoke earlier permissions & re-sign");
+  // The words on the permission page (web/src/world/places/money/words.ts rnSign), under the box it asks to tick.
+  const press = `${reason === "wrong-chain" ? "tick the boxes" : "tick the box"} and press “Sign it”`;
   if (isPublicHttpsUrl(url)) {
     return {
-      text: `${body}\n<i>If it asks, sign in with the login you set your agent up with, then press “${press}”.</i>`,
+      text: `${body}\n<i>If it asks, sign in with the login you set your agent up with, then ${press}.</i>`,
       keyboard: signKeyboard(url),
     };
   }
   return {
-    text: `${body}\nOpen <b>${escHtml(url)}</b> on the computer that runs merrymen and press “${press}”.`,
+    text: `${body}\nOpen <b>${escHtml(url)}</b> on the computer that runs merrymen, ${press}.`,
   };
 }
 
 /**
  * The signing page — the same href the dashboard's own re-sign button uses
- * (web/src/terminal/App.tsx `resignHref`), so the two cannot open different
+ * (web/src/world/logic/useShell.ts `resignHref`), so the two cannot open different
  * places. `#resign` scrolls to the signing form. The grant screen reads `chain`
  * to pre-select the network the button promised; without it a wrong-chain
  * owner re-signs on the network being replaced (autonomy.ts `ownerRemedy`

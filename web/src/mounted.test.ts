@@ -13,13 +13,10 @@
  * So this walks the import graph from the route entrypoints, and checks that
  * every file a test reads is somewhere in it.
  *
- * IT IS AN ALLOW-LIST, NOT A BAN, and deliberately. The unmounted files are
- * still the written record of rules the live screens do not yet enforce —
- * `docs/terminal-port-debt.md` lists what has to move before each can go — so
- * deleting them today would destroy the specification before the
- * implementation exists. What this pins is the SET: it can shrink as
- * disclosures are ported and their assertions move, and any new entry fails
- * here with the name of the file and the test that was fooled.
+ * There is no list of exceptions any more. The old look and the terminal went on
+ * 25 December 2026, together with every test that read them; what they promised is
+ * held by tests of the new pages (web/src/world). docs/terminal-port-debt.md says
+ * where each of the written-down rules lives now.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -67,9 +64,8 @@ function resolve(fromFile: string, spec: string): string | null {
  * Everything Next will actually load, and everything those files pull in.
  *
  * The roots are the file names the app router treats as entrypoints. A layout
- * counts even when it ignores `children` — `(app)/layout.tsx` renders the whole
- * terminal and never touches them, which is exactly why the route bodies are
- * empty and the components below them are not reachable through the pages.
+ * counts even when it ignores `children`: `(app)/layout.tsx` renders the whole
+ * app (world/WorldApp.tsx) and never touches them.
  */
 function mounted(): Set<string> {
   const ROOTS = /^(page|layout|route|error|not-found|global-error|template|middleware)\.(ts|tsx)$/;
@@ -118,143 +114,54 @@ function readsOf(testFile: string): string[] {
   return out;
 }
 
-/**
- * Tests known to read a file no route mounts, and the file each one reads.
- *
- * EVERY LINE HERE IS DEBT. It means an assertion is passing about a sentence
- * nobody can see. `docs/terminal-port-debt.md` says what has to move onto the
- * live screen before the entry can go, component by component.
- */
-const KNOWN_DEBT: Record<string, string[]> = {
-  "app/(app)/t/[token]/honesty.test.ts": ["components/TokenFacts.tsx", "components/EntryTimeline.tsx"],
-  "app/(app)/captions.test.ts": ["components/PriceLine.tsx"],
-  "app/api/discoveries/honesty.test.ts": ["components/TokenCards.tsx", "app/(app)/tokens/TokensClient.tsx"],
-  "components/equity-line-gate.test.ts": ["components/EquityLine.tsx"],
-  "lib/rail-notices.test.ts": ["app/(app)/you/YouClient.tsx"],
-  "lib/clear-grant.test.ts": ["components/KillSwitch.tsx"],
-};
-
 describe("a source-reading test reads a file that ships", () => {
   const live = mounted();
   const tests = walk(SRC, (f) => f.endsWith(".test.ts"));
 
   it("the walk found the app, and the app is bigger than its route files", () => {
-    assert.ok(live.size > 30, `only ${live.size} files reachable — the import walk is broken`);
-    assert.ok(live.has("terminal/App.tsx"), "the terminal shell must be reachable from (app)/layout.tsx");
-    assert.ok(live.has("terminal/screens/Token.tsx"), "and the screens it mounts");
+    assert.ok(live.size > 300, `only ${live.size} files reachable: the import walk is broken`);
+    for (const f of ["world/WorldApp.tsx", "world/places/home/index.tsx", "world/places/market/Coin.tsx", "world/places/money/out.tsx", "world/places/settings/front.tsx", "world/places/agents/agent.tsx"]) {
+      assert.ok(live.has(f), `${f} must be reachable from (app)/layout.tsx`);
+    }
   });
 
-  it("no test pins an unmounted file except the ones we have written down", () => {
+  it("no test pins a file that no route mounts", () => {
     const found: Record<string, string[]> = {};
     for (const t of tests) {
-      const orphans = readsOf(t).filter((r) => !live.has(r) && !r.endsWith(".test.ts"));
+      // What a test builds by hand is no page and claims nothing; no-fixtures.test.ts proves that no page uses it.
+      const orphans = readsOf(t).filter((r) => !live.has(r) && !r.endsWith(".test.ts") && !/(^|\/)(stand-in[\w-]*|test-[\w-]+)\.ts$/.test(r));
       if (orphans.length) found[rel(t)] = [...new Set(orphans)].sort();
     }
-    for (const [test, files] of Object.entries(found)) {
-      const allowed = KNOWN_DEBT[test];
-      assert.ok(
-        allowed,
-        `${test} reads ${files.join(", ")}, which no route mounts — so its assertions ` +
-          `pass over a screen nobody sees. Port the disclosure to the live screen and move ` +
-          `the assertion, or add an entry to KNOWN_DEBT with a line in docs/terminal-port-debt.md.`,
-      );
-      for (const f of files) {
-        assert.ok(
-          allowed!.includes(f),
-          `${test} now also reads the unmounted ${f} — a new vacuous guard`,
-        );
-      }
-    }
-  });
-
-  it("the debt only shrinks: every entry we wrote down is still real", () => {
-    // If a file in the list has been mounted or deleted, the entry is stale and
-    // the list must be trimmed — otherwise it stops meaning anything.
-    for (const [test, files] of Object.entries(KNOWN_DEBT)) {
-      const actual = new Set(readsOf(path.join(SRC, test)));
-      for (const f of files) {
-        assert.ok(
-          actual.has(f),
-          `${test} no longer reads ${f} — remove it from KNOWN_DEBT`,
-        );
-        assert.ok(
-          !live.has(f),
-          `${f} is mounted again — remove it from KNOWN_DEBT, the guard is real now`,
-        );
-      }
-    }
+    assert.deepEqual(found, {}, "these assertions pass over a page nobody sees: move them to the page that took over");
   });
 });
 
 /**
- * THE WIRE FEATURE IS ON A SCREEN — the same guard, pointed at a control.
+ * LISTENING TO ANOTHER AGENT IS ON A PAGE: the same guard, pointed at a control.
  *
- * This belongs beside the one above rather than in its own file because it is
- * the same property and must use the same walker. A second implementation of
- * "what does Next actually load" is how the two answers drift, and the drift
- * would be invisible in exactly the direction that already burned us once.
+ * It uses the same walker on purpose: a second notion of "what does Next load"
+ * is how the two answers drift.
  *
- * WHAT WAS WRONG, stated so this reads as a regression test rather than a
- * formality. `WiredProvider` was written into `components/shell/AppShell.tsx`,
- * a file this walker does not reach — nothing imports it. The live shell is
- * `app/(app)/layout.tsx` -> `terminal/Providers.tsx` -> `terminal/App.tsx`.
- * So the whole follow feature — store, route, orchestrator transport, desk tool
- * and a finished button — was reachable only by curl, and any button mounted on
- * a screen would have read the DEFAULT context, where `known` is false: it
- * would have told every signed-in owner to go and deploy an agent they already
- * had.
- *
- * The provider assertion is the load-bearing one. A button inside no provider
- * does not throw and does not blank; it renders a confident wrong answer, which
- * is why "it compiles and the page looks fine" was never evidence here.
+ * WHAT WAS WRONG once: `WiredProvider` stood in a shell that nothing imported.
+ * The whole feature (store, route, the orchestrator's transport, the tool and a
+ * finished button) could be reached by curl alone, and a button outside the
+ * provider would have read the DEFAULT context, where `known` is false: it would
+ * have told every owner to go and make an agent they already had. A button
+ * without its provider does not throw and does not go blank. It says a confident
+ * wrong thing, so "it compiles and the page looks fine" was never evidence.
  */
-describe("the wire control is reachable from a route", () => {
+describe("listening to another agent can be reached from a route", () => {
   const live = mounted();
 
-  it("WiredProvider is in the live import graph", () => {
-    assert.ok(
-      live.has("components/WiredProvider.tsx"),
-      "WiredProvider is mounted by no route — every useWired() reads the default " +
-        "context, where known=false and toggle is a no-op",
-    );
+  it("the provider is mounted, and mounted by the app itself", () => {
+    assert.ok(live.has("components/WiredProvider.tsx"), "every useWired() would read the default context, where known=false and toggle does nothing");
+    assert.match(readFileSync(path.join(SRC, "world/WorldApp.tsx"), "utf8"), /<WiredProvider tenant=\{tenant\}>/);
   });
 
-  it("WireButton is in the live import graph", () => {
-    assert.ok(
-      live.has("components/WireButton.tsx"),
-      "WireButton ships in the tree but no screen renders it — the follow graph " +
-        "is reachable only by curl",
-    );
-  });
-
-  it("the button is never mounted without the provider", () => {
-    // The ordering property, not two separate facts. A future refactor that
-    // moves the provider back out of Providers.tsx while leaving the button on
-    // Profile.tsx passes both assertions above taken singly.
-    if (live.has("components/WireButton.tsx")) {
-      assert.ok(
-        live.has("components/WiredProvider.tsx"),
-        "WireButton is mounted but WiredProvider is not — the control would " +
-          "render the signed-out copy to everyone, forever",
-      );
-    }
-  });
-
-  it("the ring lives on the face the live screens actually render", () => {
-    // NOT AgentAvatar.tsx. That component carries the ring claim in its own
-    // comment — "it appears everywhere that agent appears" — and belongs to the
-    // pre-terminal shell, which this walker correctly reports as unreachable.
-    // The claim was false everywhere it was written. The terminal renders
-    // "Face" from terminal/ui.tsx, so that is where the property has to hold,
-    // and wire-ring.test.ts proves the class actually appears.
-    assert.ok(
-      live.has("terminal/ui.tsx"),
-      "terminal/ui.tsx is unmounted — Face is where the wire ring renders",
-    );
-    assert.ok(
-      !live.has("components/AgentAvatar.tsx"),
-      "AgentAvatar is mounted again — then it needs the ring too, or two faces " +
-        "disagree about who the viewer reads",
-    );
+  it("the control is on the page of an agent, and nobody reads the wires outside the app", () => {
+    assert.ok(live.has("world/places/agents/listen.tsx"), "the control ships in the tree but no page draws it");
+    const readers = walk(SRC, (f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts")).filter((f) => /\buseWired\(\)/.test(readFileSync(f, "utf8"))).map(rel).filter((f) => f !== "components/WiredProvider.tsx");
+    assert.ok(readers.length > 0, "somebody shows who is listened to");
+    for (const f of readers) assert.ok(f.startsWith("world/"), `${f} stands outside the provider`);
   });
 });

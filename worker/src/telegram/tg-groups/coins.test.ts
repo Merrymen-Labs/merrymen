@@ -2023,7 +2023,7 @@ describe("never throws, logs no content", () => {
     await post(flow, CHAT, `ape ${CA1}`);
     assert.deepEqual(intents(), [{ kind: "ready-ask" }]);
     assert.equal(port!.nominations.length, 0);
-    assert.match(dms[0]!.text, /check Trencher mode in Settings/, "the DM's reason when readiness could not be read");
+    assert.match(dms[0]!.text, /check “Hunt new coins” in Settings → New coins/, "the DM's reason when readiness could not be read");
   });
 
   it("a log that throws does not throw through", async () => {

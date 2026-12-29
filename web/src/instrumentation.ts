@@ -1,13 +1,18 @@
 /**
- * Next.js calls register() once as each server process starts.
+ * Next.js calls register() once as each server process starts, and serves nobody before it has ended.
  *
- * On the Node.js server only, never while `next build` prerenders (NEXT_PHASE), and only while this deployment offers
- * Solana (solanaEnabled): the web publishes its live rollout settings at once and every 30 s after, so the Solana worker
- * judges what this web runs, not what it ran before it was redeployed (web/src/lib/solana-rollout-publisher.ts). Best
- * effort: a failure says an [alert] and never stops the server.
+ * On the Node.js server only, never while `next build` prerenders (NEXT_PHASE):
+ *
+ *  - The limits on waiting for Postgres (web/src/lib/pg-waits.ts), first, because a pool keeps the limits it was opened
+ *    with.
+ *  - Only while this deployment offers Solana (solanaEnabled): the web publishes its live rollout settings at once and
+ *    every 30 s after, so the Solana worker judges what this web runs, not what it ran before it was redeployed
+ *    (web/src/lib/solana-rollout-publisher.ts). Best effort: a failure says an [alert] and never stops the server.
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const { limitWebPostgres } = await import("./lib/pg-waits");
+    limitWebPostgres();
     const { startSolanaWebRolloutPublisher } = await import("./lib/solana-rollout-publisher");
     startSolanaWebRolloutPublisher();
   }

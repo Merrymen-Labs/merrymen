@@ -39,18 +39,6 @@ export function capsOf(account: AccountState | null): { perTrade: number | null;
 }
 
 /**
- * WHERE THE OWNER'S BOOK READ STANDS, for the entry that stands in for it.
- *
- * `reads.mine` starts as the seed's "unread" and only changes when a market
- * load returns. If that load THREW, it never returns, and "unread" would draw a
- * skeleton for ever — so once the load has finished, a read that never
- * happened is a failure, not a wait.
- */
-export function portfolioReadOf(mine: ReadState, liveLoaded: boolean): ReadState {
-  return settledRead(mine, liveLoaded);
-}
-
-/**
  * WHICH AGENT THE PROFILE SCREEN MAY DRAW, given where its own read stands.
  *
  * It was `profile ?? listed`, so for the whole of the fetch the page drew the
@@ -71,8 +59,8 @@ export function profileShown<A>(profile: A | null, error: string, listed: A | un
  * A READ NOBODY IS WAITING ON ANY MORE IS A FAILED ONE.
  *
  * The seed's reads are "unread". A load that THREW never replaces them, so
- * once it has finished, "unread" means it failed — the rule portfolioReadOf
- * already applies to the owner's book, for any read.
+ * once it has finished, "unread" means it failed: a page that kept waiting for
+ * it would wait for ever.
  */
 export function settledRead(read: ReadState, liveLoaded: boolean): ReadState {
   return read === "unread" && liveLoaded ? "unreadable" : read;
@@ -99,68 +87,6 @@ export function tokenPageUnreadable(p: {
     settledRead(p.market, p.liveLoaded) === "unreadable" ||
     settledRead(p.discoveries, p.liveLoaded) === "unreadable"
   );
-}
-
-/**
- * DID THE MARKET HALF OF A PASS ACTUALLY READ THE MARKET?
- *
- * loadLive throws only when the market, the board AND the theses all failed,
- * so a pass counted as healthy whenever one of them came back: the backoff
- * reset to a minute, the last-read time was stamped as now, and the banner came
- * down, while the market list carried old prices forward with nothing saying
- * they were old. The public reads decide it. The owner's own book does not: a
- * signed-out visitor and a fresh self-hosted install both read it as
- * unreadable by design, and it says so on its own surface (portfolioReadOf).
- */
-export function liveReadsOk(reads: { market: ReadState; board: ReadState; theses: ReadState; discoveries: ReadState }): boolean {
-  return (["market", "board", "theses", "discoveries"] as const).every((k) => reads[k] !== "unreadable");
-}
-
-/** Which half of a refresh pass failed, and whether nothing answered at all. */
-export interface PassFailure {
-  account: boolean;
-  market: boolean;
-  /**
-   * True only when every half failed with nothing answering — the one case
-   * "Can't reach merrymen" is true. A 500, or a market read that half landed,
-   * means merrymen answered and could not load something.
-   */
-  unreachable: boolean;
-}
-
-/**
- * WHAT A PASS AMOUNTED TO, from how its two halves settled. Null when both read.
- *
- * The account half rejects with a RequestError whose status 0 means nothing
- * answered; the market half resolves false for a partial read, or rejects with
- * a LiveLoadError that says whether anything answered.
- */
-export function passOutcome(account: PromiseSettledResult<unknown>, market: PromiseSettledResult<boolean>): PassFailure | null {
-  const accountFailed = account.status === "rejected";
-  const marketFailed = market.status === "rejected" || market.value !== true;
-  if (!accountFailed && !marketFailed) return null;
-  const silent = (r: PromiseSettledResult<unknown>, key: "status" | "answered") => {
-    if (r.status !== "rejected") return false;
-    const v = (r.reason as Record<string, unknown> | null)?.[key];
-    return key === "status" ? v === 0 : v === false;
-  };
-  return {
-    account: accountFailed,
-    market: marketFailed,
-    unreachable: accountFailed && marketFailed && silent(account, "status") && silent(market, "answered"),
-  };
-}
-
-/**
- * HOW OLD WHAT IS ON SCREEN IS, for the half that failed — the older of the two
- * when both did, so the line never understates it. Null when the failed half
- * has never been read, and then nothing on screen is its to call stale.
- */
-export function staleSince(failure: PassFailure, okAt: { account: number | null; market: number | null }): number | null {
-  if (failure.account && !failure.market) return okAt.account;
-  if (failure.market && !failure.account) return okAt.market;
-  const known = [okAt.account, okAt.market].filter((t): t is number => t !== null);
-  return known.length ? Math.min(...known) : null;
 }
 
 /**

@@ -341,7 +341,7 @@ const agentStatus: ChatTool = {
           s.paper
             ? "Mode: PRACTICE — trades are simulated at live prices, no real money moves."
             : ctx.cfg.liveTradingEnabled
-              ? "Live trading setting: on (real money). This setting alone does not establish that orders can run."
+              ? "“Trade with real money” (Settings → Real money): on. This setting alone does not establish that orders can run."
               : "Mode: live trading is OFF, so no real orders are placed.",
         );
         lines.push(ctx.paused ? "The owner's PAUSE button is ON — I place no new trades until they resume." : "The pause button is off.");
@@ -1157,16 +1157,16 @@ export function launchpadStillNeeded(
   const usd = (n: number) => `$${n.toFixed(2)}`;
   const entry = c.classPerEntryUsdg;
   const need: string[] = [];
-  if (!c.classSnipeEnabled) need.push(`the "launchpad buying (class route)" tick is off`);
-  if (!(entry > 0)) need.push("its per-entry amount is $0");
-  if (!c.liveTradingEnabled) need.push("live trading is off, and practice mode can't buy launch coins (Settings → Trading mode)");
-  if (c.assetMode === "stocks") need.push("asset mode is stocks only (Settings → What it trades)");
-  if (c.discoveryEnabled === false) need.push(`"watch for new pairs" is off, so no new launch is found (same section)`);
-  if (!c.scoutEnabled) need.push("scout mode is off (same section)");
-  if (!(c.scoutBudgetUsdg > 0)) need.push("the scout budget is $0 (same section)");
-  else if (entry > 0 && c.scoutBudgetUsdg < entry) need.push(`the scout budget ${usd(c.scoutBudgetUsdg)} is less than one buy of ${usd(entry)} (same section)`);
-  if (entry > 0 && c.scoutPerTokenUsdg < entry) need.push(`scout "max per token" ${usd(c.scoutPerTokenUsdg)} is less than one buy of ${usd(entry)}, so every buy is refused (same section)`);
-  if (!grantPonsClassVault(grant)) need.push(`the signed key has no launchpad vault: a "Class vault factory contract" under Advanced settings → Connections, then re-sign`);
+  if (!c.classSnipeEnabled) need.push("“Brand new launches” is off (Settings → New coins)");
+  if (!(entry > 0)) need.push("“One launch”, the most for one of them, is $0 (Settings → New coins)");
+  if (!c.liveTradingEnabled) need.push("trading with real money is off, and practice can't buy launch coins (Settings → Real money)");
+  if (c.assetMode === "stocks") need.push("I may buy only stocks (Settings → What I buy → “Stocks or coins”)");
+  if (c.discoveryEnabled === false) need.push("“Looking for new coins” is off, so no new launch is found (Settings → New coins)");
+  if (!c.scoutEnabled) need.push("“Coins nobody can price” is off (Settings → New coins)");
+  if (!(c.scoutBudgetUsdg > 0)) need.push("“Budget for coins nobody can price” is $0 (Settings → New coins)");
+  else if (entry > 0 && c.scoutBudgetUsdg < entry) need.push(`“Budget for coins nobody can price” is ${usd(c.scoutBudgetUsdg)}, less than one buy of ${usd(entry)} (Settings → New coins)`);
+  if (entry > 0 && c.scoutPerTokenUsdg < entry) need.push(`“One coin nobody can price” is ${usd(c.scoutPerTokenUsdg)}, less than one buy of ${usd(entry)}, so every buy is refused (Settings → New coins)`);
+  if (!grantPonsClassVault(grant)) need.push("the signed key has no launchpad vault: “The vault for launches” in Settings → For experts, then re-sign");
   else if (grant && grant.expiresAt <= live.now) need.push("the signed trading key has run out, so nothing is bought until it is re-signed");
   // "live-not-enabled" is the live-trading line above, said once.
   if (live.blocker && live.blocker !== "live-not-enabled") {
@@ -1219,13 +1219,13 @@ const settingsTool: ChatTool = {
     const extra = [
       ...(admission ? [admission] : []),
       ...(c.strategy === "trencher" ? [strategySettingsSummary(c as unknown as Record<string, unknown>)] : []),
-      `live trading (real money): ${c.liveTradingEnabled ? "on" : "off"} — dashboard only: Settings → Trading mode → "live trading"`,
+      `live trading (real money): ${c.liveTradingEnabled ? "on" : "off"} — only in the app: Settings → Real money → “Trade with real money”`,
       `practice mode: ${c.paperTradingEnabled ? "on" : "off"}`,
-      `launchpad buying: ${c.classSnipeEnabled && c.classPerEntryUsdg > 0 ? "on" : "off"} — dashboard only: Settings → Custom tokens & discovery (a section that starts closed) → "launchpad buying (class route)", with the scout settings just above it`,
+      `launchpad buying: ${c.classSnipeEnabled && c.classPerEntryUsdg > 0 ? "on" : "off"} — only in the app: Settings → New coins → “Brand new launches”, with “Coins nobody can price” just above it`,
       missing.length
         ? `launchpad buying still needs, before it buys anything: ${missing.join("; ")}`
         : "launchpad buying: nothing I can see is stopping it",
-      `memecoin strategy with real money: ${c.trencherLiveEnabled ? "on" : "off"} — dashboard only: Settings → What it trades → Trencher mode → "let trencher trade for real"`,
+      `memecoin strategy with real money: ${c.trencherLiveEnabled ? "on" : "off"} — only in the app: Settings → New coins → “Real money in the hunt”`,
     ];
     return cap(`${extra.join("\n")}\n${strip(settingsListText(c as unknown as Record<string, unknown>, { includeStrategySummary: false }))}`);
   },
@@ -1254,7 +1254,7 @@ const permissionStatus: ChatTool = {
   },
   async run(_input, ctx) {
     const g = ctx.grant;
-    if (!g) return "No trading permission is signed. The owner signs one on the dashboard to let me trade.";
+    if (!g) return "No trading permission is signed. The owner signs one in the app, at /grant, to let me trade.";
     const blocker = withLedger(
       ctx,
       (db, who) => {

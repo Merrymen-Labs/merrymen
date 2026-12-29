@@ -10,11 +10,20 @@
  * funds or changes the agent.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, Bot, Check, ChevronDown, Cpu, Laptop, ShieldCheck, Unplug, X } from "lucide-react";
-import { SignIn } from "@/terminal/HostedControls";
+import { SignIn } from "@/world/places/outside/SignIn";
 import { SignOut } from "@/terminal/SignOut";
-import { BrandLockup } from "../BrandLockup";
-import { accessSummary, initialSelection, previousNote, type Selection } from "./summary";
+import { Outside } from "@/world/places/outside/Outside";
+import { Beside } from "@/world/places/outside/parts";
+import { Art, type ArtName } from "@/world/kit/art";
+import { Bow } from "@/world/kit/bow";
+import { Face } from "@/world/kit/face";
+import { Fold } from "@/world/kit/fold";
+import { Mist, Note, Tag, Trouble } from "@/world/kit/paper";
+import { Plate } from "@/world/kit/plate";
+import { Row } from "@/world/kit/rows";
+import { Stones } from "@/world/kit/stones";
+import { Tick } from "@/world/kit/tick";
+import { accessSummary, initialSelection, previousNote, type ScopeLevel, type Selection } from "./summary";
 
 const STORAGE = "merrymen.mcp-consent";
 const SWITCH_STORAGE = `${STORAGE}.switching`;
@@ -77,6 +86,9 @@ const SCOPE_BADGE: Readonly<Record<string, string>> = { "social:write": "Change 
 export function scopeBadge(s: Pick<ScopeView, "id" | "level">): string {
   return SCOPE_BADGE[s.id] ?? LEVEL_LABEL[s.level];
 }
+
+/** What each kind of access looks like: to look, to go and do, to write down for you to decide, and the staff's own key. */
+const LEVEL_ART: Record<ScopeLevel, ArtName> = { read: "glass", write: "boot", sensitive: "quill", staff: "key" };
 
 export function ConsentClient() {
   const [request, setRequest] = useState<string | null>(null);
@@ -209,144 +221,121 @@ export function ConsentClient() {
   const note = view && start ? previousNote(start, { scopes, agents }, view.previous?.partial === true, appName) : null;
   const onlyAgent = view && view.agents.length === 1 ? view.agents[0] : null;
   const accountSwitchControl = <>
-    <div className="mcp-account-actions">
+    <div className="o-line">
       <span>{switchingAccount ? "Switching accounts" : "Signed in to Merrymen"}</span>
-      <SignOut label={switchError ? "Retry account switch" : "Use another account"} className="mcp-switch-account" disabled={busy} onStart={accountSwitchStarted} onError={setSwitchError} after={accountSignedOut} />
+      <SignOut label={switchError ? "Retry account switch" : "Use another account"} className="mw-touch mw-aside o-out" disabled={busy} onStart={accountSwitchStarted} onError={setSwitchError} after={accountSignedOut} />
     </div>
-    {switchError && <p className="flow-error" role="alert">{switchError}</p>}
+    {switchError && <p className="o-oops" role="alert">{switchError}</p>}
   </>;
+  const nothingYet = !noAgent && agents.size === 0 && visibleScopes.some((s) => s.needsAgent && scopes.has(s.id))
+    ? <>Nothing would be shared: what’s ticked needs your agent. Share your agent, or choose something else under “Change what {appName} can do”.</>
+    : <>Nothing is ticked yet. Choose at least one thing under “Change what {appName} can do”.</>;
+  const signedIn = !!view?.signedIn;
 
   return (
-    <div className="terminal-host partner-connect mcp-connect">
-      <header className="connect-header">
-        <BrandLockup />
-        <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> AI assistant connection</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">YOUR AGENT, IN YOUR ASSISTANT</span>
-          <h1>{done === "approved" ? "Connected." : done === "declined" ? "Declined." : <>Connect your<br />assistant.</>}</h1>
-          <p>{done ? "Returning you to your assistant…" : "Review who is asking and what they could do. You can change your mind at any time on the Connected apps page."}</p>
-          {view && (
-            <div className="connect-app">
-              <span className="connect-app-icon">{view.client.local ? <Laptop size={20} aria-hidden /> : <Cpu size={20} aria-hidden />}</span>
-              <div>
-                <strong>{appName}</strong>
-                <span>{view.client.registration === "metadata-document" ? `Verified at ${view.client.host}` : `Registered app — not verified by Merrymen`}</span>
-                <span>Returns to <b className="mcp-host">{view.client.redirectHost}</b>{view.client.local ? " (a program on this computer)" : ""}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <section className="connect-panel" aria-label="Approve access" aria-busy={loading || busy || (switchingAccount && !switchError)}>
-          {loading && <div className="connect-wait" role="status"><span className="connect-spinner" aria-hidden />Checking the request…</div>}
-
-          {!loading && switchingAccount && !view && <>
-            <h2>Finish switching accounts.</h2>
-            {accountSwitchControl}
-          </>}
-
-          {!loading && view && !view.signedIn && !switchingAccount && <>
-            <span className="connect-step-label">01 · SIGN IN</span>
-            <h2>Sign in or create your account.</h2>
-            <p>Sign in, verify account ownership, then choose what {appName} can access. You’ll return to your chat after connecting. {setupScope?"On the next step, you can allow setup suggestions to help name your Merryman and choose its strategy.":"Your assistant can use only the access you choose."}</p>
-            <SignIn onDone={() => void load()} />
-          </>}
-
-          {!loading && view && view.signedIn && !done && <>
-            <span className="connect-step-label">02 · ALLOW ACCESS</span>
-            <h2>Connect {appName} to Merrymen?</h2>
-            {accountSwitchControl}
-            {view.client.registration === "dynamic" && <div className="connect-boundary mcp-warn"><AlertTriangle size={18} aria-hidden /><p>Merrymen cannot confirm who made this app. Only continue if you just started this connection yourself and recognise <b>{view.client.redirectHost}</b>.</p></div>}
-
-            {/* One agent (every owner, today) is a card with a Share box, ticked
-                at the start like the old checkbox list; the permissions below
-                say what the app may do with it. */}
-            {noAgent
-              ? <p className="mcp-note">You don’t have an agent to share yet.{setupScope ? " You can let your assistant prepare a setup below, then review and sign it in Merrymen." : " Create one in Merrymen, then reconnect to choose what to share."}</p>
-              : onlyAgent
-                ? <div className="mcp-agent-card">
-                  <span className="mcp-agent-card-icon"><Bot size={19} aria-hidden /></span>
-                  <div>
-                    <strong>{onlyAgent.name || "Your agent"}</strong>
-                    <span>Agent {onlyAgent.slug}</span>
-                    <span>{onlyAgent.account ? `Account ${shortAccount(onlyAgent.account)}` : "No trading permission signed yet"}</span>
-                  </div>
-                  {/* Still the owner's choice: unticked, only permissions that need no agent are shared. */}
-                  <label className="mcp-agent-card-share">
-                    <input type="checkbox" checked={agents.has(onlyAgent.slug)} onChange={() => toggle(agents, onlyAgent.slug, setAgents)} />
-                    Share this agent with {appName}
-                  </label>
-                </div>
-                : <>
-                  <h3 className="mcp-subhead">Agents it can see</h3>
-                  <ul className="mcp-checks">{view.agents.map((a) => (
-                    <li key={a.slug}><label><input type="checkbox" checked={agents.has(a.slug)} onChange={() => toggle(agents, a.slug, setAgents)} />
-                      <span><strong>Agent {a.slug}</strong><span>{a.account ? `Account ${shortAccount(a.account)}` : "No trading permission signed yet"}</span></span></label></li>))}</ul>
-                </>}
-
-            {setupScope && <ul className="mcp-checks" aria-label="Optional setup and settings permission">
-              <li className="mcp-sensitive">
-                <label>
-                  <input type="checkbox" checked={scopes.has(setupScope.id)} onChange={() => toggle(scopes, setupScope.id, setScopes)} />
-                  <span>
-                    <strong>{needsSetup ? `Let ${appName} help set up your Merryman` : setupScope.title} <em className="mcp-level mcp-level-sensitive">Optional</em></strong>
-                    <span>Prepare a new Merryman or suggest setting changes. You review every proposal in Merrymen. Creating an agent still requires you to review its limits and sign with your own wallet.</span>
-                  </span>
-                </label>
-              </li>
-            </ul>}
-
-            <div className="mcp-summary">
-              <ul aria-label={`What ${appName} could do`}>
-                {summary.map((g) => (
-                  <li key={g.level} className={`mcp-summary-${g.level}`}><Check size={16} aria-hidden /><p><strong>{g.label}</strong> <span>{g.text}</span></p></li>
-                ))}
-                <li className="mcp-summary-never"><X size={16} aria-hidden /><p><strong>Never</strong> <span>move your funds, see your keys, turn on live trading or loosen your signed limits.</span></p></li>
-              </ul>
-              {summary.length === 0 && <p className="mcp-summary-note">{!noAgent && agents.size === 0 && visibleScopes.some((s) => s.needsAgent && scopes.has(s.id))
-                ? <>Nothing would be shared: what’s ticked needs your agent. Share your agent, or choose something else under “Change what {appName} can do”.</>
-                : <>Nothing is ticked yet. Choose at least one thing under “Change what {appName} can do”.</>}</p>}
-              {note && <p className="mcp-summary-note">{note}</p>}
-            </div>
-
-            <button className="flow-primary" disabled={busy || switchingAccount || !chosenUseful} onClick={() => void decide(true)}>{busy ? "Connecting…" : `Allow ${appName}`} {!busy && <ArrowRight size={16} aria-hidden />}</button>
-            <button className="connect-cancel" disabled={busy || switchingAccount} onClick={() => void decide(false)}><Unplug size={15} aria-hidden /> Decline</button>
-
-            <button type="button" className="mcp-customize-toggle" aria-expanded={customizing} aria-controls="mcp-customize" onClick={() => setCustomizing((open) => !open)}>
-              Change what {appName} can do <ChevronDown size={15} aria-hidden />
-            </button>
-            <div id="mcp-customize" className="mcp-customize" hidden={!customizing}>
-              <ul className="mcp-checks">{visibleScopes.filter((s) => s.id !== "drafts:write").map((s) => {
-                const disabled = s.needsAgent && agents.size === 0;
-                return (
-                  <li key={s.id} className={s.level === "sensitive" ? "mcp-sensitive" : ""}>
-                    <label>
-                      <input type="checkbox" disabled={disabled} checked={scopes.has(s.id) && !disabled} onChange={() => toggle(scopes, s.id, setScopes)} />
-                      <span><strong>{s.title} <em className={`mcp-level mcp-level-${s.level}`}>{scopeBadge(s)}</em></strong><span>{s.detail}</span></span>
-                    </label>
-                  </li>
-                );
-              })}</ul>
-            </div>
-
-            <div className="connect-boundary"><ShieldCheck size={19} aria-hidden /><p>
-              Disconnect it any time on <a href="/connect/apps">Connected apps</a>; that ends its access at once and cancels anything waiting for your approval.{view.maxDays ? ` You’ll be asked again within ${view.maxDays} days.` : ""}
-            </p></div>
-          </>}
-
-          {done && <><div className="connect-success-icon"><Check size={25} aria-hidden /></div><h2>{done === "approved" ? `Back to ${appName}.` : "Nothing was shared."}</h2><p>If your assistant doesn’t open, switch back to it yourself.</p></>}
-
-          {error && <div className="connect-error" role="alert"><p>{error}</p>{request && <button disabled={loading || busy} onClick={() => void load()}>Try again</button>}</div>}
-        </section>
-      </main>
-      <footer className="connect-footer">
+    <Outside
+      about="AI assistant connection"
+      first="Your agent, in your assistant"
+      title={done === "approved" ? "Connected." : done === "declined" ? "Declined." : "Connect your assistant."}
+      who={done === "approved" ? "johnThumb" : done === "declined" ? "fold" : error && !view ? "johnPalms" : "listen"}
+      long
+      foot={<p>
         Merrymen stays the source of truth. Assistants only get the access you choose here.{" "}
         <a href="https://merrymen.dev/privacy" target="_blank" rel="noopener noreferrer">Privacy policy</a>
         {" · "}
         <a href="https://merrymen.dev/terms" target="_blank" rel="noopener noreferrer">Terms</a>
-      </footer>
-    </div>
+      </p>}
+    >
+      {view && (
+        <Beside art={view.client.local ? "box" : "cups"} name={appName}>
+          <p>{view.client.registration === "metadata-document" ? `Verified at ${view.client.host}` : `Registered app — not verified by Merrymen`}</p>
+          <p>Returns to <b>{view.client.redirectHost}</b>{view.client.local ? " (a program on this computer)" : ""}</p>
+        </Beside>
+      )}
+      <p>{done ? "Returning you to your assistant…" : "Review who is asking and what they could do. You can change your mind at any time on the Connected apps page."}</p>
+      {view && !done && <Stones label="Connection progress" at={signedIn ? "allow" : "signin"} items={[{ id: "signin", label: "Sign in", state: signedIn ? "done" : "missing" }, { id: "allow", label: "Allow access", state: "missing" }]} />}
+
+      <section className="o-part" aria-label="Approve access" aria-busy={loading || busy || (switchingAccount && !switchError)}>
+        {loading && <Mist>Checking the request…</Mist>}
+
+        {!loading && switchingAccount && !view && <>
+          <h2>Finish switching accounts.</h2>
+          {accountSwitchControl}
+        </>}
+
+        {!loading && view && !view.signedIn && !switchingAccount && <>
+          <h2>Sign in or create your account.</h2>
+          <p>Sign in, verify account ownership, then choose what {appName} can access. You’ll return to your chat after connecting. {setupScope?"On the next step, you can allow setup suggestions to help name your Merryman and choose its strategy.":"Your assistant can use only the access you choose."}</p>
+          <SignIn onDone={() => void load()} />
+        </>}
+
+        {!loading && view && view.signedIn && !done && <>
+          <h2>Connect {appName} to Merrymen?</h2>
+          {accountSwitchControl}
+          {view.client.registration === "dynamic" && <Note tone="warn">Merrymen cannot confirm who made this app. Only continue if you just started this connection yourself and recognise <b>{view.client.redirectHost}</b>.</Note>}
+
+          {/* One agent (every owner, today) stands there with a Share box, ticked
+              at the start like the old checkbox list; the permissions below
+              say what the app may do with it. */}
+          {noAgent
+            ? <p>You don’t have an agent to share yet.{setupScope ? " You can let your assistant prepare a setup below, then review and sign it in Merrymen." : " Create one in Merrymen, then reconnect to choose what to share."}</p>
+            : onlyAgent
+              ? <Row
+                  art={<Face slug={onlyAgent.slug} size={56} />}
+                  title={onlyAgent.name || "Your agent"}
+                  under={<><span className="o-own">Agent {onlyAgent.slug}</span> <span className="o-own">{onlyAgent.account ? `Account ${shortAccount(onlyAgent.account)}` : "No trading permission signed yet"}</span></>}
+                >
+                  {/* Still the owner's choice: unticked, only permissions that need no agent are shared. */}
+                  <Tick checked={agents.has(onlyAgent.slug)} onChange={() => toggle(agents, onlyAgent.slug, setAgents)}>Share this agent with {appName}</Tick>
+                </Row>
+              : <>
+                <h3>Agents it can see</h3>
+                <ul className="o-ticks">{view.agents.map((a) => (
+                  <li key={a.slug}><Tick checked={agents.has(a.slug)} onChange={() => toggle(agents, a.slug, setAgents)}><strong>Agent {a.slug}</strong> <span className="o-own o-quiet">{a.account ? `Account ${shortAccount(a.account)}` : "No trading permission signed yet"}</span></Tick></li>))}</ul>
+              </>}
+
+          {setupScope && <ul className="o-ticks" aria-label="Optional setup and settings permission">
+            <li><Tick checked={scopes.has(setupScope.id)} onChange={() => toggle(scopes, setupScope.id, setScopes)}>
+              <strong>{needsSetup ? `Let ${appName} help set up your Merryman` : setupScope.title}</strong> <Tag tone="quiet">Optional</Tag>
+              <span className="o-own">Prepare a new Merryman or suggest setting changes. You review every proposal in Merrymen. Creating an agent still requires you to review its limits and sign with your own wallet.</span>
+            </Tick></li>
+          </ul>}
+
+          <ul className="o-things o-may" aria-label={`What ${appName} could do`}>
+            {summary.map((g) => <li key={g.level} className="o-thing"><Art name={LEVEL_ART[g.level]} size={46} className="o-thing-art" /><strong className="o-thing-t">{g.label}</strong> <span>{g.text}</span></li>)}
+            <li className="o-thing"><Art name="wall" size={46} className="o-thing-art" /><strong className="o-thing-t">Never</strong> <span>move your funds, see your keys, turn on live trading or loosen your signed limits.</span></li>
+          </ul>
+          {summary.length === 0 && <p>{nothingYet}</p>}
+          {note && <p className="o-quiet">{note}</p>}
+
+          <Fold label={<>Change what {appName} can do</>} open={customizing} onToggle={setCustomizing}>
+            <ul className="o-ticks">{visibleScopes.filter((s) => s.id !== "drafts:write").map((s) => {
+              const disabled = s.needsAgent && agents.size === 0;
+              return (
+                <li key={s.id}><Tick disabled={disabled} checked={scopes.has(s.id) && !disabled} onChange={() => toggle(scopes, s.id, setScopes)}>
+                  <strong>{s.title}</strong> <Tag tone={s.level === "sensitive" ? "warn" : "quiet"}>{scopeBadge(s)}</Tag>
+                  <span className="o-own">{s.detail}</span>
+                </Tick></li>
+              );
+            })}</ul>
+          </Fold>
+
+          <div className="o-acts">
+            <Bow busy={busy} disabled={!busy && (switchingAccount || !chosenUseful)} onDraw={() => decide(true)}>{busy ? "Connecting…" : `Allow ${appName}`}</Bow>
+            <Plate disabled={busy || switchingAccount} onPress={() => void decide(false)}>Decline</Plate>
+          </div>
+
+          <p className="o-quiet">
+            Disconnect it any time on <a href="/connect/apps">Connected apps</a>; that ends its access at once and cancels anything waiting for your approval.{view.maxDays ? ` You’ll be asked again within ${view.maxDays} days.` : ""}
+          </p>
+        </>}
+
+        {done && <><h2>{done === "approved" ? `Back to ${appName}.` : "Nothing was shared."}</h2><p>If your assistant doesn’t open, switch back to it yourself.</p></>}
+
+        {error && (request
+          ? <Trouble busy={loading || busy} onRetry={() => void load()}>{error}</Trouble>
+          : <Note tone="warn">{error}</Note>)}
+      </section>
+    </Outside>
   );
 }

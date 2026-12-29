@@ -548,7 +548,7 @@ describe("the Telegram reply stays truthful", () => {
 
     assert.match(done, /only half done/);
     assert.match(done, /may hand the key back/);
-    assert.match(done, /discard &amp; start over/, "and it names the web control that does stick");
+    assert.match(done, /\/grant#permission-security and press “Discard &amp; start over”/, "and it names the web control that does stick");
     assert.equal(killRequested(home()), false, "no request was left");
   });
 });

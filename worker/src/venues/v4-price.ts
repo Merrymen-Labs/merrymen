@@ -238,16 +238,18 @@ export async function readV4PriceForKey(
     const quoteAsset = quoteSideOf(args.key, args.token);
 
     // Price in QUOTE units first, then into USD. Doing it in one step means
-    // guessing a combined scale, which is how these land 1e12 out.
-    const priceInQuote8 = sqrtPriceX96ToPrice({
+    // guessing a combined scale, which is how these land 1e12 out. At 18
+    // places: most coins here cost a few 1e-8 ether, and at 8 places such a
+    // price moves in steps of a tenth and more.
+    const priceInQuote18 = sqrtPriceX96ToPrice({
       sqrtPriceX96: state.sqrtPriceX96,
       tokenIsToken0,
       tokenDecimals: args.tokenDecimals,
       cashDecimals: args.quoteDecimals,
-      decimals: 8,
+      decimals: 18,
     });
-    if (priceInQuote8 <= 0n) return null;
-    const price8 = (priceInQuote8 * args.quoteUsd8) / 100_000_000n;
+    if (priceInQuote18 <= 0n) return null;
+    const price8 = (priceInQuote18 * args.quoteUsd8) / 10n ** 18n;
 
     // Depth at the current price from IN-RANGE liquidity — never the pool's
     // balance, which anyone can inflate with an out-of-range mint.
@@ -267,14 +269,15 @@ export async function readV4PriceForKey(
       (probeUsdg * 10n ** BigInt(args.quoteDecimals) * 100_000_000n) / (args.quoteUsd8 * 1_000_000n);
     const out =
       probeRawQuote > 0n
-        ? await quoteV4(client, { key: args.key, tokenIn: quoteAsset, amountIn: probeRawQuote })
+        ? await quoteV4(client, { key: args.key, tokenIn: quoteAsset, amountIn: probeRawQuote }).catch(() => null)
         : null;
     const back = out
-      ? await quoteV4(client, { key: args.key, tokenIn: args.token, amountIn: out.amountOut })
+      ? await quoteV4(client, { key: args.key, tokenIn: args.token, amountIn: out.amountOut }).catch(() => null)
       : null;
     // A pool that will not quote the way out is not a pool to value. Report a
     // round trip that fails the guard rather than a null, which the caller would
-    // read as "there is no v4 pool here" — a different fact.
+    // read as "there is no v4 pool here" — a different fact. One that nobody
+    // answered for is held to the same: it is not valued on a guess.
     const trip = back ? (roundTripBps(probeRawQuote, back.amountOut) ?? 10_000) : 10_000;
 
     return {

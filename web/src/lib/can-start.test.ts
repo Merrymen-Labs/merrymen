@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { canStart, hasCapital, hasGas } from "./can-start";
+import { canStart, hasCapital, hasGas, setupStep } from "./can-start";
 
 /**
  * This predicate decides whether an owner is shown the dashboard or held on the
@@ -107,5 +107,37 @@ describe("a balance that could not be read is not a balance", () => {
     assert.equal(hasGas("0"), false);
     assert.equal(hasGas(undefined), false);
     assert.equal(hasGas("1.5"), true, "BigInt throws, Number() catches it — as it always did");
+  });
+});
+
+/**
+ * NOBODY WITH MONEY IS TOLD TO ADD SOME BECAUSE A READ FAILED. /api/grants says
+ * null for a balance it could not read, and canStart reads null as "cannot
+ * start": right for a readiness signal, and exactly the value that once drew
+ * "Add trading funds". What the pages say of a balance nobody read is held in
+ * world/places/first/pages.test.ts ("what nobody could read is a question and
+ * never empty") and world/places/money/front.test.ts.
+ */
+describe("which setup step an account is on", () => {
+  it("an unread balance is not an empty one", () => {
+    assert.equal(setupStep({ exists: true, balances: { ethWei: null, cashUsdg: null, vaultUsdg: null } }, false), "unread");
+    assert.equal(setupStep({ exists: true }, false), "unread", "a status with no balances said nothing about them");
+    assert.equal(
+      setupStep({ exists: true, gasSponsored: true, balances: { ethWei: "0", cashUsdg: null, vaultUsdg: "0" } }, false),
+      "unread",
+      "sponsored, the cash leg decides — and it was not read",
+    );
+  });
+
+  it("a measured zero still asks for funds", () => {
+    assert.equal(setupStep({ exists: true, balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" } }, false), "fund");
+    assert.equal(setupStep({ exists: true, gasSponsored: true, balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" } }, false), "fund");
+  });
+
+  it("gas, sponsored capital or paper mean there is nothing left to do", () => {
+    assert.equal(setupStep({ exists: true, balances: { ethWei: "5" } }, false), "done");
+    assert.equal(setupStep({ exists: true, gasSponsored: true, balances: { ethWei: "0", cashUsdg: "5", vaultUsdg: null } }, false), "done");
+    assert.equal(setupStep({ exists: true, balances: { ethWei: null } }, true), "done");
+    assert.equal(setupStep({ exists: false }, false), "create");
   });
 });

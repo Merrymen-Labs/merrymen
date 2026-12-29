@@ -10,6 +10,7 @@
  */
 
 import { webChainRead } from "@/lib/chain-read";
+import { sharedAnswer } from "@/lib/shared-answer";
 import { createPublicClient } from "viem";
 import {
   CHAINLINK_ABI,
@@ -157,3 +158,18 @@ export async function fetchMarket(): Promise<MarketData> {
 
   return { fetchedAt: Math.floor(Date.now() / 1000), tokens };
 }
+
+/**
+ * THE MARKET, READ ONCE FOR EVERYBODY. Every open page asks for it every
+ * thirty seconds, and each of those was a question to the chain that somebody
+ * pays for. It says itself when it was read (`fetchedAt`). A reading in which
+ * the chain named no price at all is not kept: the last good one stands in.
+ */
+export const sharedMarket = sharedAnswer<MarketData>({
+  read: fetchMarket,
+  ok: (m) => m.tokens.some((t) => t.priceUsd !== null),
+  freshMs: 20_000,
+  staleMs: 60_000,
+  keepMs: 10 * 60_000,
+  waitMs: 1_900,
+});

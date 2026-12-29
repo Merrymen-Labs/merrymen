@@ -26,6 +26,10 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { llmProviderById, type LlmProviderInfo } from "../../packages/core/src/index";
+import { spends, type Spend } from "./cost-meter";
+import { modelHosts, onTheHouse } from "./model-hosts";
+import { answerCost } from "./model-prices";
+import { inTime, modelWaitMs } from "./model-wait";
 import type { ResolvedConfig } from "./settings";
 import { redactSecrets } from "./telegram/agent";
 
@@ -41,6 +45,10 @@ export interface LlmCreds {
   model: string;
   /** Does this brain accept images (screen vision)? */
   vision: boolean;
+  /** Asked on the house's own key: the host that stands in when this one refuses, if there is one (model-hosts.ts). */
+  house?: { second: LlmCreds | null };
+  /** We pay for what it answers: what it is asked for, and who hears of it instead of this process's own meter (cost-meter.ts). */
+  bill?: { what: "asks" | "talks"; tell?: (s: Spend) => void };
 }
 
 /** Pick the key for a selected provider: groq/anthropic reuse their classic
@@ -78,6 +86,15 @@ function credsFromProvider(p: LlmProviderInfo, cfg: ResolvedConfig): LlmCreds | 
 
 /** Which brain (if any) is armed. Explicit selection wins; else legacy auto. */
 export function resolveLlm(cfg: ResolvedConfig): LlmCreds | null {
+  const creds = credsOf(cfg);
+  return creds && onTheHouse(creds);
+}
+
+/** For questions about trading. Unsaid, what a model is asked for is a message. */
+export const forTrading = (creds: LlmCreds | null): LlmCreds | null =>
+  creds?.bill ? { ...creds, bill: { ...creds.bill, what: "asks" } } : creds;
+
+function credsOf(cfg: ResolvedConfig): LlmCreds | null {
   const selected = llmProviderById(cfg.llmProvider);
   if (selected) {
     const built = credsFromProvider(selected, cfg);
@@ -107,6 +124,24 @@ export interface ToolSpec {
   /** JSON Schema — reused verbatim as Anthropic input_schema and OpenAI parameters. */
   schema: Record<string, unknown>;
 }
+
+/** The SDK's own patience is ten minutes and two more tries; ours is inTime's, which its signal carries. */
+const anthropicFor = (creds: LlmCreds): Anthropic => new Anthropic({ apiKey: creds.apiKey, timeout: modelWaitMs(creds), maxRetries: 1 });
+
+/** What a host says that an answer took. It charges for one that is of no use to us too. */
+type Used = { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number } | null | undefined;
+
+/** Says what an answer cost, where we pay for it. `host` is the one that gave it. */
+const costOf = (creds: LlmCreds, host: LlmCreds) => (used: Used): void => {
+  if (!creds.bill) return;
+  const spend: Spend = { what: creds.bill.what, usd6: answerCost(host, used?.prompt_tokens ?? used?.input_tokens, used?.completion_tokens ?? used?.output_tokens) };
+  try {
+    if (creds.bill.tell) creds.bill.tell(spend);
+    else spends.say(spend);
+  } catch {
+    /* the answer is worth more than its bill */
+  }
+};
 
 /** OpenAI-compatible headers — Bearer only when a key is present (Ollama is keyless). */
 function openaiHeaders(creds: LlmCreds): Record<string, string> {
@@ -346,12 +381,15 @@ function anthropicStructuredReply(creds: LlmCreds, res: Anthropic.Message): Reco
  * Anthropic explicitly rejects forced tools. Callers validate the decision
  * before acting. Transport and incomplete structured-output failures throw.
  */
-export async function llmToolCall(
-  creds: LlmCreds,
-  opts: { system: string; messages: ChatMsg[]; tool: ToolSpec; maxTokens?: number },
-): Promise<Record<string, unknown>> {
+export async function llmToolCall(creds: LlmCreds, opts: ToolCallOpts): Promise<Record<string, unknown>> {
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, undefined, (signal) => toolCall(host, opts, signal, costOf(creds, host))));
+}
+
+type ToolCallOpts = { system: string; messages: ChatMsg[]; tool: ToolSpec; maxTokens?: number };
+
+async function toolCall(creds: LlmCreds, opts: ToolCallOpts, signal: AbortSignal, paid: (used: Used) => void): Promise<Record<string, unknown>> {
   if (creds.transport === "anthropic") {
-    const client = new Anthropic({ apiKey: creds.apiKey });
+    const client = anthropicFor(creds);
     const { res, structured } = await withAnthropicCapabilities(client, creds, true, async (capabilities) => {
       const thinking = anthropicThinking(capabilities);
       const structured = capabilities.structuredTool;
@@ -369,9 +407,10 @@ export async function llmToolCall(
               tool_choice: { type: "tool" as const, name: opts.tool.name },
             }),
         messages: opts.messages,
-      });
+      }, { signal });
       return { res, structured };
     });
+    paid(res.usage);
     if (structured) return anthropicStructuredReply(creds, res);
     const t = res.content.find((b) => b.type === "tool_use");
     return t && t.type === "tool_use" ? (t.input as Record<string, unknown>) : {};
@@ -405,6 +444,7 @@ export async function llmToolCall(
       method: "POST",
       headers: openaiHeaders(creds),
       body: JSON.stringify({ ...base, ...quietReasoning(creds) }),
+      signal,
     });
     if (!r.ok) {
       // providerError, not a raw body slice: it parses the provider's own
@@ -420,7 +460,9 @@ export async function llmToolCall(
     }
     const j = (await r.json()) as {
       choices?: { message?: { tool_calls?: { function?: { arguments?: string } }[] } }[];
+      usage?: Used;
     };
+    paid(j.usage);
     const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
     return args ? (JSON.parse(args) as Record<string, unknown>) : {};
   }
@@ -453,12 +495,15 @@ export interface AgentTurn {
 }
 
 /** One model turn: text and/or tool calls. Throws on transport error. */
-export async function llmAgentTurn(
-  creds: LlmCreds,
-  opts: { system: string; messages: AgentMsg[]; tools: ToolSpec[]; maxTokens?: number },
-): Promise<AgentTurn> {
+export async function llmAgentTurn(creds: LlmCreds, opts: AgentTurnOpts): Promise<AgentTurn> {
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, undefined, (signal) => agentTurn(host, opts, signal, costOf(creds, host))));
+}
+
+type AgentTurnOpts = { system: string; messages: AgentMsg[]; tools: ToolSpec[]; maxTokens?: number };
+
+async function agentTurn(creds: LlmCreds, opts: AgentTurnOpts, signal: AbortSignal, paid: (used: Used) => void): Promise<AgentTurn> {
   if (creds.transport === "anthropic") {
-    const client = new Anthropic({ apiKey: creds.apiKey });
+    const client = anthropicFor(creds);
     const messages = opts.messages.map((m) => {
       if (m.role === "user") return { role: "user" as const, content: m.text };
       if (m.role === "assistant") {
@@ -481,7 +526,8 @@ export async function llmAgentTurn(
       ...anthropicThinking(capabilities),
       tools: opts.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }) as never),
       messages,
-    }));
+    }, { signal }));
+    paid(res.usage);
     const text = res.content.filter((b) => b.type === "text").map((b) => (b.type === "text" ? b.text : "")).join("\n").trim();
     const toolUses: AgentToolUse[] = res.content
       .filter((b) => b.type === "tool_use")
@@ -514,7 +560,7 @@ export async function llmAgentTurn(
     tools: opts.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })),
     ...quietReasoning(creds),
   };
-  let r = await fetch(chatUrl(creds), { method: "POST", headers: openaiHeaders(creds), body: JSON.stringify(body) });
+  let r = await fetch(chatUrl(creds), { method: "POST", headers: openaiHeaders(creds), body: JSON.stringify(body), signal });
   if (!r.ok) {
     // Same rule as llmText and llmToolCall: a 400 that names the reasoning
     // hint is the provider refusing an optimisation, so retry once without it
@@ -525,12 +571,14 @@ export async function llmAgentTurn(
     const bare = { ...body };
     delete bare.reasoning_effort;
     delete bare.include_reasoning;
-    r = await fetch(chatUrl(creds), { method: "POST", headers: openaiHeaders(creds), body: JSON.stringify(bare) });
+    r = await fetch(chatUrl(creds), { method: "POST", headers: openaiHeaders(creds), body: JSON.stringify(bare), signal });
     if (!r.ok) throw new Error(await providerError(creds, r));
   }
   const j = (await r.json()) as {
     choices?: { message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[]; reasoning_content?: string; reasoning?: string } }[];
+    usage?: Used;
   };
+  paid(j.usage);
   const msg = j.choices?.[0]?.message as { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[]; reasoning_content?: string; reasoning?: string } | undefined;
   // reasoning_content/reasoning is a separate bank — never merge into content (universal exclusion)
   const toolUses: AgentToolUse[] = (msg?.tool_calls ?? [])
@@ -628,10 +676,17 @@ function temperatureOf(t: number | undefined): number {
   return typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 2 ? t : TEXT_TEMPERATURE;
 }
 
-export async function llmText(
+export async function llmText(creds: LlmCreds, opts: TextOpts): Promise<string> {
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, opts.signal, (signal) => plainText(host, { ...opts, signal }, costOf(creds, host))), opts.signal);
+}
+
+type TextOpts = { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; temperature?: number; reasoning?: "off" };
+
+async function plainText(
   creds: LlmCreds,
   // `signal` bounds a caller that holds something scarce for the call's length
-  // (the partner chat holds its conversation lock); omitted, nothing changes.
+  // (the partner chat holds its conversation lock); omitted, the module's own
+  // limit is the only one (model-wait.ts inTime).
   //
   // `temperature` and `reasoning: "off"` are ONE CALLER'S OWN SETTINGS (the X
   // writer's); omitted, every other caller sends exactly what it sent before:
@@ -640,10 +695,11 @@ export async function llmText(
   // temperature today and already asks for no thinking where the model allows
   // it (anthropicThinking); a sampling field it has never sent is one a model
   // could refuse, so it is not started here.
-  opts: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; temperature?: number; reasoning?: "off" },
+  opts: TextOpts,
+  paid: (used: Used) => void,
 ): Promise<string> {
   if (creds.transport === "anthropic") {
-    const client = new Anthropic({ apiKey: creds.apiKey });
+    const client = anthropicFor(creds);
     const res = await withAnthropicCapabilities(client, creds, false, (capabilities) => client.messages.create({
       model: creds.model,
       max_tokens: opts.maxTokens ?? 400,
@@ -651,6 +707,7 @@ export async function llmText(
       system: opts.system,
       messages: [{ role: "user", content: opts.prompt }],
     }, { signal: opts.signal }));
+    paid(res.usage);
     const t = res.content.find((b) => b.type === "text");
     const text = t && t.type === "text" ? t.text.trim() : "";
     if (!text && res.stop_reason === "max_tokens") {
@@ -709,8 +766,9 @@ export async function llmText(
   }
   const j = (await r.json()) as {
     choices?: { finish_reason?: string; message?: { content?: string; reasoning_content?: string; reasoning?: string } }[];
-    usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
+    usage?: Used & { completion_tokens_details?: { reasoning_tokens?: number } };
   };
+  paid(j.usage);
   const choice = j.choices?.[0];
   const rawMsg = choice?.message as { content?: string; reasoning_content?: string; reasoning?: string } | undefined;
   const text = stripReasoningFromContent(rawMsg?.content ?? "", rawMsg?.reasoning_content ?? rawMsg?.reasoning ?? "").trim();
@@ -767,14 +825,27 @@ function streamError(creds: LlmCreds, e: { message?: unknown; code?: unknown }):
  * once more without it, and a refusal is thrown in the provider's own words.
  * An error that arrives mid-stream is thrown too — half a reply is not a reply.
  */
-export async function llmTextStream(
-  creds: LlmCreds,
-  opts: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal },
-  onText: (piece: string) => void,
-): Promise<string> {
+export async function llmTextStream(creds: LlmCreds, opts: StreamOpts, onText: (piece: string) => void): Promise<string> {
+  let begun = false;
+  const pass = (piece: string) => {
+    begun = true;
+    onText(piece);
+  };
+  // The time begins anew with every piece: what the owner watches being written is not late.
+  return modelHosts.ask(
+    creds,
+    (host, ms) => inTime(host.provider, ms, opts.signal, (signal, still) => textStream(host, { ...opts, signal }, pass, still, costOf(creds, host))),
+    opts.signal,
+    () => begun,
+  );
+}
+
+type StreamOpts = { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal };
+
+async function textStream(creds: LlmCreds, opts: StreamOpts, onText: (piece: string) => void, still: () => void, paid: (used: Used) => void): Promise<string> {
   if (creds.transport === "anthropic") {
     try {
-      const client = new Anthropic({ apiKey: creds.apiKey });
+      const client = anthropicFor(creds);
       const stream = await withAnthropicCapabilities(client, creds, false, (capabilities) => client.messages.create(
         {
           model: creds.model,
@@ -788,12 +859,20 @@ export async function llmTextStream(
       ));
       let raw = "";
       let stopped = false;
-      for await (const ev of stream) {
-        if (ev.type === "content_block_delta" && ev.delta.type === "text_delta" && ev.delta.text) {
-          raw += ev.delta.text;
-          onText(ev.delta.text);
+      let used: Used;
+      try {
+        for await (const ev of stream) {
+          still();
+          if (ev.type === "message_start") used = { input_tokens: ev.message.usage.input_tokens };
+          if (ev.type === "message_delta") used = { ...used, output_tokens: ev.usage.output_tokens };
+          if (ev.type === "content_block_delta" && ev.delta.type === "text_delta" && ev.delta.text) {
+            raw += ev.delta.text;
+            onText(ev.delta.text);
+          }
+          if (ev.type === "message_stop" || (ev.type === "message_delta" && ev.delta.stop_reason)) stopped = true;
         }
-        if (ev.type === "message_stop" || (ev.type === "message_delta" && ev.delta.stop_reason)) stopped = true;
+      } finally {
+        paid(used);
       }
       // See the OpenAI branch below: a stream that never said it stopped was cut.
       if (!stopped) throw new Error(`${creds.provider} ${creds.model} stream ended before the reply was finished`);
@@ -835,14 +914,16 @@ export async function llmTextStream(
   let raw = "";
   let finish: string | undefined;
   let reasoned: number | undefined;
+  let used: Used;
   // A PROVIDER THAT IGNORES `stream` — some OpenAI-compatible hosts and local
   // runtimes do — answers with one JSON body. Read it as llmText would and
   // hand it on whole, rather than failing a reply that is sitting right there.
   if (/application\/json/i.test(r.headers.get("content-type") ?? "") || !r.body) {
     const j = (await r.json()) as {
       choices?: { finish_reason?: string; message?: { content?: string } }[];
-      usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
+      usage?: Used & { completion_tokens_details?: { reasoning_tokens?: number } };
     };
+    paid(j.usage);
     raw = j.choices?.[0]?.message?.content ?? "";
     finish = j.choices?.[0]?.finish_reason;
     reasoned = j.usage?.completion_tokens_details?.reasoning_tokens;
@@ -864,13 +945,16 @@ export async function llmTextStream(
       let j: {
         error?: { message?: unknown; code?: unknown };
         choices?: { finish_reason?: string | null; delta?: { content?: string | null } }[];
-        usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
+        usage?: Used & { completion_tokens_details?: { reasoning_tokens?: number } };
+        /** Groq's own place for it, on the last piece. */
+        x_groq?: { usage?: Used };
       };
       try {
         j = JSON.parse(data);
       } catch {
         return;
       }
+      used = j.usage ?? j.x_groq?.usage ?? used;
       if (j.error) throw new Error(streamError(creds, j.error));
       const choice = j.choices?.[0];
       // `delta.reasoning_content` / `delta.reasoning` are the thinking bank —
@@ -887,6 +971,7 @@ export async function llmTextStream(
     try {
       while (!ended) {
         const { value, done } = await reader.read();
+        still();
         if (value) buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
@@ -900,6 +985,7 @@ export async function llmTextStream(
         }
       }
     } finally {
+      paid(used);
       reader.cancel().catch(() => {});
     }
     // A STREAM THAT NEVER SAID IT FINISHED WAS CUT. A connection dropped

@@ -610,6 +610,7 @@ describe("trading never receives message text", () => {
       "CoinLookReaders.held: (address: string) => { name?: string | null } | null",
       "CoinLookReaders.tokenPools: (address: string) => Promise<GeckoPool[] | null>",
       "CoinLookReaders.dexPairs?: (address: string) => Promise<GeckoPool[] | null>",
+      "CoinLookReaders.minAgeSec?: () => number",
       "CoinLookReaders.getCode: (address: `0x${string}`) => Promise<string | undefined>",
       "CoinLookReaders.probe: (address: `0x${string}`) => Promise<TokenProbe | null>",
       "CoinLookReaders.curveFor?: (address: string) => Promise<unknown>",

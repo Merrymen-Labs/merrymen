@@ -1,17 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ShieldCheck } from "lucide-react";
-import { CreateAgent } from "@/terminal/screens/CreateAgent";
 import { fetchAccountForSession } from "@/terminal/account-session";
 import type { AccountState } from "@/terminal/HostedControls";
-import { BrandLockup } from "../../BrandLockup";
+import { Outside } from "@/world/places/outside/Outside";
+import { Setup, type Sky } from "@/world/places/outside/Setup";
 
 /** One owner screen for the proposed setup, limits, approval and signing. */
 export function SetupClient({ id }: { id: string }) {
   const [account, setAccount] = useState<AccountState | null>(null);
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
+  const [sky, setSky] = useState<Sky>(null);
   const readVersion = useRef(0);
   const owner = account?.session.address?.toLowerCase() ?? null;
 
@@ -37,28 +37,28 @@ export function SetupClient({ id }: { id: string }) {
     void refresh();
   };
 
-  return <div className="terminal-host partner-connect mcp-wallet-setup">
-    <header className="connect-header">
-      <BrandLockup />
-      <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> Secure agent setup</span>
-    </header>
-    <main className="mcp-setup-main">
-      <section className="connect-panel connect-panel-setup" aria-label="Finish your assistant setup" aria-busy={reading}>
-        <CreateAgent
-          key={`${id}:${account?.session.hosted}:${owner ?? "signed-out"}`}
-          assistantProposalId={id}
-          account={account}
-          accountFailed={failed}
-          retrying={reading}
-          onRefresh={() => void refresh()}
-          onSignedIn={signedIn}
-          onBack={() => window.location.assign("/connect/apps")}
-          onDone={() => window.location.assign("/agent")}
-          onFund={() => window.location.assign("/deposit")}
-        />
-      </section>
-      <p className="mcp-setup-note">Review once here, then manage your Merryman from the same chat. Nothing is signed until you choose to create it.</p>
-    </main>
-    <footer className="connect-footer">Only your wallet can authorize trading. Manage assistant access at <a href="/connect/apps">Connected apps</a>.</footer>
-  </div>;
+  return <Outside
+    about="Secure agent setup"
+    title={sky?.title ?? "Review your Merryman"}
+    who={sky?.who ?? (failed ? "palms" : "holdout")}
+    long
+    foot={<p>Only your wallet can authorize trading. Manage assistant access at <a href="/connect/apps">Connected apps</a>.</p>}
+  >
+    <section aria-label="Finish your assistant setup" aria-busy={reading}>
+      <Setup
+        key={`${id}:${account?.session.hosted}:${owner ?? "signed-out"}`}
+        assistantProposalId={id}
+        account={account}
+        accountFailed={failed}
+        retrying={reading}
+        onRefresh={() => void refresh()}
+        onSignedIn={signedIn}
+        onBack={() => window.location.assign("/connect/apps")}
+        onDone={() => window.location.assign("/agent")}
+        onFund={() => window.location.assign("/deposit")}
+        onSky={setSky}
+      />
+    </section>
+    <p className="o-quiet">Review once here, then manage your Merryman from the same chat. Nothing is signed until you choose to create it.</p>
+  </Outside>;
 }

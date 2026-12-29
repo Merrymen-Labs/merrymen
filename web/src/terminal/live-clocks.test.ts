@@ -14,6 +14,8 @@ import { act, createElement } from "react";
 import { liveOf, seedSources, type LiveReadKey, type LiveSources, type RawRead } from "./live";
 import {
   ACCOUNT_READS,
+  COINS_SOON_MOST,
+  COINS_SOON_MS,
   liveClocks,
   QUIET_SHELL,
   tokenMissingOf,
@@ -22,6 +24,7 @@ import {
   type LiveClockDeps,
   type ShellClocks,
   type ShellClocksHandle,
+  type SoonRead,
 } from "./live-clocks";
 import { bannerOf, startClocks, type ClockView } from "./refresh-loop";
 import { testDom } from "./test-dom";
@@ -372,8 +375,9 @@ describe("what the shell draws from the clocks", () => {
  */
 describe("the clocks, mounted as the shell mounts them", () => {
   function mounted(opts: {
-    answer?: (key: LiveReadKey, epoch: number) => Promise<RawRead> | RawRead;
+    answer?: (key: LiveReadKey, epoch: number) => Promise<SoonRead> | SoonRead;
     hidden?: () => boolean;
+    news?: LiveClockDeps["readNews"];
   } = {}) {
     const clock = fakeClock();
     const t = testDom();
@@ -397,7 +401,9 @@ describe("the clocks, mounted as the shell mounts them", () => {
         readAccount: async () => {
           asked.push({ key: "account", epoch });
         },
+        ...(opts.news ? { readNews: opts.news } : {}),
         hidden: opts.hidden ?? (() => false),
+        now: clock.timers.now,
       };
     };
     function Shell({ epoch }: { epoch: number }) {
@@ -435,6 +441,163 @@ describe("the clocks, mounted as the shell mounts them", () => {
       await s.advance(10_000);
       assert.equal(s.count("theses"), 9, "the feed was read, twice more in those twenty seconds");
       assert.equal(s.renders(), settled, "and the shell drew nothing for it");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("a coin list that is only now being made is waited for, not reported: asked every five seconds, nothing on the outage line, and there the moment it is", async () => {
+    let ready = false;
+    const s = mounted({ answer: (key) => (key === "discoveries" && !ready ? { text: null, answered: true, soon: true } : ok(BODIES[key])) });
+    try {
+      await s.render();
+      await s.settle();
+      assert.equal(s.count("discoveries"), 1);
+      await s.advance(20_500);
+      assert.equal(s.count("discoveries"), 5, "every five seconds");
+      assert.equal(s.live().reads.discoveries, "unread", "still looking, not refused");
+      assert.equal(s.handle().shell.banner, null);
+      ready = true;
+      await s.advance(5_000);
+      assert.equal(s.live().reads.discoveries, "ok");
+      const then = s.count("discoveries");
+      await s.advance(60_000);
+      assert.equal(s.count("discoveries"), then, "and then every two minutes again");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("a server that says soon for two minutes is not believed for ever, and a list somebody has is not taken away by it", async () => {
+    let answers: "soon" | "list" = "soon";
+    const s = mounted({ answer: (key) => (key === "discoveries" && answers === "soon" ? { text: null, answered: true, soon: true } : ok(BODIES[key])) });
+    try {
+      await s.render();
+      await s.settle();
+      await s.advance(COINS_SOON_MS * (COINS_SOON_MOST - 1));
+      assert.equal(s.live().reads.discoveries, "unread");
+      await s.advance(COINS_SOON_MS + 500);
+      assert.equal(s.live().reads.discoveries, "unreadable", "now it is what it looks like");
+      assert.ok(s.handle().shell.banner, "and it stands on the outage line");
+      answers = "list";
+      await s.advance(70_000);
+      assert.equal(s.live().reads.discoveries, "ok");
+      answers = "soon";
+      await s.advance(125_000);
+      assert.equal(s.live().reads.discoveries, "ok", "the list they had stands while the next one is made");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  /** A server that counts, and whose book can fail or be an old one. */
+  function counting(hidden?: () => boolean) {
+    const server = { seq: null as number | null, asked: 0, away: false, book: "now" as "now" | "gone" | "none" | number };
+    const s = mounted({
+      hidden,
+      news: async () => { server.asked++; if (server.away) throw new Error("away"); return { seq: server.seq }; },
+      answer: (key) => {
+        if (key !== "feed") return ok(BODIES[key]);
+        if (server.book === "gone") return { text: null, answered: false };
+        if (server.book === "none") return ok({ source: "none" });
+        const newsSeq = server.book === "now" ? server.seq : server.book;
+        return ok({ ...(BODIES.feed as object), newsSeq, equity: [{ equity_usdg: newsSeq ?? 0 }] });
+      },
+    });
+    return { ...s, server, shown: () => s.live().mine?.equity };
+  }
+
+  it("THE OWNER'S BOOK IS READ AGAIN WITHIN THREE SECONDS OF ITS NEWS, and not for anything else", async () => {
+    let hidden = false;
+    const s = counting(() => hidden), { server } = s;
+    try {
+      await s.render();
+      await s.settle();
+      await s.advance(9_000);
+      assert.equal(server.asked, 4, "at once, and every three seconds");
+      assert.equal(s.count("feed"), 1, "nobody counts yet");
+      server.seq = 8;
+      await s.advance(3_000);
+      assert.equal(s.count("feed"), 2);
+      assert.equal(s.count("account"), 1, "and nothing else is asked for");
+      await s.advance(9_000);
+      assert.equal(s.count("feed"), 2, "once for one number");
+      server.away = true; server.seq = 9;
+      await s.advance(9_000);
+      assert.equal(s.count("feed"), 2);
+      assert.equal(s.handle().shell.banner, null, "it is not on the outage line");
+      server.away = false;
+      await s.advance(15_000);
+      assert.equal(s.count("feed"), 3);
+      hidden = true;
+      const before = server.asked;
+      server.seq = 10;
+      await s.advance(30_000);
+      assert.equal(server.asked, before, "nothing is asked for a page nobody sees");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("A BOOK THAT DOES NOT COME, OR COMES FROM BEFORE THE NEWS, is asked for again within seconds, and the one on screen stands meanwhile", async () => {
+    for (const wrong of ["gone", "none", 7] as const) {
+      const s = counting(), { server } = s;
+      server.seq = 7;
+      try {
+        await s.render();
+        await s.settle();
+        await s.advance(10_000);
+        assert.equal(s.count("feed"), 1);
+        server.seq = 8; server.book = wrong;
+        await s.advance(3_000);
+        assert.equal(s.count("feed"), 2);
+        assert.deepEqual([s.live().reads.mine, s.shown()], ["ok", 7], String(wrong));
+        server.book = "now";
+        await s.advance(6_500);
+        assert.deepEqual([s.live().reads.mine, s.shown()], ["ok", 8], String(wrong));
+        assert.equal(s.count("feed"), 3);
+      } finally {
+        await s.t.close();
+      }
+    }
+  });
+
+  it("a book that keeps failing is asked for more and more seldom, and none stands longer than a minute", async () => {
+    const s = counting(), { server } = s;
+    server.seq = 7;
+    try {
+      await s.render();
+      await s.settle();
+      await s.advance(40_000);
+      server.seq = 8; server.book = "gone";
+      await s.advance(12_000);
+      assert.deepEqual([s.live().reads.mine, s.shown()], ["ok", 7]);
+      await s.advance(60_000);
+      assert.equal(s.live().reads.mine, "unreadable");
+      const asked = s.count("feed");
+      await s.advance(5 * 60_000);
+      assert.ok(s.count("feed") - asked <= 11, `${s.count("feed") - asked} in five minutes`);
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("THE NETWORK COMES BACK: the news and the book are asked for at that moment, however long the wait had become", async () => {
+    const s = counting(), { server } = s;
+    server.seq = 7;
+    try {
+      await s.render();
+      await s.settle();
+      server.away = true; server.book = "gone";
+      await s.advance(40_000);
+      server.away = false; server.book = "now"; server.seq = 8;
+      const asked = server.asked;
+      await act(async () => {
+        s.t.dom.window.dispatchEvent(new s.t.dom.window.Event("online"));
+        await settle();
+      });
+      assert.equal(s.shown(), 8);
+      assert.equal(server.asked, asked + 1);
     } finally {
       await s.t.close();
     }

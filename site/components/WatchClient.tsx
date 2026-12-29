@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Icon } from "@/components/Icon";
 import { EXPLORER, ageOf, fetchTrades, formatAmount, headBlock, isAddress, type Trade } from "@/lib/chain";
 
 const POLL_MS = 6_000;
@@ -16,7 +15,7 @@ function TradeRow({ t }: { t: Trade }) {
   const kind = isSwap ? "swap" : t.in.length > 0 ? "in" : "out";
   return (
     <li className={`tape-row tape-${kind}`}>
-      <div className="tape-when">{t.timestamp ? ageOf(t.timestamp) : "—"}</div>
+      <div className="tape-when">{t.timestamp ? ageOf(t.timestamp) : "time unknown"}</div>
       <div className="tape-what">
         {t.out.map((l) => (
           <span key={`o${l.token}`} className="leg leg-out" title={l.token}>
@@ -31,7 +30,7 @@ function TradeRow({ t }: { t: Trade }) {
         ))}
       </div>
       <a className="tape-link" href={`${EXPLORER}/tx/${t.txHash}`} target="_blank" rel="noreferrer">
-        receipt <Icon name="arrow" size={12} />
+        receipt
       </a>
     </li>
   );
@@ -59,7 +58,7 @@ export function WatchClient() {
   const start = useCallback((addr: string) => {
     const a = addr.trim().toLowerCase();
     if (!isAddress(a)) {
-      setError("That doesn't look like an address — it should be 0x followed by 40 characters.");
+      setError("That doesn't look like an address. It should be 0x followed by 40 characters.");
       setStatus("error");
       return;
     }
@@ -120,50 +119,47 @@ export function WatchClient() {
   return (
     <>
       <form
-        className="watch-form"
+        className="ask"
         onSubmit={(e) => {
           e.preventDefault();
           start(address);
         }}
       >
         <input
-          className="watch-input"
+          className="field"
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          placeholder="0x… your merryman's smart-account address"
+          placeholder="0x… the address of its account"
           spellCheck={false}
-          aria-label="Smart account address to watch"
+          aria-label="Address of the account to watch"
         />
-        <button type="submit" className="btn btn-primary has-box">
-          Watch <span className="box"><Icon name="arrow" size={15} /></span>
-        </button>
+        <button type="submit" className="board">Watch</button>
       </form>
 
       {watching && (
-        <div className="watch-status">
-          <span className={`watch-dot watch-dot-${status}`} aria-hidden />
+        <div className="state">
+          <span className={`dot dot-${status}`} aria-hidden />
           {status === "loading" && "reading the chain…"}
           {status === "live" && (
             <>
               live{head !== null && ` · block ${head.toLocaleString()}`} ·{" "}
-              <a className="link" href={`${EXPLORER}/address/${watching}`} target="_blank" rel="noreferrer">
+              <a href={`${EXPLORER}/address/${watching}`} target="_blank" rel="noreferrer">
                 {watching.slice(0, 10)}…{watching.slice(-6)}
               </a>
             </>
           )}
           {status === "error" && "can't reach the chain"}
-          {error && status === "live" && <span className="watch-warn"> · last read failed, retrying</span>}
+          {error && status === "live" && <span className="late">The last look failed. Trying again.</span>}
         </div>
       )}
 
-      {error && status === "error" && <p className="watch-error">{error}</p>}
+      {error && status === "error" && <p className="wrong">{error}</p>}
 
       {watching && status === "live" && trades.length === 0 && (
-        <p className="watch-empty">
-          No token movements on this account yet. A merryman running in{" "}
-          <strong>paper mode</strong> simulates its fills and never touches the chain, so it shows an
-          empty tape by design — as does one that&apos;s funded but hasn&apos;t opened a position.
-          That&apos;s the honest answer, not a failure.
+        <p>
+          Nothing has moved in this account yet. An agent that practises with pretend money never
+          touches the chain, so nothing of it stands here. The same goes for one that has real money
+          but hasn&apos;t bought anything.
         </p>
       )}
 
@@ -175,11 +171,10 @@ export function WatchClient() {
         </ul>
       )}
 
-      <p className="watch-foot">
-        History read from the chain&apos;s own block explorer at{" "}
-        <code className="inline">{EXPLORER.replace("https://", "")}</code>, block height from{" "}
-        <code className="inline">{RPC_HOST}</code>. No server of ours sits in between — open the
-        network tab and check.
+      <p className="small">
+        The history is read from the chain&apos;s own block explorer at{" "}
+        <code>{EXPLORER.replace("https://", "")}</code>, the block height from <code>{RPC_HOST}</code>.
+        No server of ours is in between: the network tab of your browser shows it.
       </p>
     </>
   );

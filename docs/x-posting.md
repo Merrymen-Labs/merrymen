@@ -290,8 +290,8 @@ Fleet guards:
 
 ## What the owner chooses
 
-Beside the switch, Settings → Posting on X (web) lets the owner choose what
-their Merryman posts. These choices only narrow what the rules above allow;
+Under the switch (Settings → Telegram → “Posting on X” on the web) the owner
+chooses what their Merryman posts. These choices only narrow what the rules above allow;
 none of them adds a kind of post or relaxes a rule.
 
 | Choice | Default | Effect |

@@ -65,7 +65,7 @@ describe("describeLlmFailure", () => {
   it("names a missing model as a settings problem", () => {
     const f = describeLlmFailure("groq 404 — model_not_found: The model `x` does not exist");
     assert.equal(f.kind, "model-missing");
-    assert.match(f.text, /model name in Settings/);
+    assert.match(f.text, /“Which model” in Settings → My AI/);
   });
 
   it("names a 5xx as the provider's problem", () => {
@@ -85,7 +85,7 @@ describe("describeLlmFailure", () => {
     assert.equal(
       f.text,
       "Groq has put the account behind the API key I'm using on hold over billing, so I can't answer in my own words until that's settled. " +
-        "If it's a Groq key you saved in this agent's Settings, settle it with Groq or switch provider; " +
+        "If it's a Groq key you saved in Settings → My AI, settle it with Groq or switch provider; " +
         "if you never added one, it's the house key and that's ours to fix, not yours.",
     );
     assert.doesNotMatch(f.text, /[{}]|400|organization_delinquent|console\.groq\.com|recognise/);
@@ -141,7 +141,7 @@ describe("describeLlmFailure", () => {
     const gone = describeLlmFailure("merrymen 404 — model_not_found: The model `merrymen-fast` does not exist or you do not have access to it.");
     assert.equal(gone.kind, "model-missing");
     assert.match(gone.text, /ours to fix, not yours/);
-    assert.doesNotMatch(gone.text, /Check the model name/);
+    assert.doesNotMatch(gone.text, /Which model|Settings →/);
     // The gateway's OWN 401 is an expired holder claim: the holder's to renew.
     const expired = describeLlmFailure("merrymen 401 — invalid or expired Merrymen AI token — re-claim at /claim");
     assert.equal(expired.kind, "key-rejected");

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { payloadMemo } from "./read-discoveries";
+import { KEPT_EVERY_MS, KEPT_FOR_MS, keptWarm, payloadMemo } from "./read-discoveries";
 
 type P = { payload: { degraded: boolean }; tag: string };
 const whole = (tag: string): P => ({ payload: { degraded: false }, tag });
@@ -127,5 +127,47 @@ describe("the discoveries memo has a stale arm", () => {
     advance(60_000);
     assert.equal(await tagOf(m.get()), "recovered");
     assert.equal(builds(), 2, "a whole answer then lives its two minutes");
+  });
+});
+
+describe("the list is kept while somebody wants it", () => {
+  it("made again by itself for an hour after the last question, so the next visitor after a quiet quarter of an hour waits for nothing; then left alone", async () => {
+    const { m, finish, builds, advance } = memo();
+    let run: (() => void) | null = null, ms = 0, clocks = 0, at = 0;
+    const pass = (by: number) => { advance(by); at += by; };
+    const asked = keptWarm(() => m.get(), (r, every) => { run = r; ms = every; clocks++; return () => { run = null; }; }, () => at);
+    asked();
+    const first = m.get();
+    finish(0, whole("made 0"));
+    await first;
+    assert.equal(ms, KEPT_EVERY_MS);
+    let made = 1;
+    for (let t = KEPT_EVERY_MS; t < KEPT_FOR_MS; t += KEPT_EVERY_MS) {
+      pass(KEPT_EVERY_MS);
+      run!();
+      assert.equal(builds(), made + 1, `made again after ${t / 60_000} minutes`);
+      finish(made, whole(`made ${made}`));
+      made++;
+      await settle();
+    }
+    pass(4 * 60_000);
+    assert.equal(await tagOf(m.get()), `made ${made - 1}`, "whoever comes now is served at once");
+    const upTo = builds();
+    asked();
+    assert.equal(clocks, 1, "one clock, however many ask");
+    pass(KEPT_FOR_MS);
+    run!();
+    assert.equal(run, null, "nobody for an hour: the clock is ended");
+    assert.equal(builds(), upTo, "and nothing outside is asked for nobody");
+    asked();
+    assert.equal(clocks, 2, "the next question starts it again");
+  });
+
+  it("a build that fails while nobody waits is nobody's error", async () => {
+    let run: (() => void) | null = null;
+    const asked = keptWarm(async () => { throw new Error("upstream refused"); }, (r) => { run = r; return () => {}; }, () => 0);
+    asked();
+    run!();
+    await settle();
   });
 });

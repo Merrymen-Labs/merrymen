@@ -33,6 +33,9 @@ FLEET_KEY_VARS = ("GROQ_API_KEY", "MERRYMEN_LLM_API_KEY", "OPENAI_API_KEY", "ANT
 
 #: The only variable Brain will take a key from.
 BRAIN_KEY_VAR = "BRAIN_LLM_API_KEY"
+#: And the one for the host that stands in for the first (hosts.py). The same
+#: rule holds for it.
+SECOND_KEY_VAR = "BRAIN_LLM_SECOND_API_KEY"
 
 
 class CredentialRefused(RuntimeError):
@@ -87,7 +90,7 @@ def _dotenv() -> dict[str, str]:
         pass
     return out
 
-def resolve(env: dict[str, str | None] | None = None) -> Credential:
+def resolve(env: dict[str, str | None] | None = None, name: str = BRAIN_KEY_VAR) -> Credential:
     """
     Find Brain's key, or refuse. PURE with respect to a passed environment.
 
@@ -96,12 +99,14 @@ def resolve(env: dict[str, str | None] | None = None) -> Credential:
       a key in BRAIN_LLM_API_KEY that differs from every fleet key  → use it
       a key in BRAIN_LLM_API_KEY that EQUALS a fleet key            → refuse
       no key at all                                                 → refuse
+
+    `name` is the variable it is looked for in: BRAIN_KEY_VAR, or SECOND_KEY_VAR.
     """
     # A REAL ENVIRONMENT VARIABLE WINS over the file. The file is a developer
     # convenience; a deployment sets the variable, and the file must never be
     # able to override what an operator configured.
     e = env if env is not None else {**_dotenv(), **os.environ}
-    own = (e.get(BRAIN_KEY_VAR) or "").strip()
+    own = (e.get(name) or "").strip()
 
     if not own:
         present = [v for v in FLEET_KEY_VARS if (e.get(v) or "").strip()]
@@ -111,17 +116,17 @@ def resolve(env: dict[str, str | None] | None = None) -> Credential:
             else ""
         )
         raise CredentialRefused(
-            f"{BRAIN_KEY_VAR} is not set, so Brain has no credential of its own.{hint} "
-            f"Set {BRAIN_KEY_VAR} to a key issued for Brain."
+            f"{name} is not set, so Brain has no credential of its own.{hint} "
+            f"Set {name} to a key issued for Brain."
         )
 
     for var in FLEET_KEY_VARS:
         fleet = (e.get(var) or "").strip()
         if fleet and fleet == own:
             raise CredentialRefused(
-                f"{BRAIN_KEY_VAR} holds the same credential as {var}. A shared credential shares a "
+                f"{name} holds the same credential as {var}. A shared credential shares a "
                 f"rate limit and a quota, so a Brain evaluation would spend the 24 live agents' "
                 f"allowance. Issue Brain its own key."
             )
 
-    return Credential(key=own, source=BRAIN_KEY_VAR)
+    return Credential(key=own, source=name)

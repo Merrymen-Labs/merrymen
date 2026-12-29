@@ -363,7 +363,7 @@ struct XPostingAccount: Equatable {
     }
 
     /// THE REPLY WARNING SAYS EXACTLY WHAT IT TURNS ON, in the web's words
-    /// (web/src/terminal/XPosting.tsx). Most agents reply to comments on their
+    /// (web/src/world/logic/useXPosting.ts). Most agents reply to comments on their
     /// coin posts, inside the posting limit and the ten-minute review. An agent
     /// the operator made active answers posts that tag it, reply to it or quote
     /// it instead — comments on its own posts arrive the same way — right away,

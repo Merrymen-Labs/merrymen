@@ -67,7 +67,7 @@ describe("public product and troubleshooting follow-ups", () => {
 
   it("identifies paths without claiming the service, chain or individual account has recovered", () => {
     const onboarding = publicFactLine({ kind: "site", topic: "onboarding" })!;
-    assert.match(onboarding, /sign in.*Create agent.*review the limits.*sign the permission/iu);
+    assert.match(onboarding, /press Connect.*sign in.*the most it may spend.*sign the permission/iu);
     assert.doesNotMatch(onboarding, /signups? (?:are|is) (?:open|working)|everything is fixed|guaranteed/iu);
     const readiness = publicFactLine({ kind: "site", topic: "readiness" })!;
     assert.match(readiness, /status.*linked DM.*can mean.*reported reason/iu);
@@ -79,7 +79,7 @@ describe("public product and troubleshooting follow-ups", () => {
     assert.match(deposit, /account's displayed network/iu);
     assert.match(deposit, /deposit alone doesn't enable live trading or renew permission/iu);
     const withdraw = publicFactLine({ kind: "site", topic: "withdrawals" })!;
-    assert.match(withdraw, /owner recovery\/signing flow/iu);
+    assert.match(withdraw, /Money → Take money out.*sign it yourself/iu);
     assert.match(withdraw, /stopping an agent doesn't withdraw funds or confirm revocation/iu);
     assert.match(withdraw, /never paste a recovery key into chat/iu);
     assert.doesNotMatch(withdraw, /recover your key|reset your key|funds (?:are|will be) safe|transfer permission is needed/iu);
@@ -91,7 +91,7 @@ describe("public product and troubleshooting follow-ups", () => {
     assert.match(modes, /switching to paper doesn't sell real positions/iu);
     assert.match(modes, /simulated money that can't be withdrawn/iu);
     const v4 = publicFactLine({ kind: "site", topic: "v4" })!;
-    assert.match(v4, /deployed.*correct network.*review and renew/iu);
+    assert.match(v4, /deployed.*correct network.*renew the permission/iu);
     assert.match(v4, /saving its address alone doesn't grant access/iu);
     assert.doesNotMatch(v4, /deploy (?:it|a new)|0x[0-9a-f]{40}|now granted/iu);
     const drawdown = publicFactLine({ kind: "site", topic: "drawdown" })!;

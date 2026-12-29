@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Icon } from "@/components/Icon";
 import { EXPLORER, ageOf } from "@/lib/chain";
 import { fetchScope, type ScopePool } from "@/lib/gateway";
 
@@ -29,7 +28,7 @@ function PoolRow({ p }: { p: ScopePool }) {
         {short}
       </a>
       <a className="scope-link" href={`${EXPLORER}/tx/${p.txHash}`} target="_blank" rel="noreferrer">
-        pool <Icon name="arrow" size={12} />
+        pool
       </a>
     </li>
   );
@@ -71,7 +70,7 @@ export function MemescopeClient() {
   }, []);
 
   if (pools === null) {
-    return <p className="scope-status"><span className="watch-dot watch-dot-loading" aria-hidden /> reading the chain…</p>;
+    return <p className="state"><span className="dot dot-loading" aria-hidden /> reading the chain…</p>;
   }
 
   const stamps = pools.map((p) => p.createdAt).filter((t) => Number.isFinite(t) && t > 0);
@@ -80,24 +79,24 @@ export function MemescopeClient() {
 
   return (
     <>
-      <div className="scope-status">
-        <span className={`watch-dot watch-dot-${note ? "error" : "live"}`} aria-hidden />
+      <div className="state">
+        <span className={`dot dot-${note ? "error" : "live"}`} aria-hidden />
         {/* Report the span actually returned, never a window we merely asked
             for. The upstream caps the number of events, and this chain opens
             pools fast enough that the cap — not the time window — is what
             decides how far back the list reaches. */}
         {note ? note : `${pools.length} launch${pools.length === 1 ? "" : "es"}${oldest ? ` · newest ${ageOf(newest!)}, oldest ${ageOf(oldest)}` : ""}`}
-        {stale && !note && <span className="watch-warn"> · showing the last good read</span>}
+        {stale && !note && <span className="late">This is the last list we could read.</span>}
       </div>
 
       {pools.length > 0 ? (
-        <ul className="scope">
+        <ul className="tape">
           {pools.map((p) => (
             <PoolRow key={`${p.token}-${p.txHash}`} p={p} />
           ))}
         </ul>
       ) : (
-        !note && <p className="scope-empty">No new pools right now. Quiet chain.</p>
+        !note && <p>No new pools right now. The chain is quiet.</p>
       )}
     </>
   );

@@ -35,6 +35,8 @@
 
 import { encodeFunctionData, erc20Abi, parseAbi, type Hex, type PublicClient } from "viem";
 import { UNISWAP, UNISWAP_SWAP_ROUTER_ABI } from "../../../packages/core/src/index";
+import { chainAnswered } from "../rpc-error";
+import { askTwice } from "./ask-twice";
 import { buildV4AdapterSwapCalls, buildV4SwapCalls, findV4Pool, quoteV4, type PoolKey } from "./uniswap-v4";
 
 /**
@@ -113,15 +115,16 @@ export function pickBestQuote(quotes: readonly (Quote | null)[]): Quote | null {
   return best;
 }
 
-/** minOut = quoted × (10000 − slippageBps) / 10000, floor semantics. */
-export function minOutWithSlippage(amountOut: bigint, slippageBps: number): bigint {
+/** minOut = quoted × (10000 − slippageBps) / 10000, floor semantics, and never under `atLeast`. */
+export function minOutWithSlippage(amountOut: bigint, slippageBps: number, atLeast = 0n): bigint {
   if (slippageBps < 0 || slippageBps >= 10_000) {
     throw new Error(`slippageBps out of range: ${slippageBps}`);
   }
-  return (amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
+  return minOut > atLeast ? minOut : atLeast;
 }
 
-/** Quote one tier via eth_call simulation; null = no pool / no liquidity there. */
+/** Quote one tier via eth_call simulation; null = no pool / no liquidity there. Throws when nobody answered. */
 export async function quoteTier(
   client: PublicClient,
   args: { tokenIn: `0x${string}`; tokenOut: `0x${string}`; amountIn: bigint; fee: number },
@@ -143,12 +146,13 @@ export async function quoteTier(
     });
     const [amountOut, , , gasEstimate] = result;
     return { fee: args.fee, amountOut, gasEstimate };
-  } catch {
+  } catch (e) {
+    if (!chainAnswered(e)) throw e;
     return null;
   }
 }
 
-/** Quote one explicit multi-hop path. null = some leg has no pool / no liquidity. */
+/** Quote one explicit multi-hop path. null = some leg has no pool / no liquidity. Throws when nobody answered. */
 export async function quotePath(
   client: PublicClient,
   args: { tokens: readonly `0x${string}`[]; fees: readonly number[]; amountIn: bigint },
@@ -169,7 +173,8 @@ export async function quotePath(
       gasEstimate,
       path: { tokens: args.tokens, fees: args.fees },
     };
-  } catch {
+  } catch (e) {
+    if (!chainAnswered(e)) throw e;
     return null;
   }
 }
@@ -181,6 +186,21 @@ export async function bestQuote(
 ): Promise<Quote | null> {
   const quotes = await Promise.all(FEE_TIERS.map((fee) => quoteTier(client, { ...args, fee })));
   return pickBestQuote(quotes);
+}
+
+/** Nobody answered for some of the ways, also when asked again. That is not "no route": a buy waits, and a sale takes what was heard. */
+export class RouteUnread extends Error {
+  constructor(readonly unheard: number, cause: unknown) {
+    super(`${unheard} question(s) about the ways to trade this were not answered`, { cause });
+  }
+}
+
+/** What `ask` finds, asked twice where it has to be. Throws RouteUnread when a question stayed open: half an answer names the wrong pool. */
+export async function heard<T>(client: PublicClient, ask: (client: PublicClient) => Promise<T>): Promise<T> {
+  const { rounds, unheard } = await askTwice(client, (c) => ask(c).then((found) => ({ found }), (failed: unknown) => ({ failed })));
+  const last = rounds.at(-1)!;
+  if (unheard.length > 0 || "failed" in last) throw new RouteUnread(unheard.length, unheard[0] ?? ("failed" in last ? last.failed : null));
+  return last.found;
 }
 
 /**
@@ -196,6 +216,11 @@ export async function bestQuote(
  * Every direct tier and every two-hop fee combination is quoted, and the best
  * amountOut wins outright — so a direct pool that happens to be better is still
  * chosen, and adding hops can only ever improve the fill the caller gets.
+ *
+ * `null` = every way answered, and there is none. What was not heard is asked
+ * once more (ask-twice.ts), and what is still unheard throws RouteUnread, so
+ * that a worse way never wins unseen. Only a `sale` goes on with the best way
+ * that was heard: money coming home waits two seconds for the rest and no longer.
  */
 export async function bestRoute(
   client: PublicClient,
@@ -220,8 +245,18 @@ export async function bestRoute(
      * cannot execute is a route that reverts at the wall.
      */
     v4Keys?: readonly PoolKey[];
+    /** Does this trade bring money home? Then a way that was not heard holds nothing up. */
+    sale?: boolean;
   },
 ): Promise<Quote | null> {
+  const { rounds, unheard } = await askTwice(client, (c) => everyWay(c, args), (ways) => !!args.sale && pickBestQuote(ways) !== null);
+  const best = pickBestQuote(rounds.flat());
+  if (unheard.length > 0 && !(args.sale && best)) throw new RouteUnread(unheard.length, unheard[0]);
+  return best;
+}
+
+/** One quote for each way. A way that was not heard is null here: askTwice keeps count. */
+async function everyWay(client: PublicClient, args: Parameters<typeof bestRoute>[1]): Promise<(Quote | null)[]> {
   const lc = (a: string) => a.toLowerCase();
   const direct = FEE_TIERS.map((fee) => quoteTier(client, { ...args, fee }));
 
@@ -256,10 +291,14 @@ export async function bestRoute(
         // entry, and that residual is what the scout budget bounds), but a
         // pool that will not quote the way OUT right now is not a pool to
         // walk into.
+        //
+        // A SALE IS THAT WAY OUT, so it asks nothing back: a pool whose hook
+        // has shut the way IN still buys the coin, and dropping it left the
+        // coin without a way home.
         ...(args.v4Keys ?? []).map(async (key): Promise<Quote | null> => {
           const q = await quoteV4(client, { key, tokenIn: args.tokenIn, amountIn: args.amountIn });
           if (!q) return null;
-          if (lc(key.hooks) !== lc("0x0000000000000000000000000000000000000000")) {
+          if (!args.sale && lc(key.hooks) !== lc("0x0000000000000000000000000000000000000000")) {
             const back = await quoteV4(client, { key, tokenIn: args.tokenOut, amountIn: q.amountOut });
             if (!back || back.amountOut <= 0n) return null;
           }
@@ -288,7 +327,8 @@ export async function bestRoute(
       )
     : [];
 
-  return pickBestQuote(await Promise.all([...direct, ...hops, ...v4]));
+  const ways = await Promise.allSettled([...direct, ...hops, ...v4]);
+  return ways.map((w) => (w.status === "fulfilled" ? w.value : null));
 }
 
 /**
@@ -303,27 +343,28 @@ export async function bestRoute(
  * rather than being told the venue separately.
  *
  * Returns null when this size finds no liquidity on that route, which the
- * caller must treat as unknown — never as zero impact.
+ * caller must treat as unknown — never as zero impact. Not answered is asked
+ * once more and then throws RouteUnread. A `sale` is asked once and gets null:
+ * its size is only reported, never judged, so it is not held up for it.
  */
 export async function requoteRoute(
   client: PublicClient,
   route: Quote,
-  args: { tokenIn: `0x${string}`; tokenOut: `0x${string}`; amountIn: bigint },
+  args: { tokenIn: `0x${string}`; tokenOut: `0x${string}`; amountIn: bigint; sale?: boolean },
 ): Promise<bigint | null> {
-  if (route.v4) {
-    const q = await quoteV4(client, { key: route.v4.key, tokenIn: args.tokenIn, amountIn: args.amountIn });
+  const ask = async (c: PublicClient): Promise<bigint | null> => {
+    const { tokenIn, amountIn } = args;
+    const q = route.v4
+      ? await quoteV4(c, { key: route.v4.key, tokenIn, amountIn })
+      : route.path
+        ? await quotePath(c, { ...route.path, amountIn })
+        : await quoteTier(c, { ...args, fee: route.fee });
     return q?.amountOut ?? null;
-  }
-  if (route.path) {
-    const q = await quotePath(client, {
-      tokens: route.path.tokens,
-      fees: route.path.fees,
-      amountIn: args.amountIn,
-    });
-    return q?.amountOut ?? null;
-  }
-  const q = await quoteTier(client, { ...args, fee: route.fee });
-  return q?.amountOut ?? null;
+  };
+  if (args.sale) return ask(client).catch(() => null);
+  const { rounds, unheard } = await askTwice(client, (c) => ask(c).catch(() => null));
+  if (unheard.length > 0) throw new RouteUnread(unheard.length, unheard[0]);
+  return rounds.at(-1)!;
 }
 
 /**

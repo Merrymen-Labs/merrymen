@@ -3,7 +3,7 @@ import Module, { createRequire } from "node:module";
 import { afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import React, { act } from "react";
-import { bindingMessage, buildCallPermissions, firstEnableEnvelope, wallShape, wallSignable, type GrantCaps, type StoredGrant } from "@merrymen/core";
+import { bindingMessage, buildCallPermissions, firstEnableEnvelope, isWallTooWide, wallShape, wallSignable, type GrantCaps, type StoredGrant } from "@merrymen/core";
 import type { MintOptions, SavedWallet } from "@/lib/session";
 import { JSDOM } from "jsdom";
 import { privateKeyToAccount } from "viem/accounts";
@@ -52,13 +52,19 @@ let mintCalls = 0;
 let activeGrant = grant;
 let storedGrantAvailable = true;
 let privyOwner: PrivyOwner | null = null;
-let Wallet: typeof import("./screens/Wallet").default;
+/** The smallest page with every control of the hook (test-wallet.ts). What the real one says is held in world/places/money. */
+let Wallet: typeof import("./test-wallet").default;
+const logic = createRequire(import.meta.url);
+type SpotGrant = typeof import("../world/logic/useSpotGrant")["useSpotGrant"];
+let useSpotGrant: SpotGrant;
 let ui: ReturnType<typeof testDom>;
 let savedWallets: SavedWallet[] = [];
 /** The server's answer to GET /api/grants?wallet=perps, which a restore asks before anything else (restore-perps-owner.ts): no Perps wallet unless a test says otherwise. */
 let perpsAnswer: () => Response;
 /** And to GET /api/recover, on an owner's own install: whether it has a bundler (bundler-ready.ts). */
 let recoverAnswer: () => Response;
+/** What the chain says an account holds. It throws when it says nothing (world/logic/read-funding.ts). */
+let readBalances: (account: string, chainId: number) => Promise<{ gasWei: bigint; usdgUnits: bigint; usdg: number }>;
 let hosted = false;
 const originalFetch = globalThis.fetch;
 
@@ -70,14 +76,16 @@ before(async () => {
   Reflect.deleteProperty(globalThis, "window");
   Reflect.deleteProperty(globalThis, "document");
   boot.window.close();
-  // Load the actual screen and its click handler. Only wallet/RPC boundaries
+  // Load the actual hooks, with a page to press them on. Only wallet/RPC boundaries
   // are replaced: this test must not sign a permission or contact a chain.
-  const walletPath = fileURLToPath(new URL("./screens/Wallet.tsx", import.meta.url));
+  const walletPath = fileURLToPath(new URL("./test-wallet.ts", import.meta.url));
+  // The page only draws. The same boundaries are replaced wherever one of these three asks for them.
+  const walletFiles = [walletPath, ...["useSpotGrant.ts", "useSavedWalletRow.ts"]
+    .map(file => fileURLToPath(new URL(`../world/logic/${file}`, import.meta.url)))];
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === walletPath) {
-      if (id === "next/link") return ({ children, ...props }: React.ComponentProps<"a">) => React.createElement("a", props, children);
+    if (parent?.filename && walletFiles.includes(parent.filename)) {
       if (id === "@/terminal/usePrivyOwner") return { usePrivyOwner: () => privyOwner };
       if (id === "@/lib/trencher-permission") return { TRENCHER_FACTORY: trencherFactory };
       if (id === "@/lib/verified-adapter") return { verifiedAdapter: async () => undefined };
@@ -91,14 +99,15 @@ before(async () => {
           stopCalls++; replacementStops.push({ wallet, tenant, account, session }); return stop(tenant);
         },
       };
+      if (id === "./read-funding") return { readBalances: (account: string, chainId: number) => readBalances(account, chainId) };
       if (id === "@/lib/session") return {
         FAUCET_URL: "https://faucet.testnet.chain.robinhood.com",
         loadGrant: () => storedGrantAvailable ? activeGrant : null,
+        clearGrant: () => { storedGrantAvailable = false; },
         localGrantsSnapshot: (wallet: string) => snapshot(wallet),
         listSavedWallets: () => savedWallets,
         isPrivyOwned: (g: StoredGrant | null) => g?.binding?.version === "privy-did-owner-v1",
         previewOwnerAccount: (key: string, chainId: number) => previewOwner(key, chainId),
-        readFunding: async () => ({ gasWei: 1n, usdgUnits: 71_580_000n, usdg: 71.58 }),
         preflightAgentGrant: (owner: LocalAccount, options: MintOptions) => { preflightCalls++; return preflight(owner, options); },
         createPrivyOwnedWallet: (_owner: unknown, _did: unknown, options: Parameters<typeof renew>[0]) => { mintCalls++; return renew(options); },
         restoreAgentWallet: (key: unknown, options: Parameters<typeof renew>[0]) => { mintCalls++; restoredKeys.push(key); return renew(options); },
@@ -107,7 +116,8 @@ before(async () => {
     return load.call(this, id, parent, isMain);
   });
   try {
-    Wallet = createRequire(import.meta.url)(walletPath).default;
+    Wallet = logic(walletPath).default;
+    ({ useSpotGrant } = logic("../world/logic/useSpotGrant") as { useSpotGrant: SpotGrant });
   } finally {
     intercepted.mock.restore();
   }
@@ -118,6 +128,7 @@ beforeEach(() => {
   savedWallets = [];
   perpsAnswer = () => json({ exists: false });
   recoverAnswer = () => json({ hasStoredKey: true, hasBundler: true });
+  readBalances = async () => ({ gasWei: 1n, usdgUnits: 71_580_000n, usdg: 71.58 });
   hosted = false;
   activeGrant = grant;
   storedGrantAvailable = true;
@@ -354,8 +365,6 @@ describe("the funded wallet's re-sign control", () => {
     await ui.render(React.createElement(Wallet));
     await acknowledge("I authorize revoking");
     assert.equal(renewalInput("drawdown limit").value, "5");
-    assert.match(ui.container.querySelector("#resign")!.textContent!, /at or above/);
-    assert.match(ui.container.querySelector("#resign")!.textContent!, /Raising it allows a larger loss/);
     assert.equal(signedCaps, undefined, "loading the form never signs");
     await ui.click("revoke earlier permissions & re-sign");
     assert.deepEqual(signedCaps, grant.caps);
@@ -593,8 +602,8 @@ describe("the funded wallet's re-sign control", () => {
     const alert = panel.querySelector('[role="alert"]');
     assert.ok(alert, "the renewal refusal must be visible in the active renewal panel");
     assert.ok(alert.textContent?.includes(tooWide));
-    assert.equal(alert.querySelector("a")?.getAttribute("href"), "/settings");
-    assert.match(alert.textContent!, /Review custom tokens/);
+    // The way to the coins that make it too long stands beside every drawing of this refusal: too-wide-remedy.test.ts.
+    assert.ok(isWallTooWide(alert.textContent!), "and is recognised as the one that fewer coins mend");
     assert.match(ui.container.textContent!, /71\.58/);
     assert.match(alert.textContent!, /kept your existing permission unchanged/i);
     assert.equal(preflightCalls, 1);
@@ -696,7 +705,6 @@ describe("the funded wallet's re-sign control", () => {
     assert.match(panel.querySelector('[role="status"]')?.textContent ?? "", /Permission renewed/);
     assert.doesNotMatch(panel.textContent!, /checking your permission/);
     assert.equal(panel.querySelector("fieldset"), null);
-    assert.equal(panel.querySelector('a[href="/chat"]')?.textContent, "View agent status");
     assert.equal(mintCalls, 1);
     assert.equal(revokeCalls, 1);
   });
@@ -788,7 +796,7 @@ describe("the funded wallet's re-sign control", () => {
     await acknowledge("I authorize revoking");
     await ui.click("revoke earlier permissions & re-sign");
     assertExistingPermissionKept(before);
-    assert.match(ui.container.textContent!, /kept your existing permission unchanged\. This install has no bundler: add your Pimlico key in Settings, then try again\. Nothing was stopped or signed/);
+    assert.match(ui.container.textContent!, /kept your existing permission unchanged\. This install has no bundler: add your Pimlico key in Settings → For experts, then try again\. Nothing was stopped or signed/);
     await ui.click("switch to another wallet");
     await enterRestoreKey();
     await ui.click("check this wallet");
@@ -837,7 +845,7 @@ describe("the funded wallet's re-sign control", () => {
    */
   for (const [what, answer, refusal] of [
     ["under another owner key than the Perps wallet's", () => json({ exists: true, grant: { owner: `0x${"9".repeat(40)}`, purpose: "perps" } }), /Your Perps wallet uses another owner key, and both of a login's wallets must use the same one\..*Nothing was stopped or signed\./],
-    ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503), /Your Perps wallet could not be read, so this restore cannot be checked against it\. Nothing was stopped or signed\. Try again in a moment; if it keeps failing, Kill all agents stops both wallets/],
+    ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503), /Your Perps wallet could not be read, so this restore cannot be checked against it\. Nothing was stopped or signed\. Try again in a moment; if it keeps failing, “Stop all of mine” \(\/grant#permission-security\) stops both wallets/],
   ] as const) it(`restoring ${what} stops nothing, revokes nothing and signs nothing`, async () => {
     perpsAnswer = answer;
     await ui.render(React.createElement(Wallet));
@@ -934,7 +942,7 @@ describe("the funded wallet's re-sign control", () => {
     assert.equal(revokeCalls, 0);
     assert.equal(mintCalls, 0);
     assert.match(ui.container.textContent!, said);
-    assert.doesNotMatch(ui.container.textContent!, /Kill all agents stops both wallets/, "the self-hosted way out is not offered on hosted");
+    assert.doesNotMatch(ui.container.textContent!, /Stop all of mine/, "the self-hosted way out is not offered on hosted");
   });
 
   it("on-chain revocation remains available when the service stop fails", async () => {
@@ -955,11 +963,8 @@ describe("the funded wallet's re-sign control", () => {
     await ui.render(React.createElement(Wallet));
     const funding = ui.container.querySelector("[data-renewal-funding]")!;
     assert.ok(funding.textContent?.includes(address), "revocation funding names the exact smart account");
-    assert.match(funding.textContent!, /Robinhood Chain testnet \(46630\).*testnet ETH/);
-    assert.match(funding.textContent!, /Robinhood Chain \(4663\).*ETH/);
-    assert.match(funding.textContent!, /Balances do not move between networks/);
-    assert.match(funding.textContent!, /AA21.*fund the named network and retry/);
-    assert.equal(funding.querySelector("a")?.getAttribute("href"), "https://faucet.testnet.chain.robinhood.com");
+    // What the page says about each network and where test ETH comes from: world/places/money/permission.test.ts.
+    assert.match(funding.textContent!, /\(46630\).*\(4663\)/, "the network it leaves first, then the one it goes to");
     await acknowledge("I authorize revoking");
     await ui.click("move to Robinhood Chain & re-sign");
     assert.equal(revokeCalls, 0);
@@ -1016,12 +1021,8 @@ describe("the funded wallet's re-sign control", () => {
     const input = await enterRestoreKey();
     await ui.click("check this wallet");
     const funding = ui.container.querySelector("[data-restore-funding]")!;
-    assert.match(funding.textContent!, /both networks.*starting with the current network/);
-    assert.ok(funding.textContent?.includes(address));
-    assert.match(funding.textContent!, /Robinhood Chain testnet \(46630\).*testnet ETH/);
-    assert.match(funding.textContent!, /Robinhood Chain \(4663\).*ETH/);
-    assert.match(funding.textContent!, /AA21.*fund the named network and retry/);
-    assert.ok(funding.querySelector("a")?.href.includes("faucet"));
+    // The account, both fees and the tap for test ETH, as the page shows them: world/places/money/account.test.ts.
+    assert.match(funding.textContent!, /both networks.*\(46630\).*\(4663\)/, "the current network first");
     await acknowledge("I understand — real funds");
     await acknowledge("I understand restore first stops");
     await ui.click("Restore & arm 0x1111…1111");
@@ -1082,7 +1083,7 @@ describe("the funded wallet's re-sign control", () => {
     await enterRestoreKey();
     await ui.click("check this wallet");
     await acknowledge("I understand restore first stops");
-    const testnet = [...ui.container.querySelectorAll("button.chain-card")].find(b => b.textContent?.includes("Testnet (46630)")) as HTMLButtonElement;
+    const testnet = [...ui.container.querySelectorAll("button.chain-card")].find(b => b.textContent === "network 46630") as HTMLButtonElement;
     await act(async () => { testnet.click(); });
     assert.equal(ui.container.querySelector(".restore-preview"), null);
     const ack = [...ui.container.querySelectorAll("label")].find(l => l.textContent?.includes("I understand restore first stops"))!.querySelector("input")!;
@@ -1181,7 +1182,7 @@ describe("the funded wallet's re-sign control", () => {
       assert.equal(recovery.demoSessionPrivateKey, undefined);
       assert.equal(recovery.demoOwnerPrivateKey, undefined);
     } else {
-      assert.match(ui.container.textContent!, /Use switch to another wallet below and paste the key in/);
+      assert.match(ui.container.textContent!, /does not hold the owner key/);
       assert.equal(revokeCalls, 0);
       assert.equal(mintCalls, 0);
     }
@@ -1311,7 +1312,7 @@ describe("the funded wallet's re-sign control", () => {
    */
   for (const [what, answer, said] of [
     ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503),
-      /kept your existing permission unchanged\. Your Perps wallet could not be read, so this renewal cannot be checked against it\. Your current permission keeps running until it expires\. Try again in a moment; if it keeps failing, Kill all agents stops both wallets/],
+      /kept your existing permission unchanged\. Your Perps wallet could not be read, so this renewal cannot be checked against it\. Your current permission keeps running until it expires\. Try again in a moment; if it keeps failing, “Stop all of mine” \(\/grant#permission-security\) stops both wallets/],
     ["under another owner key than the Perps wallet's", () => json({ exists: true, grant: { owner: `0x${"9".repeat(40)}`, purpose: "perps" } }),
       /kept your existing permission unchanged\. Your Perps wallet uses another owner key, and both of a login's wallets must use the same one, so the renewed permission would be refused\./],
   ] as const) for (const kind of ["legacy", "Privy"] as const) it(`${kind} renewal ${what}: refused before its fee check, preflight, stop, revocation or signature`, async () => {
@@ -1403,5 +1404,746 @@ describe("the funded wallet's re-sign control", () => {
     assert.deepEqual(snapshotWallets, [], "and no wallet's local grants are read");
     assert.match(ui.container.textContent!, /This attempt kept your existing permission unchanged/);
     if (purpose === "perps") assert.match(ui.container.textContent!, /A Perps wallet is not renewed from this screen\. Nothing was stopped or signed\./);
+  });
+});
+
+/**
+ * A STOP AND A NEW PERMISSION DO NOT CROSS (world/logic/renewal-on.ts). The hook
+ * itself is pressed here, as any drawing presses it, so that nothing rests on a
+ * button being dead.
+ */
+// ── The hook alone, on a page that draws nothing ────────────────────────────
+let hook: ReturnType<SpotGrant>;
+/** The page's own way to ask, where it has one. */
+let asks: ((question: string) => Promise<boolean>) | undefined;
+/** Every phase the page was told to draw, in order. */
+let phases: string[] = [];
+const Page = () => { hook = useSpotGrant({ ask: asks }); phases.push(hook.phase); return null; };
+const settle = () => act(async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); await new Promise(r => setImmediate(r)); });
+const press = async (what: () => unknown) => { await act(async () => { void what(); }); await settle(); };
+const typed = (value: string) => ({ target: { value } }) as React.ChangeEvent<HTMLInputElement>;
+beforeEach(() => { asks = undefined; phases = []; });
+
+describe("a stop and a new permission do not cross", () => {
+  type StopAll = ReturnType<typeof import("../world/logic/useStopAll")["useStopAll"]>;
+  let gates: typeof import("../world/logic/renewal-on");
+  let marks: typeof import("../world/logic/stop-mark");
+  let all: typeof import("../world/logic/useStopAll");
+  let stopAll: StopAll, posted: number;
+  /** What the server says to a grant that is handed over again (re-arming). */
+  let rearmed: () => Response | Promise<Response>;
+  const All = () => { stopAll = all.useStopAll({ session: { hosted: false, address: null } }); return null; };
+  /** Somebody touches the rope in another tab: all this tab can see of it is the mark. */
+  const askedElsewhere = (at = Date.now()) => marks.writeMark({ account: address, session: grant.sessionKeyAddress, chainId: 4663, at });
+  const WAIT = /^A stop is on its way, so nothing was signed\. Try again once it is through, or taken back\.$/;
+  const STOPPED_FIRST = /A stop was asked for meanwhile, so no new permission was started\.$/;
+
+  before(() => {
+    gates = logic("../world/logic/renewal-on") as typeof gates;
+    marks = logic("../world/logic/stop-mark") as typeof marks;
+    all = logic("../world/logic/useStopAll") as typeof all;
+  });
+  beforeEach(() => {
+    posted = 0;
+    rearmed = () => json({ ok: true });
+    activeGrant = { ...grant, serialized: "signed" };
+    renew = async () => ({ local: { ...activeGrant, sessionKeyAddress: `0x${"8".repeat(40)}` }, handoff: { ok: true } });
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (String(input) === "/api/grants" && init?.method === "POST") { posted++; return rearmed(); }
+      return fetch(input, init);
+    };
+  });
+  afterEach(async () => {
+    all.resetStopFenceForTest();
+    const shut = [gates.renewalOn(), gates.stopOn()];
+    // Taken down first: a page left standing reads its balances for ever, and a red check would hang instead of failing.
+    await ui.render(null);
+    assert.deepEqual(shut, [false, false], "no gate stays shut behind a test");
+  });
+
+  /** Every way into a running permission, made ready up to its last press. */
+  const presses = {
+    renew: async () => { await press(() => hook.setRenewalAck(true)); return () => hook.renewKey(); },
+    restore: async () => {
+      await press(() => hook.switchWallet());
+      await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+      await press(() => hook.checkOwnerKey());
+      await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); });
+      return () => hook.onRestore();
+    },
+    "switch on again": async () => () => hook.reArm(),
+    create: async () => {
+      privyOwner = { account: privateKeyToAccount(`0x${"7".repeat(64)}`), did: "did:privy:another" };
+      await press(() => { hook.switchWallet(); hook.setMainnetAck(true); });
+      return () => hook.onCreate();
+    },
+  } as const;
+  const open = async (way: keyof typeof presses) => { await ui.render(React.createElement(Page)); return presses[way](); };
+  const nothing = () => assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], [0, 0, 0, 0]);
+  /** What each way does once nothing stands in it: stops, revocations, signatures, hand-overs. */
+  const does = { renew: [1, 1, 1, 0], restore: [1, 1, 1, 0], "switch on again": [0, 0, 0, 1], create: [0, 0, 1, 0] } as const;
+
+  for (const way of Object.keys(presses) as (keyof typeof presses)[]) {
+    it(`${way}: the rope waits from the press until it is over`, async () => {
+      const wait = deferred<void>();
+      if (way === "switch on again") rearmed = async () => { await wait.promise; return json({ ok: true }); };
+      else if (way === "create") { const sign = renew; renew = async options => { await wait.promise; return sign(options); }; }
+      else stop = () => wait.promise;
+      const go = await open(way);
+      assert.equal(gates.renewalOn(), false, "getting ready holds nothing up");
+      await press(go);
+      assert.equal(gates.renewalOn(), true);
+      await press(() => wait.resolve());
+      assert.equal(gates.renewalOn(), false);
+      assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], does[way]);
+    });
+
+    it(`${way}: nothing begins while a stop counts or waits for its answer, here or in another tab, nor while every agent is being stopped`, async () => {
+      const go = await open(way);
+      const over = gates.stopBegins();
+      try { await press(go); } finally { over(); }
+      nothing(); assert.match(hook.error ?? "", WAIT);
+      askedElsewhere(Date.now() - 34_000);
+      await press(go);
+      nothing(); assert.match(hook.error ?? "", WAIT);
+      assert.deepEqual([hook.status, hook.renewing, hook.reArming], [null, false, false]);
+      // Taken back over there: nothing stands in the way any more.
+      marks.clearMark();
+      await press(go);
+      assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], does[way]);
+    });
+  }
+
+  it("nor while every agent is being stopped, and afterwards it can", async () => {
+    const go = await open("renew");
+    await ui.render(React.createElement(React.Fragment, null, React.createElement(Page), React.createElement(All)));
+    await press(() => hook.setRenewalAck(true));
+    const answer = deferred<Response>();
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => init?.method === "DELETE" ? answer.promise : fetch(input, init);
+    await press(() => stopAll.openReview());
+    await press(() => stopAll.stop());
+    assert.equal(all.currentStopFence().pending, 1);
+    await press(() => hook.renewKey());
+    nothing(); assert.match(hook.error ?? "", WAIT);
+    await press(() => answer.resolve(json({ error: "It is still running." }, 503)));
+    await press(() => hook.renewKey());
+    assert.equal(mintCalls, 1);
+    void go;
+  });
+
+  it("a stop that was asked for long ago holds nothing up: its answer is overdue, and it can only ever end the old permission", async () => {
+    const go = await open("renew");
+    askedElsewhere(Date.now() - 36_000);
+    await press(go);
+    assert.equal(mintCalls, 1);
+    assert.equal(hook.renewed, true);
+  });
+
+  for (const [how, end] of [
+    ["refused before anything", () => { preflight = async () => { throw new Error("no"); }; }],
+    ["not stopped", () => { stop = async () => { throw new Error("no"); }; }],
+    ["not revoked", () => { revoke = async () => { throw new Error("no"); }; }],
+    ["not signed", () => { renew = async () => { throw new Error("no"); }; }],
+    ["not taken by the server", () => { renew = async () => ({ local: activeGrant, handoff: { ok: false, error: "no" } }); }],
+  ] as const) it(`a renewal that is ${how} lets go of the rope all the same`, async () => {
+    end();
+    const go = await open("renew");
+    await press(go);
+    assert.match(hook.error ?? "", /no$/);
+    assert.equal(gates.renewalOn(), false);
+  });
+
+  it("a page that is left in the middle lets go of the rope, and a stop asked for then wins", async () => {
+    const receipt = deferred<unknown>();
+    revoke = () => receipt.promise;
+    const go = await open("renew");
+    await press(go);
+    assert.equal(gates.renewalOn(), true);
+    await ui.render(null);
+    assert.equal(gates.renewalOn(), false);
+    askedElsewhere();
+    await press(() => receipt.resolve({ transactionHash: `0x${"4".repeat(64)}`, validNonceFrom: 9 }));
+    assert.deepEqual([revokeCalls, mintCalls], [1, 0]);
+  });
+
+  it("stopping and revoking from this very page hold the rope as well", async () => {
+    for (const revoking of [false, true]) {
+      const wait = deferred<void>();
+      stop = () => wait.promise;
+      await ui.remount(React.createElement(Page));
+      await press(() => hook.setRevokeAck(true));
+      await press(() => hook.stopOrRevoke(revoking));
+      assert.equal(gates.renewalOn(), true);
+      await press(() => wait.resolve());
+      assert.equal(gates.renewalOn(), false);
+    }
+  });
+
+  describe("somebody asks for a stop in the middle", () => {
+    it("before anything was changed: this attempt changes nothing", async () => {
+      for (const way of ["renew", "restore"] as const) {
+        preflight = async () => { askedElsewhere(); };
+        fundingCheck = async () => { if (way === "restore") askedElsewhere(); };
+        await ui.remount(null);
+        marks.clearMark();
+        const before = storageSnapshot();
+        const go = await open(way);
+        await press(go);
+        nothing();
+        marks.clearMark();
+        assert.deepEqual(storageSnapshot(), before);
+        assert.match(hook.error ?? "", STOPPED_FIRST);
+      }
+    });
+
+    it("while the old permission is being revoked: nothing new is signed", async () => {
+      for (const way of ["renew", "restore"] as const) {
+        revokeCalls = 0; mintCalls = 0;
+        revoke = async () => { askedElsewhere(); return { transactionHash: `0x${"4".repeat(64)}`, validNonceFrom: 9 }; };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.deepEqual([revokeCalls, mintCalls, hook.renewed], [1, 0, false]);
+        assert.match(hook.error ?? "", STOPPED_FIRST);
+      }
+      assert.match(hook.error ?? "", /^A stop was asked for/);
+    });
+
+    it("while the owner signs: the signer asks once more, and nothing is saved or sent", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        renew = async options => { askedElsewhere(); options.assertCurrent!(); throw new Error("the signer went on"); };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", STOPPED_FIRST, way);
+      }
+    });
+
+    it("signed and kept in this browser, but not sent: the reason is the stop, not the connection", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        // As postGrant answers when its own last check refuses (lib/session.ts).
+        renew = async options => {
+          askedElsewhere();
+          try { options.assertCurrent!(); } catch { return { local: activeGrant, handoff: { ok: false, error: "couldn't reach the server to hand over the grant" } }; }
+          throw new Error("the signer went on");
+        };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", STOPPED_FIRST, way);
+        assert.equal(hook.serverArmed, false);
+      }
+    });
+
+    it("sent already: nobody can say which came first, and it says that", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        renew = async options => { options.assertCurrent!(); askedElsewhere(); return { local: activeGrant, handoff: { ok: true } }; };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", /^A stop was asked for while this permission was on its way to the server, so it may be running\./, way);
+      }
+    });
+
+    it("every agent is stopped from elsewhere in this tab: the same", async () => {
+      renew = async options => {
+        const fetch = globalThis.fetch;
+        globalThis.fetch = async (input, init) => init?.method === "DELETE" ? json({ ok: true }) : fetch(input, init);
+        await stopAll.stop();
+        options.assertCurrent!();
+        throw new Error("the signer went on");
+      };
+      await ui.render(React.createElement(React.Fragment, null, React.createElement(Page), React.createElement(All)));
+      await press(() => { hook.setRenewalAck(true); stopAll.openReview(); });
+      await press(() => hook.renewKey());
+      assert.match(hook.error ?? "", STOPPED_FIRST);
+      assert.equal(all.currentStopFence().pending, 0, "it was answered long before, and still counts");
+    });
+  });
+});
+
+describe("coming back to the page, closing it, and throwing a wallet away", () => {
+  const theirs = `0x${"a".repeat(40)}`, newKey = `0x${"8".repeat(40)}` as const, otherKey = `0x${"9".repeat(40)}` as const;
+  /** What the server says about the account, and who is signed in here. */
+  let account: () => unknown, who: () => { hosted: boolean; address: string | null };
+  /** What the server says to a permission handed over again, and to one thrown away. */
+  let rearmed: () => Response | Promise<Response>, dropped: () => Response | Promise<Response>;
+  let reads: number, posted: number, thrown: number, questions: string[];
+  const live = () => ({ exists: true, grant: activeGrant, tenant: who().address });
+  const comeBack = () => press(() => document.dispatchEvent(new Event("visibilitychange")));
+  const closes = () => { const e = new ui.dom.window.Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+  const signedInAs = (address: string) => { who = () => ({ hosted: true, address }); };
+  const open = async () => { await ui.remount(React.createElement(Page)); await settle(); assert.equal(hook.phase, "ready"); phases = []; };
+  const MOMENT = "One moment. What you pressed before is still on its way.";
+
+  beforeEach(() => {
+    reads = posted = thrown = 0; questions = [];
+    activeGrant = { ...grant, serialized: "signed" };
+    who = () => ({ hosted: false, address: null });
+    account = live;
+    rearmed = dropped = () => json({ ok: true });
+    renew = async () => { activeGrant = { ...activeGrant, sessionKeyAddress: newKey }; return { local: activeGrant, handoff: { ok: true } }; };
+    window.confirm = question => { questions.push(question!); return true; };
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const path = String(input);
+      if (path === "/api/auth/session") return json(who());
+      if (path === "/api/grants/discard") { thrown++; return dropped(); }
+      if (path !== "/api/grants") return fetch(input, init);
+      if (init?.method === "POST") { posted++; return rearmed(); }
+      reads++;
+      const said = await account();
+      return said instanceof Response ? said : json(said);
+    };
+  });
+  // A page left standing reads its balances for ever, and a red check would hang instead of failing.
+  afterEach(() => ui.render(null));
+
+  /** Everything this page signs or sends: ready for its press, what holds it up, and what shows that it went through. */
+  const ways: Record<string, { ready?: () => unknown; go: () => unknown; hold: (wait: Promise<unknown>) => void; over: () => void }> = {
+    "a renewal": {
+      ready: () => hook.setRenewalAck(true), go: () => hook.renewKey(), hold: wait => { revoke = async () => { await wait; return { transactionHash: "0x4", validNonceFrom: 9 }; }; },
+      over: () => assert.deepEqual([hook.renewed, hook.serverArmed, hook.grant?.sessionKeyAddress, mintCalls], [true, true, newKey, 1]),
+    },
+    "a stop": {
+      go: () => hook.stopOrRevoke(false), hold: wait => { stop = async () => { await wait; account = () => ({ exists: false, tenant: null }); }; },
+      over: () => assert.deepEqual([hook.serverArmed, hook.securityMessage?.slice(0, 22), stopCalls], [false, "Stop request accepted.", 1]),
+    },
+    "a revocation": {
+      ready: () => hook.setRevokeAck(true), go: () => hook.stopOrRevoke(true), hold: wait => { revoke = async () => { await wait; return { transactionHash: "0x4", validNonceFrom: 9 }; }; },
+      over: () => { assert.match(hook.securityMessage!, /revoked on-chain/); assert.equal(revokeCalls, 1); },
+    },
+    "switching on again": {
+      go: () => hook.reArm(), hold: wait => { rearmed = async () => { await wait; return json({ ok: true }); }; },
+      over: () => assert.deepEqual([hook.serverArmed, posted, hook.error], [true, 1, null]),
+    },
+    "restoring another wallet": {
+      ready: async () => { hook.switchWallet(); hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)); }, go: () => hook.onRestore(), hold: wait => { revoke = async () => { await wait; return { transactionHash: "0x4", validNonceFrom: 9 }; }; },
+      over: () => assert.deepEqual([hook.serverArmed, hook.grant?.sessionKeyAddress, mintCalls, hook.switching, hook.error], [true, newKey, 1, false, null]),
+    },
+    "a new wallet": {
+      ready: () => { privyOwner = { account: privateKeyToAccount(`0x${"7".repeat(64)}`), did: "did:privy:another" }; hook.switchWallet(); hook.setMainnetAck(true); }, go: () => hook.onCreate(),
+      hold: wait => { const sign = renew; renew = async options => { await wait; return sign(options); }; },
+      over: () => assert.deepEqual([hook.serverArmed, hook.grant?.sessionKeyAddress, mintCalls, hook.error], [true, newKey, 1, null]),
+    },
+    "throwing away": {
+      go: () => hook.discard(), hold: wait => { dropped = async () => { await wait; account = () => ({ exists: false, tenant: null }); return json({ ok: true, paperReset: "queued" }); }; },
+      over: () => assert.deepEqual([hook.grant, thrown, hook.error, storedGrantAvailable], [null, 1, null, false]),
+    },
+  };
+
+  for (const [name, way] of Object.entries(ways)) it(`${name}: the page stays as it is when its owner comes back in the middle, closing it is asked about, and nothing else begins`, async () => {
+    const wait = deferred<void>();
+    way.hold(wait.promise);
+    await open();
+    if (way.ready) await press(way.ready);
+    if (hook.restoreKey) { await press(() => hook.checkOwnerKey()); await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); }); }
+    assert.equal(closes(), false, "nothing is on its way yet");
+    await press(way.go);
+    assert.equal(hook.working, true);
+    assert.equal(closes(), true);
+    const before = [reads, stopCalls, revokeCalls, mintCalls, posted, thrown, questions.length];
+    await comeBack();
+    await press(() => hook.tryAccountAgain());
+    await press(() => hook.discard());
+    await press(() => hook.reArm());
+    await press(() => { hook.setRevokeAck(true); hook.setRenewalAck(true); });
+    await press(() => hook.stopOrRevoke(false));
+    await press(() => hook.stopOrRevoke(true));
+    await press(() => hook.renewKey());
+    assert.deepEqual([reads, stopCalls, revokeCalls, mintCalls, posted, thrown, questions.length], before);
+    // The buttons for these are dead while a stop or a renewal is on its way. During anything else they answer in words.
+    assert.deepEqual([hook.error, hook.securityError], hook.renewing || hook.securityBusy ? [null, null] : [MOMENT, MOMENT]);
+    await press(() => wait.resolve());
+    assert.deepEqual([hook.working, closes()], [false, false]);
+    assert.deepEqual([...new Set(phases)], ["ready"], "never taken away, not for a moment");
+    way.over();
+    // What came back in the middle is made good afterwards, once. What was thrown away is not looked up again.
+    assert.equal(reads - before[0]!, name === "throwing away" ? 0 : 1);
+  });
+
+  it("a renewal that breaks off after the stop is followed by what the server says then, and keeps its own words", async () => {
+    for (const [runs, armed] of [[true, true], [false, false]] as const) {
+      const wait = deferred<void>();
+      revoke = async () => { await wait.promise; throw new Error("The network did not answer."); };
+      await open();
+      await press(() => hook.setRenewalAck(true));
+      await press(() => hook.renewKey());
+      await comeBack();
+      account = () => runs ? live() : { exists: false, tenant: null };
+      await press(() => wait.resolve());
+      assert.deepEqual([hook.serverArmed, hook.renewed, hook.grant?.sessionKeyAddress], [armed, false, grant.sessionKeyAddress]);
+      assert.equal(hook.error, "The service accepted the stop request. The network did not answer.");
+      assert.deepEqual([...new Set(phases)], ["ready"]);
+    }
+  });
+
+  for (const middle of [true, false]) it(`an answer from before a renewal never stands over it, when it comes ${middle ? "in the middle" : "after its end"}`, async () => {
+    const wait = deferred<void>(), receipt = deferred<void>(), late = deferred<unknown>();
+    const answer = () => press(() => late.resolve({ exists: false, tenant: null }));
+    rearmed = async () => { await wait.promise; return json({ ok: true }); };
+    revoke = async () => { await receipt.promise; return { transactionHash: "0x4", validNonceFrom: 9 }; };
+    await open();
+    await press(() => hook.reArm());
+    await comeBack();
+    account = () => late.promise;
+    await press(() => wait.resolve());
+    account = live;
+    assert.equal(hook.phase, "ready", "it is read behind what stands there");
+    const before = reads;
+    await press(() => hook.setRenewalAck(true));
+    await press(() => hook.renewKey());
+    if (middle) await answer();
+    assert.deepEqual([hook.renewing, hook.serverArmed, hook.phase], [true, true, "ready"]);
+    await press(() => receipt.resolve());
+    assert.deepEqual([hook.renewed, hook.serverArmed, hook.grant?.sessionKeyAddress], [true, true, newKey]);
+    if (!middle) await answer();
+    assert.deepEqual([hook.renewed, hook.serverArmed, hook.grant?.sessionKeyAddress], [true, true, newKey]);
+    assert.equal(reads - before, 2, "the renewal's own check, and the one that was owed");
+  });
+
+  it("the read afterwards, which nobody pressed for, takes nothing away when it is not answered; a login that changed does", async () => {
+    signedInAs(theirs);
+    for (const [answer, phase, renewed] of [
+      [() => { account = () => json({ error: "down" }, 503); }, "ready", true],
+      [() => { who = () => { throw new Error("offline"); }; }, "ready", true],
+      [() => { account = () => { signedInAs(address); return { exists: false, tenant: null }; }; }, "failed", true],
+      [() => { signedInAs(address); account = () => ({ exists: false, tenant: address }); }, "ready", false],
+    ] as const) {
+      signedInAs(theirs);
+      account = live;
+      const wait = deferred<void>();
+      revoke = async () => { await wait.promise; return { transactionHash: "0x4", validNonceFrom: 9 }; };
+      await open();
+      await press(() => hook.setRenewalAck(true));
+      await press(() => hook.renewKey());
+      await comeBack();
+      answer();
+      await press(() => wait.resolve());
+      assert.deepEqual([hook.phase, hook.renewed], [phase, renewed]);
+      if (phase === "ready") assert.equal(hook.grant?.sessionKeyAddress, renewed ? newKey : undefined);
+    }
+  });
+
+  describe("what was typed", () => {
+    const type = async (network = true) => {
+      await press(() => hook.set("perTradeUsdg")(typed("75")));
+      await press(() => hook.set("dailyUsdg")(typed("nine")));
+      await press(() => { if (network) hook.moveChain({ target: { checked: true } } as React.ChangeEvent<HTMLInputElement>); hook.setAutonomousTrencher(true); });
+      await press(() => { hook.setMainnetAck(true); hook.setRenewalAck(true); hook.setRevokeAck(true); hook.setRestoreRevocationAck(true); hook.setReveal(true); hook.setAck(true); hook.typeRestoreKey(typed("0xabc")); });
+      await press(() => hook.setRestoreRevocationAck(true));
+    };
+    const form = () => [hook.caps.perTradeUsdg, hook.capShown("dailyUsdg"), hook.capsInputInvalid, hook.chainId, hook.autonomousTrencher];
+    const ticks = () => [hook.renewalAck, hook.revokeAck, hook.restoreRevocationAck];
+    const TYPED = [75, "nine", true, 46630, true], SIGNED = [50, "500", false, 4663, false];
+
+    it("stays over a return to the page, and over a read that failed and was tried again", async () => {
+      signedInAs(theirs);
+      await open();
+      assert.deepEqual(form(), SIGNED);
+      await type();
+      await comeBack();
+      assert.deepEqual([...phases].filter((p, i) => p !== phases[i - 1]).slice(-2), ["checking", "ready"], "a return is checked before anything can be signed");
+      for (const _ of [1, 2]) {
+        assert.deepEqual([form(), ticks(), hook.mainnetAck, hook.capError, hook.restoreKey], [TYPED, [true, true, true], true, "That is not a number I can read.", "0xabc"]);
+        account = () => json({ error: "down" }, 503);
+        await comeBack();
+        assert.equal(hook.phase, "failed");
+        account = live;
+        await press(() => hook.tryAccountAgain());
+        assert.equal(hook.phase, "ready");
+      }
+      assert.deepEqual([form(), ticks()], [TYPED, [true, true, true]]);
+    });
+
+    it("goes with the permission it was typed for", async () => {
+      signedInAs(theirs);
+      for (const network of [true, false]) {
+        activeGrant = { ...grant, serialized: "signed" };
+        await open();
+        await type(network);
+        activeGrant = { ...activeGrant, sessionKeyAddress: otherKey, caps: { ...activeGrant.caps, perTradeUsdg: 20 } };
+        await comeBack();
+        assert.deepEqual([form(), ticks(), hook.capError], [[20, "500", false, 4663, false], [false, false, false], ""]);
+        assert.equal(hook.restoreKey, "0xabc", "the login is the same");
+      }
+    });
+
+    it("a choice made for the old permission is not shown for the one it became", async () => {
+      await open();
+      await press(() => { hook.setAutonomousTrencher(true); hook.setRenewalAck(true); });
+      assert.equal(hook.autonomousTrencher, true);
+      await press(() => hook.renewKey());
+      assert.deepEqual([hook.renewed, hook.grant?.grantFeatures, hook.autonomousTrencher], [true, [], false]);
+    });
+
+    it("goes with the login, whatever that one has, and so does everything that was said or shown to it", async () => {
+      storedGrantAvailable = false;
+      account = () => ({ exists: false, tenant: null });
+      await open();
+      const first = form();
+      assert.notDeepEqual(first, SIGNED);
+      storedGrantAvailable = true;
+      for (const has of ["nothing", "one of its own"] as const) {
+        signedInAs(theirs);
+        activeGrant = { ...grant, serialized: "signed" };
+        account = live;
+        await open();
+        await type();
+        preflight = async () => { throw new Error("no"); };
+        await press(() => hook.set("dailyUsdg")(typed("90")));
+        await press(() => hook.renewKey());
+        assert.match(hook.error!, /no$/);
+        signedInAs(address);
+        const server = { ...grant, smartAccount: fixtureAddress(77), sessionKeyAddress: otherKey, demoOwnerPrivateKey: undefined, caps: { ...grant.caps, perTradeUsdg: 30 } };
+        account = () => has === "nothing" ? { exists: false, tenant: address } : { exists: true, tenant: address, grant: server };
+        await comeBack();
+        assert.deepEqual([hook.phase, hook.grant?.smartAccount], ["ready", has === "nothing" ? undefined : server.smartAccount]);
+        assert.deepEqual([ticks(), hook.mainnetAck, hook.error, hook.restoreKey, hook.reveal, hook.ack, hook.preview, hook.capError], [[false, false, false], false, null, "", false, false, null, ""]);
+        // Not the limits saved in this browser either: those are the other login's.
+        assert.deepEqual(form(), has === "nothing" ? first : [30, "500", false, 4663, false]);
+      }
+    });
+
+    it("goes with the login, and so does a key that is still being looked at, and the form it was typed into", async () => {
+      signedInAs(theirs);
+      await open();
+      await press(() => hook.switchWallet());
+      await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+      const looked = deferred<{ smartAccount: string; owner: string }>();
+      previewOwner = () => looked.promise;
+      await press(() => hook.checkOwnerKey());
+      assert.deepEqual([hook.previewing, hook.switching], [true, true]);
+      signedInAs(address);
+      account = () => ({ exists: false, tenant: address });
+      await comeBack();
+      await press(() => looked.resolve({ smartAccount: address, owner: address }));
+      assert.deepEqual([hook.preview, hook.previewing, hook.restoreKey, hook.switching], [null, false, "", false]);
+    });
+
+    it("stays with whoever typed it before signing in here", async () => {
+      storedGrantAvailable = false;
+      who = () => ({ hosted: true, address: null });
+      account = () => ({ exists: false, tenant: null });
+      await open();
+      await press(() => hook.set("perTradeUsdg")(typed("75")));
+      await press(() => { hook.setMainnetAck(true); hook.typeRestoreKey(typed("0xabc")); });
+      signedInAs(theirs);
+      account = () => ({ exists: false, tenant: theirs });
+      await comeBack();
+      assert.deepEqual([hook.session?.address, hook.caps.perTradeUsdg, hook.capShown("perTradeUsdg"), hook.mainnetAck, hook.restoreKey], [theirs, 75, "75", true, "0xabc"]);
+      // An agent that was there already brings its own limits.
+      account = live;
+      await comeBack();
+      assert.deepEqual([hook.caps.perTradeUsdg, hook.restoreKey], [50, "0xabc"]);
+    });
+
+    it("another tab that changed the permission is noticed at the press: nothing is signed, and the form is that one's", async () => {
+      await open();
+      await type();
+      await press(() => hook.set("dailyUsdg")(typed("90")));
+      activeGrant = { ...activeGrant, sessionKeyAddress: otherKey };
+      await press(() => hook.renewKey());
+      assert.deepEqual([hook.phase, mintCalls, stopCalls], ["failed", 0, 0]);
+      await press(() => hook.tryAccountAgain());
+      assert.deepEqual([hook.phase, form(), ticks()], ["ready", SIGNED, [false, false, false]]);
+    });
+  });
+
+  it("a wallet that is brought back keeps its old permission when the new one cannot be signed: tried first, and nothing is marked, stopped, ended or signed", async () => {
+    storedGrantAvailable = false;
+    account = () => ({ exists: false, tenant: null });
+    let tried: { signer: string; account: string | undefined; coins: unknown; stops: number } | null = null, ended = 0;
+    preflight = async (signer, options) => { tried = { signer: signer.address, account: options.expectAccount, coins: options.extraTokens, stops: stopCalls }; throw new Error("This permission is too large to sign."); };
+    revoke = async () => { ended++; throw new Error("must not be reached"); };
+    await open();
+    await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+    await press(() => hook.checkOwnerKey());
+    await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); });
+    await press(() => hook.onRestore());
+    assert.deepEqual([hook.error, stopCalls, ended, mintCalls, preflightCalls], ["This permission is too large to sign.", 0, 0, 0, 1]);
+    assert.equal(tried!.stops, 0, "tried before anything was stopped");
+    assert.equal(tried!.signer, privateKeyToAccount(grant.demoOwnerPrivateKey as `0x${string}`).address);
+    assert.equal(tried!.account?.toLowerCase(), hook.preview?.smartAccount.toLowerCase());
+    assert.equal(hook.working, false);
+  });
+
+  it("a sign-in in the middle never reloads the page under what is on its way; before and after, it does", async () => {
+    Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: ui.dom.window.sessionStorage });
+    try {
+      const reloaded = () => { const was = sessionStorage.getItem("merrymen.grant.signinReloadAt") !== null; sessionStorage.clear(); return was; };
+      const signIn = () => press(() => window.dispatchEvent(new Event("merrymen:signed-in")));
+      const wait = deferred<void>();
+      storedGrantAvailable = false;
+      account = () => ({ exists: false, tenant: null });
+      revoke = async () => { await wait.promise; throw new Error("no"); };
+      await open();
+      await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+      await press(() => hook.checkOwnerKey());
+      await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); });
+      await signIn();
+      assert.equal(reloaded(), true);
+      await press(() => hook.onRestore());
+      assert.equal(hook.working, true);
+      await signIn();
+      assert.equal(reloaded(), false);
+      const before = reads;
+      await press(() => wait.resolve());
+      assert.deepEqual([hook.error, reads - before], ["no", 1]);
+      await signIn();
+      assert.equal(reloaded(), true);
+    } finally { Reflect.deleteProperty(globalThis, "sessionStorage"); }
+  });
+
+  describe("a question on the page itself", () => {
+    let answer: ReturnType<typeof deferred<boolean>>;
+    const CHANGED = "Something changed while the question stood, so nothing was discarded. Check the wallet, then try again.";
+    beforeEach(() => {
+      asks = question => { questions.push(question); answer = deferred<boolean>(); return answer.promise; };
+      window.confirm = () => { throw new Error("the browser's own box"); };
+    });
+
+    it("is put in the same words, one after the other, and only a yes to each throws the wallet away", async () => {
+      signedInAs(theirs);
+      activeGrant = { ...activeGrant, demoOwnerPrivateKey: undefined };
+      for (const yes of [[false], [true, false], [true, true]]) {
+        questions = [];
+        await open();
+        await press(() => hook.discard());
+        for (const word of yes) await press(() => answer.resolve(word));
+        assert.equal(questions.length, yes.length);
+        assert.match(questions[0]!, /^This wallet still holds 71\.58 USDG\.\n\nDiscarding it here does NOT move the funds/);
+        if (yes[0]) assert.match(questions[1]!, /^Starting over forgets the signed key, and your account address does not change\./);
+        assert.equal(thrown, yes.every(Boolean) ? 1 : 0);
+        // It is answered: the next return is checked before anything is shown again.
+        phases = [];
+        await comeBack();
+        assert.ok(phases.includes("checking"));
+      }
+    });
+
+    it("that is taken away with an error is a no", async () => {
+      asks = async question => { questions.push(question); throw new Error("the paper is gone"); };
+      await open();
+      await press(() => hook.discard());
+      assert.deepEqual([questions.length, thrown, hook.error], [1, 0, null]);
+    });
+
+    it("stands when its owner comes back to it, with the account read again behind it", async () => {
+      await open();
+      await press(() => hook.discard());
+      const before = reads;
+      await comeBack();
+      assert.deepEqual([[...new Set(phases)], reads - before], [["ready"], 1]);
+      await press(() => answer.resolve(true));
+      assert.deepEqual([thrown, hook.grant, hook.error], [1, null, null]);
+    });
+
+    it("is no yes for a login, a permission or a moment it was not asked about", async () => {
+      const wait = deferred<void>();
+      for (const meanwhile of [
+        async () => { signedInAs(address); await comeBack(); },
+        async () => { activeGrant = { ...activeGrant, sessionKeyAddress: otherKey }; await comeBack(); },
+        async () => { rearmed = async () => { await wait.promise; return json({ ok: true }); }; await press(() => hook.reArm()); },
+      ]) {
+        signedInAs(theirs);
+        activeGrant = { ...grant, serialized: "signed" };
+        await open();
+        await press(() => hook.discard());
+        await meanwhile();
+        await press(() => answer.resolve(true));
+        assert.deepEqual([thrown, hook.error], [0, CHANGED]);
+      }
+      await press(() => wait.resolve());
+    });
+
+    it("that was asked twice counts once, and one that outlives its page counts nothing", async () => {
+      await open();
+      await press(() => hook.discard());
+      const first = answer;
+      await press(() => hook.discard());
+      await press(() => first.resolve(true));
+      assert.deepEqual([thrown, hook.error], [0, null]);
+      await press(() => answer.resolve(true));
+      assert.equal(thrown, 1);
+      await open();
+      await press(() => hook.discard());
+      await ui.render(null);
+      await press(() => answer.resolve(true));
+      assert.equal(thrown, 1);
+    });
+  });
+
+  it("without a page that asks, the browser does, and a no is a no", async () => {
+    window.confirm = question => { questions.push(question!); return false; };
+    await open();
+    await press(() => hook.discard());
+    assert.deepEqual([questions.length, thrown], [1, 0]);
+    assert.match(questions[0]!, /^This wallet still holds 71\.58 USDG\./);
+  });
+
+  describe("a balance", () => {
+    const empty = { gasWei: 0n, usdgUnits: 0n, usdg: 0 };
+    const UNKNOWN = /^What this wallet holds isn't known right now, so it may still hold money\.\n\nDiscarding it here does NOT move the funds/;
+
+    it("that could not be read is not an empty one: it says so, and is asked about before the wallet goes", async () => {
+      readBalances = async () => { throw new Error("no answer"); };
+      await open();
+      assert.deepEqual([hook.funding, hook.fundingUnread, hook.gasFunded && !hook.gasSponsored, hook.usdgFunded], [null, true, false, false]);
+      window.confirm = question => { questions.push(question!); return false; };
+      await press(() => hook.discard());
+      assert.equal(thrown, 0);
+      assert.match(questions[0]!, UNKNOWN);
+    });
+
+    it("that was read once stays on the page, and says when the last look failed", async () => {
+      for (const held of [{ gasWei: 1n, usdgUnits: 71_580_000n, usdg: 71.58 }, empty]) {
+        readBalances = async () => held;
+        await open();
+        assert.deepEqual([hook.funding, hook.fundingUnread], [held, false]);
+        readBalances = async () => { throw new Error("no answer"); };
+        await press(() => hook.refreshBalances());
+        assert.deepEqual([hook.funding, hook.fundingUnread], [held, true]);
+        questions = [];
+        window.confirm = question => { questions.push(question!); return false; };
+        await press(() => hook.discard());
+        assert.match(questions[0]!, held === empty ? UNKNOWN : /^This wallet still holds 71\.58 USDG\./);
+      }
+      assert.equal(thrown, 0);
+    });
+
+    it("that was read and is empty needs no question", async () => {
+      readBalances = async () => empty;
+      await open();
+      await press(() => hook.discard());
+      assert.deepEqual([questions.length, thrown], [0, 1]);
+    });
+
+    it("of another account is never this one's, not even until this one is read", async () => {
+      await open();
+      assert.equal(hook.funding?.usdg, 71.58);
+      readBalances = () => new Promise(() => {});
+      activeGrant = { ...activeGrant, smartAccount: fixtureAddress(78), sessionKeyAddress: otherKey };
+      await comeBack();
+      assert.deepEqual([hook.grant?.smartAccount, hook.funding, hook.fundingUnread], [fixtureAddress(78), null, false]);
+    });
+
+    it("of another account is never this one's, not even late", async () => {
+      const other = fixtureAddress(78), late = deferred<typeof empty>();
+      readBalances = async account => account === other ? { gasWei: 0n, usdgUnits: 5_000_000n, usdg: 5 } : late.promise;
+      await open();
+      assert.deepEqual([hook.funding, hook.fundingUnread], [null, false]);
+      activeGrant = { ...activeGrant, smartAccount: other, sessionKeyAddress: otherKey };
+      await comeBack();
+      assert.equal(hook.funding?.usdg, 5);
+      await press(() => late.resolve({ gasWei: 1n, usdgUnits: 71_580_000n, usdg: 71.58 }));
+      assert.deepEqual([hook.funding?.usdg, hook.fundingUnread], [5, false]);
+    });
   });
 });

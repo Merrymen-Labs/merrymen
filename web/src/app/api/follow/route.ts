@@ -6,9 +6,9 @@
  * outside the ledger. See worker/src/follow-store.ts for that argument in full.
  *
  * `tenantOf` FIRST, before anything is read or parsed. The follower side of every
- * edge is an authenticated wallet, and that is also the rate limit: the composite
- * primary key caps write amplification at MAX_FOLLOWS rows per tenant,
- * permanently, so no new limiter is needed here.
+ * edge is an authenticated wallet. What it can leave behind is capped for good by
+ * the composite primary key, at MAX_FOLLOWS rows; how often it may write is its
+ * pace, counted before the store is asked.
  *
  * HOSTED ONLY. Self-hosted runs one agent against one settings file and has
  * nobody to wire; there is no session to attribute an edge to, and inventing a
@@ -26,15 +26,20 @@
  * store that enforced existence would turn a deleted agent into a write failure
  * for everyone who read it.
  */
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
-import { getFollowStore, isSelfFollow, MAX_FOLLOWS, SLUG_SHAPE } from "@merrymen/follow-store";
+// Relative, so that a test can run this route (see orders/route.ts).
+import { getFollowStore, isSelfFollow, MAX_FOLLOWS, SLUG_SHAPE } from "../../../../../worker/src/follow-store";
 import { getIdentityStore } from "@merrymen/identity-store";
 import { tenantOf } from "@/lib/auth";
-import { walletNotSupported } from "@/lib/route-guard";
+import { steadyPace } from "@/lib/pace";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 /** A follow is per-caller state; it must never be cached or shared. */
 export const dynamic = "force-dynamic";
+
+/** One a second. There are eight places in all, and the button waits for its answer. */
+const pace = steadyPace({ owner: 60 });
 
 export interface FollowResponse {
   /** Slugs this owner's agent reads, newest first. */
@@ -46,7 +51,7 @@ export interface FollowResponse {
 }
 
 function body(wired: string[], refused?: FollowResponse["refused"]): NextResponse {
-  return NextResponse.json({ wired, max: MAX_FOLLOWS, ...(refused ? { refused } : {}) } satisfies FollowResponse);
+  return ownAnswer({ wired, max: MAX_FOLLOWS, ...(refused ? { refused } : {}) } satisfies FollowResponse);
 }
 
 async function tenant(req: Request): Promise<`0x${string}` | null> {
@@ -58,9 +63,9 @@ async function tenant(req: Request): Promise<`0x${string}` | null> {
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  if (!isHostedMode()) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!isHostedMode()) return ownAnswer({ error: "not found" }, { status: 404 });
   const t = await tenant(req);
-  if (!t) return NextResponse.json({ error: "sign in" }, { status: 401 });
+  if (!t) return ownAnswer({ error: "sign in" }, { status: 401 });
   const edges = await getFollowStore().following(t);
   return body(edges.map((e) => e.target));
 }
@@ -68,21 +73,23 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  if (!isHostedMode()) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!isHostedMode()) return ownAnswer({ error: "not found" }, { status: 404 });
   const t = await tenant(req);
-  if (!t) return NextResponse.json({ error: "sign in" }, { status: 401 });
+  if (!t) return ownAnswer({ error: "sign in" }, { status: 401 });
+  const slow = pace(req, t);
+  if (slow) return slow;
 
   let input: { target?: unknown; on?: unknown };
   try {
     input = (await req.json()) as typeof input;
   } catch {
-    return NextResponse.json({ error: "expected JSON" }, { status: 400 });
+    return ownAnswer({ error: "expected JSON" }, { status: 400 });
   }
   const target = typeof input.target === "string" ? input.target : "";
   // SHAPE BEFORE STORE. An unknown slug must never reach the database, and a
   // target is interpolated into a prompt several steps downstream.
   if (!SLUG_SHAPE.test(target)) {
-    return NextResponse.json({ error: "that is not an agent id" }, { status: 400 });
+    return ownAnswer({ error: "that is not an agent id" }, { status: 400 });
   }
 
   const store = getFollowStore();

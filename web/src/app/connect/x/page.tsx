@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 import { XConnectClient } from "./XConnectClient";
-import "../connect.css";
-import "../mcp-connect.css";
 
 /**
  * X's callback for connecting an account to post from (docs/x-posting.md).

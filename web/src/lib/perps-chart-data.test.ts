@@ -109,4 +109,6 @@ it("rechecks delayed native candle publication after 30 s, even if a forming can
   assert.equal(chartCandleCacheMs([candle(current - 2 * step)], step, at), 30_000);
   assert.equal(chartCandleCacheMs([candle(current - 2 * step), candle(current)], step, at), 30_000);
   assert.equal(chartCandleCacheMs([candle(current - step)], step, at), step);
+  assert.equal(chartCandleCacheMs([candle(current - 3 * step), candle(current - step)], step, at), 30_000);
+  assert.equal(chartCandleCacheMs([-2, -1, 0, 2].map(i => candle(current + i * step)), step, at), step);
 });

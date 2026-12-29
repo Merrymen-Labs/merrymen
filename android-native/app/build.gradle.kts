@@ -138,8 +138,9 @@ tasks.matching {
 tasks.withType<Test>().configureEach {
   inputs.files(
     rootProject.file("../web/src/lib/live-blocker.ts"),
+    rootProject.file("../web/src/lib/live-trading-words.ts"),
     rootProject.file("../web/src/lib/chat-commands.ts"),
-    rootProject.file("../web/src/terminal/screens/Settings.tsx"),
+    rootProject.file("../web/src/lib/messages/en.ts"),
     rootProject.file("../worker/src/thesis-policy.ts"),
     rootProject.file("../packages/core/src/risk-level.ts"),
   ).withPropertyName("sharedMirrorContracts")

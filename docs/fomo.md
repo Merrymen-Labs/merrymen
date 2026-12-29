@@ -125,11 +125,11 @@ disposes. Execution is the existing intent → policy → executor path.
 
 | Permission | Default | What it allows | Where |
 |---|---|---|---|
-| `fomoDataAccess` | on | answer Fomo questions, read-only | Settings → Fomo research |
-| `fomoMonitoringEnabled` | off | let the cohort and watched coins route research to this agent (hosted only) | Settings → Fomo research |
-| `fomoFollowEnabled` | off | let research **nominate** coins into the existing memecoin review, sized inside the scout budget (hosted only) | Settings → Fomo research |
+| `fomoDataAccess` | on | answer Fomo questions, read-only | Settings → New coins → “Questions about Fomo” |
+| `fomoMonitoringEnabled` | off | let the cohort and watched coins route research to this agent (hosted only) | Settings → New coins → “Watching Fomo's traders” |
+| `fomoFollowEnabled` | off | let research **nominate** coins into the existing memecoin review, sized inside the budget for coins nobody can price (hosted only) | Settings → New coins → “Acting on Fomo research” |
 | live follow | nobody | live execution of follow nominations | operator allowlist `MERRYMEN_FOMO_FOLLOW_LIVE`. Also requires `liveTradingEnabled`, `trencherLiveEnabled`, a signed grant and the vault. |
-| X posting | existing | publication of confirmed fills only, through the existing pipeline | Settings → Posting on X |
+| X posting | existing | publication of confirmed fills only, through the existing pipeline | Settings → Telegram → “Posting on X” |
 | X answers | off | an active agent's answers to tags may use Fomo's token activity and quick theses, paraphrased and attributed (the `x-answer` surface) | operator switches `MERRYMEN_XPOST_RESEARCH=1` and `MERRYMEN_XPOST_FOMO=1`; the owner's `fomoDataAccess` still applies |
 
 Revoked data access is enforced in the service before any cache read or provider call, on

@@ -678,7 +678,8 @@ it("on: an approval the store gives up on is an outage, not an answer — the re
       // 3rd in a row: an [alert], and three turns out.
       await pass();
       assert.equal(runsFor(t.tenant), 3);
-      assert.deepEqual(said().filter((l) => l.startsWith("[alert]")), [`[alert] ${t.tenant}: resume auto-paper could not record its approval 3 or more times in a row — ` +
+      // (That its book went missing while it traded has an [alert] of its own, about the book and not the store.)
+      assert.deepEqual(said().filter((l) => l.startsWith("[alert]") && !l.includes("its last ledger copy")), [`[alert] ${t.tenant}: resume auto-paper could not record its approval 3 or more times in a row — ` +
         "the store could not be reached or gave up (57014): an outage, not a refusal — its re-sign is still owed, tried again with back-off"],
         "one [alert], from the third — none from the insert itself");
       assert.ok(!said().some((l) => l.includes("not approved automatically")), "never settled as a refusal");

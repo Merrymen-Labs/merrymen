@@ -30,7 +30,8 @@ const SERVER_READERS = [
   "./derive-account.ts",
   "./read-discoveries.ts",
   "../app/api/grants/route.ts",
-  "../app/api/proposals/route.ts",
+  // What a coin calls itself, for /api/proposals and /api/eligible.
+  "./token-identity.ts",
   "../app/api/alpha/route.ts",
   "../app/api/circle/route.ts",
   // Reads the owner's wallet AND the agent's account in one multicall now

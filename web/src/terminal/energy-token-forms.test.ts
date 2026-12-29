@@ -11,33 +11,40 @@ import { describe, it } from "node:test";
  * create screen, a promise ("covered by the permission you sign") that was
  * false for exactly this one address. Both token-add forms refuse it, with the
  * two ways energy actually arrives, BEFORE the token reaches the draft list.
+ *
+ * The one in Settings is also pressed: world/places/settings/coins.test.ts.
  */
+import { MERRYMEN_TOKEN } from "@merrymen/core";
+import { coinFault } from "../world/logic/coin-fault";
+import { FIRST } from "../world/places/first/words";
+import { SETTINGS } from "../world/places/settings/words";
+
 const read = (p: string) =>
   readFileSync(new URL(p, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 describe("the token-add forms refuse the energy reserve", () => {
   it("SETTINGS REFUSES IT BEFORE THE DRAFT LIST GROWS", () => {
-    const src = read("./screens/Settings.tsx");
+    const src = read("../world/logic/useSettingsForm.ts");
     const at = src.indexOf("function addToken()");
     assert.ok(at > 0);
     const body = src.slice(at, src.indexOf("setTokens([...current, candidate])", at));
-    assert.match(body, /if \(isEnergyReserveToken\(candidate\.address\)\) \{/);
-    assert.match(body, /get its \$MERRYMEN/);
+    assert.match(body, /fault = coinFault\(candidate, current\)/);
+    assert.match(body, /if \(fault\) \{ setTokenError\(fault\); return; \}/);
+    assert.equal(coinFault({ symbol: "MERRY", address: MERRYMEN_TOKEN.address, decimals: 18 }, []), "energy");
   });
 
   it("CREATE REFUSES IT BEFORE THE WIZARD LIST GROWS", () => {
-    const src = read("./screens/CreateAgent.tsx");
-    const guard = src.indexOf("if(isEnergyReserveToken(candidate.address))");
-    const add = src.indexOf("setWizardTokens(t=>[...t,candidate as CustomToken])");
-    assert.ok(guard > 0 && add > guard, "the reserve is refused before it is added");
+    const src = read("../world/logic/useCreate.ts");
+    const at = src.indexOf("const addCoin=()=>{");
+    assert.ok(at > 0);
+    const add = src.indexOf("setWizardTokens(t=>[...t,candidate as CustomToken])", at);
+    assert.ok(add > at, "the coin is added in here");
+    // The same look at it as in Settings, which names the reserve (above).
+    assert.match(src.slice(at, add), /const fault=coinFault\(candidate,wizardTokens\);\s*if\(fault\)\{setCoinError\([^;]*\);return;\}\s*$/);
   });
 
   it("neither refusal talks about price", () => {
-    for (const p of ["./screens/Settings.tsx", "./screens/CreateAgent.tsx"]) {
-      const src = read(p);
-      for (const line of src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))) {
-        assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, `${p}: ${line.trim()}`);
-      }
-    }
+    assert.ok(FIRST.f_coin_energy.includes("your agent's energy, not a coin it trades"), "sign-up holds the refusal");
+    for (const line of [SETTINGS.token_fEnergy, FIRST.f_coin_energy]) assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, line.trim());
   });
 });

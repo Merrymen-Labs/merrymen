@@ -158,6 +158,18 @@ export const DEFAULT_LIMITS: GovernorLimits = Object.freeze({
   openAfterStrikes: 3,
 });
 
+/**
+ * THE PACE OF WHAT CANNOT WAIT: a sale's own reads, and the look at the market
+ * that decides about one (rpc-meter.ts `readFirst`).
+ *
+ * One sale asks about twenty things, one after the other. At two a second,
+ * behind whatever the same process is scouting, that is fifteen seconds in
+ * which the price moves on. It is still a pace: an endpoint that serves fifty a
+ * second to all of us does not notice ten for a few seconds. And requests that
+ * hang elsewhere do not take a sale's place.
+ */
+export const FIRST_LIMITS: GovernorLimits = Object.freeze({ ...DEFAULT_LIMITS, ratePerSec: 10, maxInFlight: 12 });
+
 export interface GovernorState {
   /** Tokens available now. Fractional: it refills continuously. */
   tokens: number;

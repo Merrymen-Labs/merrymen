@@ -34,11 +34,12 @@ export const FIRST_ANDROID_THAT_STOPS = "0.5.0";
 /**
  * On npm, which is also what both one-line installers fetch.
  *
- * When this moves to 0.21.0 or later, "Create & fund a wallet" in
- * app/docs/page.tsx has to change in the same step: it describes 0.20.0, which
- * starts on testnet and makes a wallet with nothing to connect. Today's code
- * starts on mainnet, and a new real-money wallet there needs a signed-in owner
- * (web/src/lib/session.ts).
+ * "Create and fund a wallet" in app/docs/page.tsx describes today's code, which
+ * starts on mainnet and needs a signed-in owner for a new real-money wallet
+ * (web/src/lib/session.ts), and beside it what 0.20.0 does: it starts on testnet
+ * and makes a wallet with nothing to connect. What it says of the older version
+ * stands there only while npmWarning() below has something to say, so it goes by
+ * itself when this moves on.
  */
 export const NPM = { version: "0.20.0", released: "2 August 2026" };
 

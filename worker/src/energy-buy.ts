@@ -211,10 +211,16 @@ export function isEnergySymbol(symbol: string | null | undefined): boolean {
  *
  * The one way the reserve itself is bought is get-energy's marked order,
  * which never comes here (order-gate.ts orderRoute).
+ *
+ * `sells` is the coin a SALE names by its address. A coin the route for new
+ * coins found is watched under a name made from its address, not under the one
+ * its owner reads, and two coins may share a name: what is sold is the coin
+ * that was pointed at, whatever it is called here.
  */
 export function resolveOrderToken(
   symbol: string,
   watch: readonly { symbol: string; address: string }[],
+  sells?: string | null,
 ): { kind: "token"; address: `0x${string}`; symbol: string } | { kind: "reserve" } | { kind: "unknown" } {
   // THE NAME AS THE WATCH SET SPELLS IT, whatever case it was asked in. The
   // app's sell card and Telegram upper-case the symbol before it gets here,
@@ -225,7 +231,8 @@ export function resolveOrderToken(
   // case-folded symbol. `symbol` comes back as the watch set spells it, which
   // is how the book stores the position the sell reads.
   const want = symbol.trim().replace(/^\$/, "").toUpperCase();
-  const hit = watch.find((t) => t.symbol.toUpperCase() === want);
+  const named = sells ? watch.find((t) => t.address.toLowerCase() === sells.toLowerCase()) : undefined;
+  const hit = named ?? watch.find((t) => t.symbol.toUpperCase() === want);
   if (hit) {
     return isEnergyReserveToken(hit.address)
       ? { kind: "reserve" }
@@ -274,7 +281,7 @@ export const ENERGY_REAL_MONEY_HELD =
 export function energyNeedsLiveLine(blocker: string | null): string {
   return (
     `I buy my own energy only while trading live, and I'm not${blocker ? `: ${blocker}` : ""}. ` +
-    `Turn on Live trading, or send $MERRYMEN to my account on Robinhood Chain directly — it counts the moment it lands.`
+    `Turn on “Trade with real money” in Settings → Real money, or send $MERRYMEN to my account on Robinhood Chain directly — it counts the moment it lands.`
   );
 }
 

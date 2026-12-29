@@ -1751,7 +1751,7 @@ describe("fixed answers about itself, through the real handler (WP11; g1 b06, b1
     clock += 2 * MIN;
     await said(msg("pine why do scammers always slide into the dms?", { fromId: ANN + 2 }));
     for (const t of tg.texts(CHAT).slice(1)) {
-      assert.doesNotMatch(t, /open Merrymen on the web, sign in, then choose Create agent/, t);
+      assert.doesNotMatch(t, /open Merrymen on the web and press Connect/, t);
       assert.doesNotMatch(t, /stay in DMs/, t);
     }
   });
@@ -1759,7 +1759,7 @@ describe("fixed answers about itself, through the real handler (WP11; g1 b06, b1
   it("'how do i get my own agent' is the onboarding answer", async () => {
     make();
     await said(msg("pine how do i get my own agent"));
-    assert.match(tg.texts(CHAT)[0]!, /open Merrymen on the web, sign in, then choose Create agent/);
+    assert.match(tg.texts(CHAT)[0]!, /open Merrymen on the web and press Connect/);
   });
 
   it("'why can't you answer in the group?' and a bare 'why?' under its deflection get the DM policy, never a market read", async () => {

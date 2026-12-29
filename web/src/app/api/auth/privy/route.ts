@@ -37,9 +37,13 @@ import {
   SESSION_COOKIE,
 } from "@/lib/auth";
 import { privyConfigured, privyTokenOf, verifyPrivyToken } from "@/lib/privy";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
+
+/** Each is a signature to check and a nonce to keep. A person needs one or two; an address may be a whole mobile network, so it has three hundred. */
+const pace = steadyPace({ owner: 30, address: 300 });
 
 const isAddr = (v: unknown): v is `0x${string}` => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v);
 
@@ -70,6 +74,8 @@ export async function POST(req: Request) {
   if (!privyConfigured()) {
     return NextResponse.json({ error: "privy login is not configured here", ownerFacing: true }, { status: 501 });
   }
+  const slow = pace(req);
+  if (slow) return slow;
   const origin = requestOrigin(req);
 
   // ── 1. authentication: the token, verified here and nowhere else ──────────

@@ -162,10 +162,10 @@ describe("Telegram groups are asked about, never set, by text", () => {
     }
   });
 
-  it("one dashboard-only pseudo-key answers for all three, with the Settings path in its words", () => {
+  it("one app-only pseudo-key answers for all three, with the Settings path in its words", () => {
     const said = DASHBOARD_ONLY.telegramGroups;
     assert.ok(said, "DASHBOARD_ONLY.telegramGroups is missing");
-    assert.match(said, /^Telegram groups are switched in Settings → Telegram/);
+    assert.match(said, /^Telegram groups are switched only in the app, in Settings → Telegram/);
     // Nothing here is a real settings key, so the classifier cannot confuse a
     // refusal with a change.
     assert.equal(specFor("telegramGroups"), null);
@@ -214,10 +214,10 @@ describe("perpetuals are asked about, never set, by text (docs/perps.md rule 1)"
     for (const s of SETTING_SPECS) assert.ok(!s.key.startsWith("perps"), `${s.key} is a perps key in SETTING_SPECS`);
   });
 
-  it("one dashboard-only pseudo-key answers for all of them, naming the Settings path and what off does", () => {
+  it("one app-only pseudo-key answers for all of them, naming the Settings path and what off does", () => {
     const said = DASHBOARD_ONLY.perps;
     assert.ok(said, "DASHBOARD_ONLY.perps is missing");
-    assert.match(said, /Settings → Perpetuals on the dashboard/);
+    assert.match(said, /only in the app: Settings → Perps/);
     // "Turn perps off" is most often typed by an owner watching a position go
     // against them: the answer says off only stops new ones. It names no
     // command Telegram does not have yet (/close and /flatten come with

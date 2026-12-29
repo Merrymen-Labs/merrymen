@@ -94,6 +94,21 @@ export function parseAmount(text: string, decimals: number): bigint | null {
 }
 
 /**
+ * The same for what a hand has typed, whose keyboard may have only a comma: one comma is read like the point.
+ *
+ * "1,500" is fifteen hundred to one reader and one and a half to another, so
+ * three digits behind the comma are read only where the page itself writes
+ * decimals with a comma (`commas`). Elsewhere it is no amount yet, and is asked
+ * about like anything else that cannot be read.
+ */
+export function typedAmount(text: string, decimals: number, commas: boolean): bigint | null {
+  const m = /^(\d*),(\d*)$/.exec(text.trim());
+  if (!m) return parseAmount(text, decimals);
+  if (!commas && m[2]!.length === 3 && /^[1-9]\d{0,2}$/.test(m[1]!)) return null;
+  return parseAmount(`${m[1]}.${m[2]}`, decimals);
+}
+
+/**
  * Base units as a decimal, TRUNCATED to `fractionDigits`, with trailing zeros dropped.
  *
  * Truncated, never rounded: a displayed balance or minimum must never be more
@@ -168,7 +183,7 @@ export function reserveLine(source: DepositSource, reserve: bigint, agentGas: bi
     ? `Max keeps ${amount(reserve)} so your wallet stays open and can pay its next fee`
     : `Max keeps ${amount(reserve)} on ${source.network} so this wallet can pay its next fee`;
   // null: the agent needs gas and Relay has not priced the source asset yet.
-  if (agentGas === null) return `${own}, and sets aside about $2 of ${source.asset} for your agent's gas.`;
+  if (agentGas === null) return `${own}, and sets aside about $6 of ${source.asset} for your agent's gas.`;
   return agentGas > 0n ? `${own}, and sets aside ${amount(agentGas)} for your agent's gas.` : `${own}.`;
 }
 
@@ -201,8 +216,14 @@ export function usdMicrosOf(text: string | null | undefined): bigint | null {
   return parseAmount(`${match[1]}.${(match[2] ?? "").slice(0, 6)}`, 6);
 }
 
-/** About two dollars of gas for the agent, as agreed. */
-export const AGENT_GAS_USD_MICROS = 2_000_000n;
+/**
+ * About six dollars of gas for the agent. The very first trade also opens the
+ * account on the chain and was measured at about five dollars, the ones after
+ * it at 40 to 80 cents (worker/src/execution-cost.ts). It was two dollars
+ * before, and an owner who did as they were told could not pay for a first
+ * trade. Asked for only where Merrymen does not pay the fees itself.
+ */
+export const AGENT_GAS_USD_MICROS = 6_000_000n;
 
 /**
  * About `usdMicros` worth of the source asset, given a quote that priced

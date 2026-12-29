@@ -57,12 +57,12 @@ const needs = (cfg: Record<string, unknown>, grant: unknown = sealed, live: { pa
 describe("launchpadStillNeeded — what stands between this owner and a launch buy", () => {
   it("the owner who asked: the switch, scout mode, its budget, its per-token cap, and the vault", () => {
     const said = needs(theOwner(), null).join("\n");
-    assert.match(said, /"launchpad buying \(class route\)" tick is off/);
-    assert.match(said, /scout mode is off/);
-    assert.match(said, /scout budget is \$0/);
-    assert.match(said, /"max per token" \$25\.00 is less than one buy of \$50\.00, so every buy is refused/);
-    assert.match(said, /no launchpad vault: a "Class vault factory contract" under Advanced settings → Connections, then re-sign/);
-    assert.doesNotMatch(said, /per-entry amount is \$0/, "$50 a buy is set");
+    assert.match(said, /“Brand new launches” is off \(Settings → New coins\)/);
+    assert.match(said, /“Coins nobody can price” is off/);
+    assert.match(said, /“Budget for coins nobody can price” is \$0/);
+    assert.match(said, /“One coin nobody can price” is \$25\.00, less than one buy of \$50\.00, so every buy is refused/);
+    assert.match(said, /no launchpad vault: “The vault for launches” in Settings → For experts, then re-sign/);
+    assert.doesNotMatch(said, /“One launch”/, "$50 a buy is set");
   });
 
   it("nothing, once every gate is open", () => {
@@ -75,13 +75,13 @@ describe("launchpadStillNeeded — what stands between this owner and a launch b
       assert.equal(said.length, 1, `${JSON.stringify(over)} → ${said.join(" | ")}`);
       return said[0]!;
     };
-    assert.match(only({ classSnipeEnabled: false }), /tick is off/);
-    assert.match(only({ liveTradingEnabled: false }), /practice mode can't buy launch coins \(Settings → Trading mode\)/);
-    assert.match(only({ assetMode: "stocks" }), /stocks only \(Settings → What it trades\)/);
-    assert.match(only({ discoveryEnabled: false }), /"watch for new pairs" is off/);
-    assert.match(only({ scoutEnabled: false }), /scout mode is off/);
-    assert.match(only({ scoutBudgetUsdg: 4 }), /scout budget \$4\.00 is less than one buy of \$5\.00/);
-    assert.match(only({ scoutPerTokenUsdg: 4 }), /"max per token" \$4\.00 is less than one buy of \$5\.00/);
+    assert.match(only({ classSnipeEnabled: false }), /“Brand new launches” is off/);
+    assert.match(only({ liveTradingEnabled: false }), /practice can't buy launch coins \(Settings → Real money\)/);
+    assert.match(only({ assetMode: "stocks" }), /only stocks \(Settings → What I buy → “Stocks or coins”\)/);
+    assert.match(only({ discoveryEnabled: false }), /“Looking for new coins” is off/);
+    assert.match(only({ scoutEnabled: false }), /“Coins nobody can price” is off/);
+    assert.match(only({ scoutBudgetUsdg: 4 }), /“Budget for coins nobody can price” is \$4\.00, less than one buy of \$5\.00/);
+    assert.match(only({ scoutPerTokenUsdg: 4 }), /“One coin nobody can price” is \$4\.00, less than one buy of \$5\.00/);
     assert.match(only({}, null), /no launchpad vault/);
     assert.match(only({}, { grantFeatures: [], ponsClassVaultAddress: VAULT }), /no launchpad vault/, "a vault address without the feature is not sealed");
   });
@@ -106,13 +106,13 @@ describe("launchpadStillNeeded — what stands between this owner and a launch b
   it("live-not-enabled is the live-trading line, not a second one", () => {
     const said = needs(ready({ liveTradingEnabled: false }), sealed, { blocker: "live-not-enabled" });
     assert.equal(said.length, 1);
-    assert.match(said[0]!, /live trading is off/);
+    assert.match(said[0]!, /trading with real money is off/);
     assert.deepEqual(needs(ready(), sealed, { blocker: "live-not-enabled" }), []);
   });
 
   it("a $0 entry is named once, not again as a scout shortfall", () => {
     const said = needs(ready({ classPerEntryUsdg: 0 }));
-    assert.deepEqual(said, ["its per-entry amount is $0"]);
+    assert.deepEqual(said, ["“One launch”, the most for one of them, is $0 (Settings → New coins)"]);
   });
 
   it("asset mode crypto still allows the route; only stocks-only shuts it", () => {
@@ -124,12 +124,12 @@ describe("the settings tool says where launchpad buying is", () => {
   const settings = (cfg: Record<string, unknown>, grant: unknown = null, paused = false) =>
     toolByName("settings")!.run({}, { cfg, grant, paused, book: [], client: null, now: NOW, status: { agentId: null } } as never);
 
-  it("names the section and the switch's label, never just 'dashboard only'", async () => {
+  it("names the place and the switch's own words, never just 'only in the app'", async () => {
     const out = await settings(theOwner());
-    assert.match(out, /launchpad buying: off — dashboard only: Settings → Custom tokens & discovery \(a section that starts closed\) → "launchpad buying \(class route\)"/);
+    assert.match(out, /launchpad buying: off — only in the app: Settings → New coins → “Brand new launches”/);
     assert.match(out, /launchpad buying still needs, before it buys anything: /);
-    assert.match(out, /live trading \(real money\): \w+ — dashboard only: Settings → Trading mode → "live trading"/);
-    assert.match(out, /memecoin strategy with real money: \w+ — dashboard only: Settings → What it trades → Trencher mode/);
+    assert.match(out, /live trading \(real money\): \w+ — only in the app: Settings → Real money → “Trade with real money”/);
+    assert.match(out, /memecoin strategy with real money: \w+ — only in the app: Settings → New coins → “Real money in the hunt”/);
   });
 
   it("reads a max-launch-coins of 0 as no limit, so the agent doesn't ask the owner to raise it", async () => {
@@ -140,7 +140,7 @@ describe("the settings tool says where launchpad buying is", () => {
 
   it("says plainly when nothing is in the way", async () => {
     const out = await settings(ready(), sealed);
-    assert.match(out, /launchpad buying: on — dashboard only/);
+    assert.match(out, /launchpad buying: on — only in the app/);
     assert.match(out, /launchpad buying: nothing I can see is stopping it/);
   });
 

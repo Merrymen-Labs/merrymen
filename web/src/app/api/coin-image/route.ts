@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveLogo, safeHost } from "@/lib/coin-image";
 import { fetchPublicHttps } from "../../../../../packages/core/src/server/public-network";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -34,11 +35,16 @@ export const runtime = "nodejs";
 const MAX_BYTES = 2_000_000;
 const TIMEOUT_MS = 6_000;
 
+/** A browser keeps every picture for a day and asks only for those in view; the longest list has two hundred coins. So this is three whole lists a minute for an owner, six for an address, and a coin whose picture is refused is drawn without one. */
+const pace = steadyPace({ owner: 600, address: 1_200 });
+
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const raw = new URL(req.url).searchParams.get("uri");
   if (!raw) return new NextResponse("missing uri", { status: 400 });
+  const slow = pace(req);
+  if (slow) return slow;
 
   for (const candidate of resolveLogo(raw).slice(0, 3)) {
     let url: URL;

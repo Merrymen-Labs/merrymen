@@ -1,11 +1,13 @@
 import { erc20Abi, parseAbi, type Address, type PublicClient } from "viem";
 import { CASH, TRENCHER_VAULT_ABI, isEnergyReserveToken, type StockToken, type StoredGrant } from "../../packages/core/src/index";
+import { multicallRequestFailed } from "./positions";
 import { highVolumePools } from "./trencher-brain";
 import { NOMINATE } from "./trencher-nominate";
 import { EARLY_VENUE, earlyVerifyPools } from "./early-candidates";
 import { verifyTrencherCustody } from "./venues/trencher-vault";
 import type { GeckoPool } from "./venues/geckoterminal";
 import { discoveryPoolOrder, type DiscoveryFocus } from "./discovery-focus";
+import { feeInName, type ThriftRules } from "./thrift";
 
 const POOL = parseAbi(["function token0() view returns (address)","function token1() view returns (address)","function fee() view returns (uint24)"]);
 const FACTORY = parseAbi(["function getPool(address a,address b,uint24 fee) view returns (address)"]);
@@ -15,9 +17,15 @@ export const DISCOVERY_SLICE = 20;
 export const NOMINATED_VERIFY_MAX = NOMINATE.queueMax;
 /** Early-candidate pools verified per pass, at most (early-candidates.ts). Its own bound, beside the two above. */
 export const EARLY_VERIFY_MAX = 5;
+/** Pools beyond the slice that look cheap to trade and old enough (thrift.ts), verified per pass, at most. */
+export const THRIFT_VERIFY_MAX = 10;
 
-/** A verified pool. `early` marks one admitted through the early path (see DiscoveryOptions.early). */
-export type QualifiedPool = GeckoPool & { early?: true };
+/**
+ * A verified pool. `early` marks one admitted through the early path (see
+ * DiscoveryOptions.early); `poolFee` is what the pool itself says it keeps of a
+ * trade, in millionths.
+ */
+export type QualifiedPool = GeckoPool & { early?: true; poolFee?: number };
 
 /**
  * THE REGULAR AUTONOMOUS ENTRY LIST (index.ts trenchCandidates): the fresh
@@ -97,6 +105,18 @@ export interface DiscoveryOptions {
    * Verified early pools come back in `qualified` with `early: true`.
    */
   early?: Iterable<string>;
+  /**
+   * The savings in force (thrift.ts), or null.
+   *
+   * WHICH POOLS ARE READ, NEVER HOW — the same bargain as `nominated`. The
+   * slice is the busiest pools, and those are mostly young or dear, which the
+   * savings do not buy. So beyond it, up to THRIFT_VERIFY_MAX pools that look
+   * old enough and cheap enough on the tape are read too, the deepest first.
+   * They cleared the same screen as every pool here and run the same loop
+   * below; the pool's fee on chain is what counts, the feed's name for it only
+   * says what is worth a read.
+   */
+  thrift?: Readonly<ThriftRules> | null;
   /**
    * What earlier passes in this process already proved about pools. Absent,
    * every pool is read from scratch — which is what every pass did before it
@@ -219,7 +239,16 @@ export async function discoverTrencherUniverse(client: PublicClient, grant: Stor
   const beyond = nominated.size
     ? ranked.slice(DISCOVERY_SLICE).filter(p => nominated.has(p.tokenAddress.toLowerCase())).slice(0, NOMINATED_VERIFY_MAX)
     : [];
-  const regularReads = [...ranked.slice(0,DISCOVERY_SLICE), ...beyond];
+  const savings = opts.thrift;
+  const nowSec = opts.nowSec ?? Math.floor(Date.now() / 1000);
+  const thrifty = savings
+    ? ranked.slice(DISCOVERY_SLICE).filter(p => {
+        const fee = feeInName(p.name);
+        return !beyond.includes(p) && fee !== null && fee > savings.overPoolFee && fee <= savings.maxPoolFee
+          && p.createdAt !== null && nowSec - p.createdAt >= savings.minAgeSec;
+      }).sort((a, b) => (b.reserveUsd ?? -1) - (a.reserveUsd ?? -1)).slice(0, THRIFT_VERIFY_MAX)
+    : [];
+  const regularReads = [...ranked.slice(0,DISCOVERY_SLICE), ...beyond, ...thrifty];
   // The early path: chosen by the early screen, not the volume ranking, and
   // bounded on its own. Coins the regular reads already cover are skipped.
   const earlyAll = opts.early
@@ -263,7 +292,7 @@ export async function discoverTrencherUniverse(client: PublicClient, grant: Stor
         if (canonical.toLowerCase()!==address.toLowerCase()) { cache?.rememberRefused(factory, address, p.tokenAddress); continue; }
         cache?.rememberVerified(factory, address, facts);
       }
-      qualified.push(earlyRead.has(p) ? { ...p, early: true } : p);
+      qualified.push({ ...p, poolFee: fee, ...(earlyRead.has(p) ? { early: true as const } : {}) });
     } catch { /* A failed new-candidate read excludes it; it does not authorize a guess. */ }
   }
   const addresses = [...new Set([...held,...qualified.map(p=>p.tokenAddress as Address)].map(a=>a.toLowerCase() as Address))];
@@ -287,9 +316,13 @@ export async function discoverTrencherUniverse(client: PublicClient, grant: Stor
         .then(r=>r as readonly ({status:"success";result:number}|{status:"failure";error:unknown})[])
         .catch((error: unknown)=>addresses.map(()=>({status:"failure" as const,error})))
     : [];
+  // One contract can use up the gas of the whole question, and then every row of it fails. So whoever gave no number is
+  // asked again alone, as readNames does (thrift-names.ts).
+  const alone = addresses.length < 2 ? reads : await Promise.all(reads.map((r,i)=>r.status==="success" || multicallRequestFailed(r.error) ? r
+    : client.multicall({contracts:[{address:addresses[i]!,abi:erc20Abi,functionName:"decimals"} as const],allowFailure:true,batchSize:0}).then(([one])=>(one ?? r) as typeof r,()=>r)));
   for (const [i,address] of addresses.entries()) {
     try {
-      const read = reads[i];
+      const read = alone[i];
       if (!read) throw new Error("Token metadata unavailable");
       if (read.status!=="success") throw read.error;
       const decimals = read.result;

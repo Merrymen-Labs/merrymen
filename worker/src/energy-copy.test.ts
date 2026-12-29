@@ -113,7 +113,7 @@ describe("the arms", () => {
     const t = render(VARIANTS.paper!);
     assert.doesNotMatch(t, /send USDG/);
     assert.match(t, /Paper mode/);
-    assert.match(t, /send \$MERRYMEN instead, or turn on Live trading first\./);
+    assert.match(t, /send \$MERRYMEN instead, or turn on “Trade with real money” first\./);
   });
 
   it("paper, and Merrymen has not opened real trading: the switch is not offered as a way round", () => {

@@ -199,13 +199,13 @@ describe("timing and links", () => {
     const hosted = signMessage("dead-policy", inputs, "Shogun", "https://app.merrymen.dev");
     assert.ok(hosted.keyboard);
     assert.match(hosted.text, /sign in with the login/);
-    assert.match(hosted.text, /press “revoke earlier permissions &amp; re-sign”/, "the button's own words on the wallet page");
+    assert.match(hosted.text, /tick the box and press “Sign it”/, "the page's own words");
     const local = signMessage("dead-policy", inputs, "Shogun", "http://localhost:3100");
     assert.equal(local.keyboard, undefined, "no button Telegram would refuse");
     assert.match(local.text, /on the computer that runs merrymen/);
-    assert.match(local.text, /press “revoke earlier permissions &amp; re-sign”/);
+    assert.match(local.text, /tick the box and press “Sign it”/);
     for (const base of ["https://app.merrymen.dev", "http://localhost:3100"]) {
-      assert.match(signMessage("wrong-chain", inputs, "Shogun", base).text, /press “move to Robinhood Chain &amp; re-sign”/, "that link opens the page on the new network");
+      assert.match(signMessage("wrong-chain", inputs, "Shogun", base).text, /tick the boxes and press “Sign it”/, "that link opens the page on the new network, where the move is ticked too");
     }
   });
 });

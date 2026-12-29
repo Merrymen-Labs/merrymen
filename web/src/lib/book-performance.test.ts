@@ -596,7 +596,7 @@ test("Finley: a paper book whose only valuation predates both its buys is awaiti
     // The paper reader answers a failed read with the same null as a book with
     // no measured mark, so a failure must not be told as "awaiting".
     const unread: Db = { ...db, prepare(sql) {
-      if (sql.includes("WITH marks AS")) throw new Error("permission denied");
+      if (sql.includes("AS pnl_at")) throw new Error("permission denied");
       return db.prepare(sql);
     } };
     const failed = (await readBookPerformance(unread, ACCOUNT, 2, true)).performance;

@@ -129,7 +129,7 @@ const EXPIRY_TIERS: ReadonlyArray<{ within: number; severity: Severity; tag: str
 /** Delivery failures the owner can clear (their chat, their bot, their switches); the rest are Telegram's or Merrymen's. */
 const OWNER_DELIVERY_CODES: ReadonlySet<string> = new Set(["no_linked_telegram", "owner_disabled", "chat_removed", "bot_blocked", "chat_not_found", "bot_token_rejected"]);
 
-const RENEW = "Re-sign the trading permission in Merrymen (Wallet & permissions). Renewal revokes the old permission on chain and costs network fees.";
+const RENEW = "Re-sign the trading permission in Merrymen (the permission page, /grant). Renewal revokes the old permission on chain and costs network fees.";
 
 const iso = (sec: number): string => new Date(sec * 1000).toISOString();
 
@@ -487,7 +487,7 @@ export async function readAgentAttention(db: Db, input: AgentAttentionInput): Pr
       key: `breaker:${slug}:on`, severity: "act_now", kind: "breaker", agent: slug,
       title: "Drawdown breaker tripped",
       detail: byContract
-        ? "The breaker contract set in Settings has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract."
+        ? "The breaker contract set in Settings → For experts has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract."
         : now - trip!.at > SAID_AS_NOW_SEC
           ? `Last reported at ${iso(trip!.at)}: the account was down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. It may have recovered since. Selling is never blocked.`
           : "The account is down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.",
@@ -565,7 +565,7 @@ export function deliveryItems(dead: { count: number; first: number; lastErrorCod
     key: `alerts-failing:${agent ?? "-"}:on`, severity: "fyi", kind: "alerts-failing", agent,
     title: "Telegram alerts are not being delivered",
     detail: `${dead.count} alert message(s) in the last 24 hours could not be delivered${why ? `: ${why}` : "."}${owners ? "" : " This is not something a setting can fix."}`,
-    owner_can_fix: owners, what_to_do: owners ? "Check the Telegram link and bot in Merrymen Settings." : null, link: owners ? links.settings : null,
+    owner_can_fix: owners, what_to_do: owners ? "Check the Telegram link and bot in Merrymen Settings → Telegram." : null, link: owners ? links.settings : null,
     started_at: dead.first, ends_at: null,
   }];
 }

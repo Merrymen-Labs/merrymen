@@ -140,7 +140,7 @@ function makeSplash() {
     height: 300,
     frame: false,
     resizable: false,
-    backgroundColor: "#0b0b0d",
+    backgroundColor: "#33347f",
     webPreferences: { contextIsolation: true },
   });
   splashWin.loadFile(path.join(__dirname, "loading.html"));
@@ -173,7 +173,7 @@ function makeMain() {
     minWidth: 900,
     minHeight: 640,
     show: false,
-    backgroundColor: "#0b0b0d",
+    backgroundColor: "#33347f",
     title: "merrymen",
     icon: ICON,
     // Renderer stays fully sandboxed: no Node, isolated context, no preload. Even

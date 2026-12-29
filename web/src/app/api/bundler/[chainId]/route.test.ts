@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { encodeCallDataEpV07 } from "@zerodev/sdk";
-import { encodeFunctionData, type Address, type Hex } from "viem";
+import { encodeFunctionData, erc20Abi, type Address, type Hex } from "viem";
 import { ENTRYPOINT } from "@merrymen/core";
 import { mintTicket } from "@/lib/recovery-ticket";
 import { KERNEL_REVOCATION_ABI } from "@/lib/permission-revocation";
@@ -198,4 +198,16 @@ it("the relay binds purpose: legacy Spot and Perps tickets cannot cross wallets,
   const allowed = await request(methods[0]!, DATA, { wallet: "perps", cookie: perps });
   assert.equal(allowed.status, 200); assert.equal((await allowed.json()).result.acceptedByFixture, true); assert.equal(forwarded.length, 1);
   const forbidden = await request(methods[0]!, "0xdeadbeef", { wallet: "perps", cookie: perps }); assert.ok((await forbidden.json()).error); assert.equal(forwarded.length, 1);
+});
+
+it("carries the longest withdrawal the engine builds: sixty tokens and the ETH, from an account that was never used before", async () => {
+  const token = (n: number) => `0x${(0xc0de00 + n).toString(16).padStart(40, "0")}` as Address;
+  const cd = await encodeCallDataEpV07([
+    ...Array.from({ length: 60 }, (_, n) => ({ to: token(n), value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [OTHER, 2n ** 200n + BigInt(n)] }) })),
+    { to: OTHER, value: 5n, data: "0x" as Hex },
+  ]);
+  const first = { factory: OTHER, factoryData: `0x${"ab".repeat(900)}`, signature: `0x${"cd".repeat(300)}` };
+  for (const method of methods) assert.equal((await (await request(method, cd, { op: first })).json()).result?.acceptedByFixture, true);
+  assert.equal(forwarded.length, 2);
+  assert.equal((await request(methods[0]!, `0x${"ab".repeat(30_000)}`)).status, 413, "and nothing far longer");
 });

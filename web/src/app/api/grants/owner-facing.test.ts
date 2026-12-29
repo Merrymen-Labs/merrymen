@@ -14,7 +14,7 @@
  * local one) and the grant store's read, which is made to fail.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -205,9 +205,12 @@ it("A STORE WRITE THAT FAILED WITH A PLAIN ERROR: a redacted owner-facing 503, a
   // dropped the marker in a revert that every suite let through.
   const { refusalOfResponse } = await import("@/lib/session");
   assert.equal(await refusalOfResponse(again), NOT_SAVED);
-  const wallet = readFileSync(path.join(process.cwd(), "web", "src", "terminal", "screens", "Wallet.tsx"), "utf8");
-  assert.match(wallet, /setError\(await refusalOfResponse\(r\)\);/, "the re-arm shows refusalOfResponse's sentence");
-  assert.doesNotMatch(wallet, /refusalMessage\(/, "and reads no refusal by hand");
+  const world = path.join(process.cwd(), "web", "src", "world"), money = path.join(world, "places", "money");
+  const reArm = readFileSync(path.join(world, "logic", "useSpotGrant.ts"), "utf8");
+  assert.match(reArm, /setError\(await refusalOfResponse\(r\)\);/, "the re-arm shows refusalOfResponse's sentence");
+  const pages = readdirSync(money).filter((file) => file.endsWith(".tsx"));
+  assert.ok(pages.includes("permission.tsx") && pages.includes("own-key.tsx"), "the pages the re-arm is drawn on are among them");
+  for (const source of [reArm, ...pages.map((file) => readFileSync(path.join(money, file), "utf8"))]) assert.doesNotMatch(source, /refusalMessage\(/, "and reads no refusal by hand");
 });
 
 it("and the ownership read that could not run reaches the signer in its own words", async t => {

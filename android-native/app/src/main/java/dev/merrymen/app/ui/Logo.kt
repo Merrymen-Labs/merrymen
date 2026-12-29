@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 /**
  * THE MARK, transcribed rather than redrawn.
  *
- * `web/src/terminal/ui.tsx` builds it from nineteen rounded rectangles on a
+ * `site/components/Logo.tsx` builds it from nineteen rounded rectangles on a
  * 940x630 viewBox — no path data, no curves beyond the corner radii. So this is
  * the same nineteen rectangles at the same coordinates, scaled. Redrawing it as
  * an approximated vector would have been quicker and would have been a different

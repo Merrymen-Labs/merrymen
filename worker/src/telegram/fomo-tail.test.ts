@@ -75,7 +75,7 @@ describe("what following would do with their buy", () => {
     assert.doesNotMatch(live, /any entry would be a small live probe/);
     assert.match(live, /^Following is on with real money/);
     assert.match(live, /On its own it can lead at most to a small probe; with another buyer I track on the same coin it can lead to a normal follow entry\./);
-    assert.match(live, /inside your scout budget and per-trade limits/);
+    assert.match(live, /inside your budget for coins nobody can price and your per-trade limits/);
     assert.doesNotMatch(live, /\bcopy/i);
   });
 

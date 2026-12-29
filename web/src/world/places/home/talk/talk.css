@@ -1,0 +1,122 @@
+/* THE TALK: the horn and the quill in the row, the ground that listens, the hill he answers from, and the one yes card. Loaded by WorldApp only. */
+
+/* ── between the four places ──────────────────────────────────────────── */
+.t-mid { position: relative; display: block; width: 100%; height: 95px; }
+.t-mid-n { display: block; pointer-events: none; }
+.t-horn .fhorn-art { overflow: visible; } .t-horn { display: flex; flex-direction: column; align-items: center; touch-action: none; }
+.t-mid .t-horn { position: absolute; left: 50%; bottom: 0; z-index: 1; min-width: 88px; padding: 0 4px 3px; transform: translateX(calc(-50% + 5px)); animation: t-up .5s var(--spring) both; }
+.t-mid .t-horn .t-mid-n { margin-top: 1px; font-weight: 750; font-size: 15px; color: var(--cream); }
+@keyframes t-up { from { transform: translateX(calc(-50% + 5px)) translateY(34px) scale(.5); opacity: 0; } }
+.t-write { position: absolute; left: 50%; bottom: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; padding: 2px 5px; transform: translate(calc(-50% - 53px), -56px); transition: transform .45s var(--spring); }
+.t-write .fquill-art { transform: rotate(-9deg); transform-origin: 50% 90%; } .t-write .t-mid-n { margin-top: -3px; font-size: 13px; }
+.t-write.is-big { transform: translate(-50%, 0); min-width: 92px; padding-bottom: 3px; } .t-write.is-big .fquill-art { transform: none; } .t-write.is-big .t-mid-n { margin-top: 1px; font-size: 15px; font-weight: 750; color: var(--cream); }
+.t-write[data-down] .fquill-art { transform: rotate(9deg) translateY(3px); transition: transform .08s; }
+.t-mid[data-narrow] .t-write:not(.is-big) { transform: translate(calc(-50% - 37px), -60px); } .t-mid[data-narrow] .t-write:not(.is-big) .t-mid-n { display: none; }
+.f[data-wide] .t-write:not(.is-big) { transform: translate(calc(-50% - 78px), -4px); } .f[data-wide] .t-mid .t-horn { transform: translateX(calc(-50% + 10px)); } .f[data-wide] .t-write:not(.is-big) .t-mid-n { font-size: 14px; }
+
+/* While it listens, the ground swells up behind the horn, from below the row, and covers what else is said there. */
+.t-swell { --w: 100vw; position: absolute; left: 50%; bottom: 40px; z-index: -1; width: var(--w); height: 222px; margin-left: calc(var(--w) / -2); display: flex; justify-content: center; text-align: center; animation: t-swell .42s var(--spring) both; transform-origin: 50% 100%; pointer-events: none; } .f[data-wide] .t-swell { --w: 480px; }
+@keyframes t-swell { from { transform: scaleY(.1); } }
+.t-swell > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; transition: transform .07s linear; } .t-swell path { fill: var(--hill2); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; transition: fill .2s; }
+.t-swell[data-going] path { fill: #552344; }
+.t-swell-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 270px; padding-top: 34px; font-weight: 600; font-size: 16px; line-height: 1.3; color: var(--soft); text-wrap: balance; --ground: var(--hill2); } .t-swell-in b { font: 800 30px/1.1 var(--big); font-synthesis: none; color: var(--cream); } .t-swell-in > * { pointer-events: auto; }
+
+/* ── the talk hill ────────────────────────────────────────────────────── */
+/* A hill that sinks is for a moment too short for where it stands: the same earth goes on under it. */
+.fhill:not([data-lay="wall"]) .t-hill { box-shadow: 0 48vh 0 140px var(--hill); }
+.fhill-in.t-hill { padding-block: 0; } .fhill[data-lay="wall"] .fhill-in.t-hill { padding: 0 40px 0 44px; }
+.t-col { display: flex; flex-direction: column; min-height: 236px; box-sizing: content-box; }
+.t-head { flex: none; text-align: center; padding: 13px 0 8px; } .f[data-wide] .t-head { padding-top: 0; }
+.t-head h1 { display: inline; margin: 0; font: 600 15.5px/1.4 var(--say); color: var(--quiet); overflow-wrap: anywhere; } .t-head h1 b { font-weight: 750; color: var(--cream); }
+.t-older { margin-left: 12px; } .t-older .mw-gold { font-size: 15.5px; }
+.t-notes { list-style: none; margin: 3px 0 0; padding: 0; display: grid; gap: 5px; justify-items: center; }
+.t-notes li { max-width: 23em; font: 550 15.5px/1.34 var(--say); color: #f3e6ff; text-wrap: balance; } .t-notes .mw-gold { font-weight: 700; }
+
+.t-view { position: relative; flex: 1; min-height: 150px; margin: 0 -22px; } .f[data-wide] .t-view { margin: 0 -14px; }
+.t-thread { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 22px; transition: opacity .2s; --up-fade: 0px; --down-fade: 0px;
+  -webkit-mask-image: linear-gradient(transparent, #000 var(--up-fade), #000 calc(100% - var(--down-fade)), transparent calc(100% - var(--gone, 0px))); mask-image: linear-gradient(transparent, #000 var(--up-fade), #000 calc(100% - var(--down-fade)), transparent calc(100% - var(--gone, 0px))); }
+/* Under "Latest" nothing is to be read. */
+.t-view[data-away] .t-thread { --down-fade: 74px; --gone: 36px; }
+.f[data-wide] .t-thread { padding: 0 14px; } .t-thread::-webkit-scrollbar { display: none; } .t-thread[data-up] { --up-fade: 26px; } .t-thread[data-down] { --down-fade: 30px; } .t-thread:focus { outline: none; } .t-thread:focus-visible { outline: 3px solid var(--cream); outline-offset: -4px; box-shadow: none; }
+.t-col[data-stage] .t-thread { opacity: 0; }
+.t-now { min-height: 100%; } .t-now-in { padding: 2px 0 10px; text-align: center; }
+
+/* what was asked: small, in marks, over the answer */
+.t-ask { margin: 0 auto 7px; max-width: 25em; font: 600 16.5px/1.34 var(--say); color: var(--quiet); overflow-wrap: anywhere; text-wrap: balance; animation: t-come .3s var(--spring) both; } .t-ask > span:not(.mw-sr)::before { content: open-quote; } .t-ask > span:not(.mw-sr)::after { content: close-quote; }
+/* A long question is shown by its beginning: what matters here is the answer under it. All of it stands in what was said before. */ .t-ask[data-long] > span:not(.mw-sr) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+@keyframes t-come { from { opacity: 0; transform: translateY(12px); } }
+
+/* the answer: its first sentence comes up out of the hill, the rest is read */
+.t-answer { position: relative; } .t-answer + .t-answer, .t-answer + .t-line, .t-line + .t-answer { margin-top: 14px; }
+.t-answer .mw-say { margin-inline: auto; overflow-wrap: anywhere; } .t-answer[data-slow] .mw-w { animation-delay: 0s; animation-duration: .42s; } .t-answer[data-slow] .mw-say { text-wrap: wrap; }
+/* what is to be read comes when the big sentence has been said */
+.t-answer[data-came]:not([data-slow]) .t-rest { animation: t-rest .34s ease-out calc(var(--n, 0) * 38ms + 160ms) both; } @keyframes t-rest { from { opacity: 0; transform: translateY(8px); } }
+.t-rest { margin: 9px auto 0; max-width: 33em; font-size: 17px; line-height: 1.42; color: var(--soft); text-wrap: pretty; overflow-wrap: anywhere; } .t-rest p { margin: 0; } .t-rest p + p { margin-top: .55em; } .t-rest b { font-weight: 750; color: var(--on); }
+.t-rest[data-short] { text-wrap: balance; } .t-answer[data-read] .t-rest { font-size: 18.5px; color: var(--on); }
+.t-rest [data-item] { position: relative; padding-inline-start: 1.25em; text-align: start; } .t-rest [data-item]::before { content: ""; position: absolute; inset-inline-start: .2em; top: .56em; width: .42em; height: .42em; border-radius: 56% 44% 60% 40%; background: var(--gold); box-shadow: 0 0 0 1.6px var(--ink); }
+.t-small { display: none; gap: 14px; align-items: baseline; justify-content: center; margin-top: 4px; font: 600 14.5px/1.4 var(--say); color: var(--quiet); } .t-small .mw-gold { font-size: 14.5px; }
+[data-open] > .t-small, :is(.t-answer, .t-line):focus-within > .t-small { display: flex; }
+.t-answer .mw-why { margin-top: 8px; } .t-do .mw-gold { font-weight: 700; }
+.t-do { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 22px; margin: 12px 0 0; }
+
+/* he thinks: three stones turned over, one after the other */
+.t-thinks { padding: 10px 0; } .t-thinks svg { display: block; width: 86px; margin: 0 auto; overflow: visible; } .t-thinks path { transform-box: fill-box; transform-origin: 50% 50%; animation: t-think 1.15s ease-in-out infinite; } .t-thinks path:nth-child(2) { animation-delay: .16s; } .t-thinks path:nth-child(3) { animation-delay: .32s; }
+@keyframes t-think { 0%, 55%, 100% { transform: none; } 24% { transform: translateY(-11px) rotate(24deg); } }
+.t-thinks p { margin: 10px 0 0; color: var(--quiet); }
+
+/* older lines */
+.t-day { margin: 14px 0 6px; font: 650 14.5px/1.4 var(--say); color: var(--quiet); text-align: center; } .t-past { max-width: 33em; margin: 0 auto 20px; text-align: center; }
+.t-line { margin: 0; font: 500 16px/1.38 var(--say); color: var(--soft); overflow-wrap: anywhere; cursor: default; } .t-line p { margin: 0; } .t-line p + p { margin-top: .35em; } .t-line + .t-line { margin-top: 7px; } .t-yours { color: var(--quiet); font-weight: 600; } .t-yours p:first-of-type::before { content: open-quote; } .t-yours p:last-of-type::after { content: close-quote; }
+.t-did { font-size: 15.5px; } .t-when { color: var(--quiet); }
+
+.t-phrases { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; margin: 18px 0 0; padding: 0; } .t-phrases .mw-gold { font-size: 17px; } .t-phrases-more { flex-basis: 100%; } .t-phrases-more .mw-gold { font-size: 15.5px; }
+.t-latest { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 3px 12px; }
+
+/* a clean hill, and what can be asked */
+.t-clean { text-align: center; padding-top: 14px; } .t-clean .mw-say { margin-inline: auto; } .t-clean .mw-why { margin: 8px auto 0; }
+.t-ideas { text-align: center; padding-bottom: 8px; } .t-ideas section { margin-top: 14px; } .t-ideas h2 { margin: 0; font: 800 calc(24px / var(--big-k)) / 1.1 var(--big); color: var(--cream); } .t-ideas ul { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px 20px; } .t-ideas .mw-gold { font-size: 16.5px; } .t-ideas-how { margin: 8px auto 0; max-width: 24em; font-size: 15px; color: var(--quiet); text-wrap: balance; }
+
+/* being heard */
+.t-stage { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; padding: 2px 22px 0; text-align: center; } .t-stage .mw-say { margin-inline: auto; } .t-stage .mw-why { margin: 9px auto 0; max-width: 24em; text-wrap: balance; } .t-stage-do { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; margin-top: 14px; }
+.t-stage[data-going] .mw-say { color: var(--rose); }
+
+/* ── the line and the horn at the foot ────────────────────────────────── */
+/* On a tablet it stays under the words, and is no longer than they are. */
+.t-dock { --aside: max(0px, 50vw - 320px); position: absolute; left: 0; right: 0; bottom: var(--row); z-index: 5; display: flex; align-items: flex-end; gap: 6px; padding: 0 calc(14px + var(--aside)) 4px calc(22px + var(--aside)); animation: t-dock .25s ease-out both; pointer-events: none; } .t-dock > * { pointer-events: auto; }
+@keyframes t-dock { from { opacity: 0; } }
+.t-dock::before { content: ""; position: absolute; inset: -16px 0 -18px; z-index: -1; background: linear-gradient(transparent, var(--hill) 20px); }
+.t-dock-line { flex: 1; min-width: 0; transition: opacity .15s; } .t-dock-line .mw-ink-text { -webkit-mask-image: linear-gradient(transparent 1px, #000 13px, #000 calc(100% - 13px), transparent calc(100% - 4px)); mask-image: linear-gradient(transparent 1px, #000 13px, #000 calc(100% - 13px), transparent calc(100% - 4px)); } .t-dock[data-open] .t-dock-line { opacity: 0; }
+.t-dock-hears { position: absolute; left: calc(22px + var(--aside)); right: calc(100px + var(--aside)); bottom: 7px; } .t-dock-hears p { margin: 0 0 -6px; font: 650 16px/1.25 var(--say); color: var(--soft); text-wrap: balance; } .t-dock-hears svg { display: block; width: 100%; height: 58px; overflow: visible; } .t-dock-hears path { fill: none; stroke: var(--gold); stroke-width: 3.8; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.f[data-wide] .t-dock-hears { left: 44px; right: 142px; bottom: 28px; }
+.t-dock .t-dock-horn { flex: none; min-width: 72px; min-height: 60px; margin: 0 0 6px; animation: t-horn-in .34s var(--spring) both; } /* The pen stands where the first letter will. */ .t-dock-line .mw-ink-text:focus::placeholder { text-indent: 34px; } .t-dock-line .mw-ink-text:placeholder-shown { white-space: nowrap; }
+@keyframes t-horn-in { from { transform: scale(.4) rotate(14deg); opacity: 0; } }
+.f[data-wide] .t-dock { left: auto; bottom: 0; width: var(--wall); padding: 0 36px 26px 44px; } .f[data-wide] .t-dock::before { left: 26px; }
+html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
+
+/* ── a phone lying on its side: what was said on the left, who says it, the line and the horn on the right ── */
+.fhill-in.t-side { --say-l: 31px; --say-m: 28px; --say-s: 24px; max-width: none; padding-inline: max(34px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); } .t-side .t-col { position: relative; min-height: 0; } .t-side .t-view { min-height: 0; } .t-side .t-now-in { padding-bottom: 0; }
+.t-beside .t-col { padding-inline-end: 304px; } .t-beside .t-head { position: absolute; right: 0; top: 14px; width: 290px; } .t-side:not(.t-beside) .t-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .t-dock[data-beside] { left: auto; width: 318px; right: max(6px, calc(env(safe-area-inset-right, 0px) - 14px)); padding: 0 12px 2px; } .t-dock[data-beside]::before { display: none; } .t-dock[data-beside] .t-dock-hears { left: 12px; right: 92px; }
+/* The question takes the whole width, and its two answers stand beside it, so that all of it is seen at once. */
+.t-side .t-card { margin: 12px 0 0; } .t-side .t-card .mw-paper { max-width: 780px; } .t-side .t-card .mw-paper-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 22px; padding-block: 9px 13px; } .t-side .t-card .t-which:not(:has(.mw-address)) { display: flex; flex-wrap: wrap; gap: 0 16px; } .t-side .t-card .t-fine { margin-top: 4px; } .t-side .t-card .mw-paper-in > :not(.mw-art) { grid-column: 1; } .t-side .t-card .mw-paper-in > .mw-yes-two { grid-column: 2; grid-row: 1 / span 9; width: 158px; grid-template-columns: 1fr; gap: 4px; align-self: start; margin: 0; /* both answers stay in sight while the words beside them are read to their end */ position: sticky; top: 10px; }
+
+/* ── the one yes card and its receipt ─────────────────────────────────── */
+.t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 100px 0 calc(var(--row) + 14px); } .f[data-wide] .t-card { scroll-margin: 90px 0 30px; } .t-card b { font-weight: 750; } .t-card :is(.mw-yes-lines p, .mw-yes-warn, .mw-yes-dead) { text-wrap: pretty; }
+/* Both answers side by side, also where the paper is a few pixels too narrow for it. And the upper edge of a paper is not faded: it would look dirty. */
+.t-card .mw-yes-two { margin-inline: -6px; } /* a bow grows no wider than its words, so on a wide paper the plank beside it does not either: neither answer is the bigger one */ @media (min-width: 300px) { .t-card .mw-yes-two { grid-template-columns: repeat(2, minmax(0, 172px)); } } .t-thread[data-up]:has(.t-card) { --up-fade: 7px; }
+.t-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; margin: 14px 0 6px; }
+.t-which, .t-which > span, .t-much, .t-much > span, .t-was, .t-was > span { display: block; } .t-which > span + span { margin-top: 1px; }
+/* Two things with a dot between them, and no dot where the second one begins a line of its own: there it falls outside. */
+.t-which .t-which-id { display: flex; flex-wrap: wrap; overflow-x: clip; } .t-which-id > span { padding-inline-end: .86em; } .t-which-id > span + span { position: relative; margin-inline-start: -.86em; padding-inline: .86em 0; } .t-which-id > span + span::before { content: "·"; position: absolute; inset-inline-start: .3em; }
+.t-which-id > span { white-space: nowrap; } .t-which .mw-address, .t-receipt .mw-address { margin: 4px 0 6px; }
+.t-much-pick { margin: 5px 0 6px; } .t-much-pick .mw-gold { margin-inline-end: 20px; } .t-card .t-much-pick .mw-gold[aria-current] .mw-dots { background: linear-gradient(var(--gold), var(--gold)) 0 .16em/100% 1.08em no-repeat; box-shadow: 0 0; padding: 0 .28em; margin: 0 -.28em; border-radius: .3em .5em .34em .46em; }
+.t-another { margin: 17px 0 0; scroll-margin: 40px 0 38px; } /* what the figure is in stands under the line: over it the pen would lie on the word */ .t-another .mw-quill { display: flex; flex-direction: column; } .t-another .mw-quill-l { order: 1; margin-top: 3px; } .t-another .mw-quill-u { order: 2; } .t-fine { display: block; margin-top: 8px; font-size: 15.5px; line-height: 1.34; color: var(--soft); } .t-away { display: block; margin-top: 7px; }
+.t-was > span { margin-bottom: 5px; } .t-was-what { display: block; font-size: 15px; line-height: 1.25; color: var(--quiet); font-weight: 650; } .t-was-now { color: var(--soft); } .t-was i { font-style: normal; color: var(--quiet); } .t-card .t-was b { font-weight: 800; font-size: 1.1em; }
+/* What became of an order: what was asked small, what came of it big, and under it when, the proof, and a way on. */
+.t-receipt { margin: 4px 0; } .t-receipt[data-is="practice"] .mw-receipt-mark { display: none; } .t-receipt .mw-receipt-t:empty { display: none; } .t-receipt .mw-receipt-line:not([data-last]) { padding-bottom: 0; font-size: 15.5px; }
+.t-receipt .mw-receipt-line[data-last] { align-items: center; padding-top: 2px; } .t-receipt .mw-receipt-line[data-last] .mw-receipt-mark { order: -1; margin: 0; width: 30px; height: 30px; }
+.t-told { font: 800 calc(26px / var(--big-k))/1.12 var(--big); font-synthesis: none; overflow-wrap: anywhere; }
+.t-told-why { margin: 4px 0 0; font-weight: 550; font-size: 16.5px; line-height: 1.36; color: var(--soft); }
+.t-receipt-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; font-size: 15.5px; color: var(--quiet); }
+
+.f[data-calm] :is(.t-ask, .t-dock, .t-horn, .t-swell) { animation: none; } html[data-calm] :is(.t-thinks path, .t-ask, .t-dock, .t-dock-horn, .t-swell, .t-mid .t-horn), html[data-calm] .t-answer[data-came] .t-rest { animation: none; }
+@media (prefers-reduced-motion: reduce) { .t-thinks path, .t-ask, .t-dock, .t-dock .t-dock-horn, .t-swell, .t-mid .t-horn, .t-answer[data-came] .t-rest { animation: none !important; } }

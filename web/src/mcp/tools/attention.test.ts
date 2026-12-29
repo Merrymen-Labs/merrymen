@@ -266,7 +266,7 @@ test("the owner's own breaker contract is told as what it is: it stops the sells
   event(d, ACCOUNT_A, LOSS_STOP, NOW - 2 * HOUR);
   for (let at = NOW - HOUR; at <= NOW - 60; at += 240) event(d, ACCOUNT_A, BREAKER, at);
   const item = only(await ask(), "breaker");
-  assert.match(item.detail, /^The breaker contract set in Settings has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract\.$/);
+  assert.match(item.detail, /^The breaker contract set in Settings → For experts has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract\.$/);
   assert.equal(item.started_at, new Date((NOW - HOUR) * 1000).toISOString());
   assert.doesNotMatch(item.detail, /never blocked/);
 });

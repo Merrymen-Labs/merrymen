@@ -16,6 +16,7 @@ import {
   RECEIPT_MARGIN_BLOCKS,
   RECEIPT_MAX_WINDOW_BLOCKS,
   receiptFloorAfter,
+  receiptsFrom,
   receiptWindow,
   settlementDelta,
   STRANDED_RESOLVE_WINDOW_SEC,
@@ -173,6 +174,15 @@ describe("RULE 4 — a receipt before an opinion: where to look, and what counts
     assert.equal(floor, 9_950n + RECEIPT_FLOOR_SKEW_BLOCKS);
     const w = receiptWindow({ baselineHead: 10_000n, floor, head: 10_150n });
     assert.deepEqual(w, { fromBlock: floor + 1n, toBlock: 10_150n });
+  });
+
+  it("the next worker's window starts where this one's would, and nowhere while either of the two is not known", () => {
+    const floor = receiptFloorAfter(null, 9_950n)!;
+    assert.equal(receiptsFrom({ baselineHead: 10_000n, floor }), floor + 1n);
+    assert.equal(receiptsFrom({ baselineHead: 50_000n, floor }), 50_001n - RECEIPT_MARGIN_BLOCKS);
+    assert.equal(receiptsFrom({ baselineHead: 9_950n, floor }), floor + 1n, "a look that booked by inference: above its own head");
+    assert.equal(receiptsFrom({ baselineHead: null, floor }), null);
+    assert.equal(receiptsFrom({ baselineHead: 10_000n, floor: null }), null);
   });
 
   it("no window without a head, a floor or a baseline head — and none that is empty or wider than one look reads", () => {

@@ -250,6 +250,8 @@ export interface EnergyPlan {
   entries: { used: number | null; allowed: number; left: number | null; open: boolean };
   /** Today's owner notice has already been sent. */
   told: boolean;
+  /** Only while the agent rests because nobody has paid for it (plan/gate.ts): the plan as its own energy makes it. */
+  awake?: EnergyPlan;
 }
 
 /** Nothing limited, nothing counted — the plan whenever the switch is off. */
@@ -322,6 +324,8 @@ export function energyPlan(i: {
  * counted. Exits never claim, so this can hold no door shut.
  */
 export function claimCap(plan: EnergyPlan, field: "reviews" | "entries", nowSec: number): number | null {
+  // AT REST (plan/gate.ts): no new trade, and a look at what is held as the agent's own energy has it.
+  if (plan.awake) return field === "entries" ? 0 : plan.awake.mode === "enforce" ? claimCap(plan.awake, field, nowSec) : null;
   if (!plan.throttled) return null;
   if (plan.mode !== "enforce") return Number.MAX_SAFE_INTEGER;
   if (plan[field].used === null) return 0;

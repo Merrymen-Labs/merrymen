@@ -32,10 +32,15 @@ import { getSettingsStore } from "@merrymen/settings-store";
 import { sharedRead } from "@/lib/read-discoveries";
 import { usd } from "@/lib/format";
 import { snipeEnergyAnswer } from "@/lib/energy-reserve";
+import { steadyPace } from "@/lib/pace";
+import { SLOW_ORDER } from "@/lib/pace-words";
 import { walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Each looks through every coin there is. A card looks its coin up once when it opens and once more at the yes, so thirty is ten coins and more. */
+const pace = steadyPace({ owner: 30, words: SLOW_ORDER });
 
 /** What a settings-stored custom token looks like once it has been validated. */
 interface CustomToken {
@@ -112,6 +117,8 @@ export async function POST(req: Request) {
   if (isHostedMode() && !tenant) {
     return NextResponse.json({ error: "sign in first" }, { status: 401 });
   }
+  const slow = pace(req, tenant);
+  if (slow) return slow;
 
   let body: { query?: unknown; usdgAmount?: unknown; owner?: unknown };
   try {

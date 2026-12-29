@@ -1,0 +1,165 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   PAGES OUTSIDE THE APP. The kit's look (world.css) with a standing evening above it, or beside it on a wide window.
+   Every name begins with `o-`. Nothing here needs code: what moves is moved by these lines, and stands still for
+   whoever asked for less motion.
+   ═══════════════════════════════════════════════════════════════════════════ */
+html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
+.o{--air:#1c1240;--wall:0px;position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:100svh;background:var(--hill)}
+.o-main{position:relative;display:flex;flex-direction:column;min-height:100vh;min-height:100svh}
+
+/* ── the evening, and its sky ─────────────────────────────────────────── */
+/* Whatever the words on the hill leave is evening, and the sky is painted for exactly that. */
+.o-air{position:relative;flex:1 0 auto;display:flex;flex-direction:column}
+.o-sky{position:absolute;inset:0;overflow:hidden}
+.o .fsky{position:absolute;inset:0;overflow:hidden;background:#33347f;contain:strict}
+.o .fsky-bands{position:absolute;left:-4%;top:0;width:108%;height:100%}
+.o .fsky-stars{position:absolute;left:0;top:0;width:100%;height:59%;fill:none;stroke:#fff6e6;stroke-linecap:round}
+.o .fsky-stars:is(.s1,.s2,.s3){animation:o-star 5s ease-in-out infinite}.o .fsky-stars.s2{animation-delay:-1.667s}.o .fsky-stars.s3{animation-delay:-3.333s}
+@keyframes o-star{50%{opacity:0}}
+.o .fsky-sun{position:absolute;left:64%;top:55%;width:min(47vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 45%,#ffcf8a 0 30%,#ffab62 66%,#ff9f5e 100%);box-shadow:0 0 0 22px #ffb26b2e,0 0 0 52px #ffb26b1f,0 0 130px 60px #ff9f5e55;animation:o-sun 9s ease-in-out infinite}
+@keyframes o-sun{50%{box-shadow:0 0 0 27px #ffb26b2e,0 0 0 60px #ffb26b1f,0 0 150px 66px #ff9f5e60}}
+.o .fsky-cloud{position:absolute;fill:#8d6bb4;opacity:.82;animation:o-drift 200s linear infinite}
+.o .fsky-cloud.c0{width:190px;left:68%;top:6%}.o .fsky-cloud.c1{width:110px;left:4%;top:22%;animation-duration:260s}.o .fsky-cloud.c2{width:150px;left:78%;top:31%;fill:#d77a9d;opacity:.7;animation-duration:230s}
+.o .fsky-cloud.d0{width:250px;left:-14%;top:38%;fill:#e08f98;opacity:.62;animation-duration:300s}.o .fsky-cloud.d1{width:90px;left:40%;top:4%;fill:#5a4a9c;animation-duration:340s}
+@keyframes o-drift{from{transform:translateX(-24vw)}to{transform:translateX(24vw)}}
+
+/* ── the mark, and what kind of page this is ──────────────────────────── */
+.o-top{position:absolute;z-index:6;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;justify-content:space-between;gap:4px 16px;pointer-events:none}.o-top>*{pointer-events:auto}
+.o-about{font:600 14.5px/1.15 var(--say);color:var(--soft);text-align:right;text-wrap:balance;-webkit-text-stroke:4px var(--air);paint-order:stroke fill}
+.o-mark{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--num);text-decoration:none;font:700 19px/1 var(--say);-webkit-text-stroke:5px var(--air);paint-order:stroke fill}.o-mark b{font-weight:700}
+
+/* ── the page's own name, in the sky ──────────────────────────────────── */
+.o-head{position:relative;z-index:1;padding:calc(66px + env(safe-area-inset-top,0px)) min(18px,4.6vw) 0;text-align:center}
+.o-title{margin:0;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:clamp(18px,calc(var(--f)*1vw/var(--big-k)),92px);line-height:.9;letter-spacing:-.012em;color:var(--num);text-wrap:balance;overflow-wrap:break-word;text-shadow:.011em .007em 0 var(--edge),.022em .014em 0 var(--edge),.033em .021em 0 var(--edge),.044em .028em 0 var(--edge),.055em .035em 0 var(--edge)}
+.o-first{margin:0 0 7px;font-size:16px;line-height:1.25;color:var(--num)}
+
+/* ── the country ──────────────────────────────────────────────────────── */
+/* The hill is as low as its words allow, and the country fills what is left above it, as in the app. */
+.o-land{position:relative;z-index:2;flex:1 0 auto;min-height:79vw;margin-top:-20vw;container-type:size;pointer-events:none;user-select:none;-webkit-user-select:none}
+.o-box{position:absolute;left:50%;bottom:0;width:100%;width:clamp(100cqw,126.2cqh,600px);aspect-ratio:530/420;transform:translateX(-50%)}
+.o-ground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* A film is a strip of drawings. The window over it is one drawing wide, and the strip jumps along behind it. */
+.o-film,.o-lamp{position:absolute;left:var(--sx);top:var(--sy);width:var(--sw);height:var(--sh)}.o-film{overflow:hidden}
+.o-film img{position:absolute;left:0;top:0;width:calc(var(--n)*100%);max-width:none;height:100%;animation:o-film calc(var(--n)*var(--beat,.11s)) steps(var(--n),jump-none) infinite alternate;will-change:transform}
+@keyframes o-film{to{transform:translateX(calc(-100% + 100%/var(--n)))}}
+.o-fire{--beat:.085s}
+.o-glow{position:absolute;left:calc(var(--sx) - var(--sw)*.9);top:calc(var(--sy) - var(--sh)*.5);width:calc(var(--sw)*2.8);height:calc(var(--sh)*2.1);background:radial-gradient(closest-side,#ffb04a4d,#ff8a3c00);animation:o-glow 1.7s ease-in-out infinite}
+@keyframes o-glow{40%{opacity:.55;transform:scale(.94)}70%{opacity:.9}}
+/* the shine of a lantern in somebody's hand */
+.o-lamp::before{content:"";position:absolute;left:var(--bx);top:var(--by);height:84%;aspect-ratio:1;translate:-50% -50%;background:radial-gradient(closest-side,#ffd98ad9,#ffb05e80 28%,#ff94502e 62%,#ff8c5a00);mix-blend-mode:screen;animation:o-glow 2.1s ease-in-out infinite}
+.o-who[data-who=asleep]{--beat:.24s}.o-who:is([data-who=think],[data-who=fold],[data-who=listen],[data-who=holdout],[data-who=lantern]){--beat:.19s}.o-who[data-who=wave]{--beat:.05s}.o-who[data-who=peer]{--beat:.15s}
+/* his shadow lies on the path, away from the sun */
+.o-shade{position:absolute;left:50%;top:97%;width:30%;height:6.4%;transform:translate(-30%,-60%) skewX(-38deg);background:radial-gradient(closest-side,#5a2a5899 30%,#5a2a5800);border-radius:50%}
+.o-petal{position:absolute;top:-34%;width:calc(8px*var(--s));height:calc(6px*var(--s));background:var(--c);border-radius:70% 20% 70% 30%;opacity:.9;animation:o-petal var(--t) linear var(--d) infinite}
+@keyframes o-petal{from{transform:translate(9vw,0) rotate(var(--r))}to{transform:translate(-30vw,min(118vw,640px)) rotate(calc(var(--r) - 760deg))}}
+.o-fly{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 7px 3px #ffc93c88;animation:o-fly var(--t) ease-in-out var(--d) infinite}
+@keyframes o-fly{0%,100%{opacity:0;transform:none}30%{opacity:1}50%{transform:translate(13px,-15px)}72%{opacity:.9}}
+
+/* ── the hill ─────────────────────────────────────────────────────────── */
+.o-hill{position:relative;z-index:3;flex:0 0 auto;display:flex;flex-direction:column;margin-top:-13px;background:var(--hill)}
+.o-turf{position:absolute;left:0;bottom:calc(100% - 26px);width:100%;height:80px;overflow:visible}
+.o-blades{transform-box:fill-box;transform-origin:50% 100%;animation:o-sway 4.6s ease-in-out infinite}.o-blades.b1{animation-duration:3.7s;animation-delay:-1.3s}.o-blades.b2{animation-duration:5.4s;animation-delay:-2.2s}
+@keyframes o-sway{0%,100%{transform:skewX(3.4deg)}50%{transform:skewX(-7deg)}}
+.o-wall{display:none}
+.o-in{position:relative;flex:1;width:100%;max-width:640px;margin:0 auto;padding:20px 22px 34px}
+.o-earth{display:block;flex:none;width:100%;height:calc(62px + env(safe-area-inset-bottom,0px));margin-top:-6px}
+.o-foot{margin-top:34px;color:var(--quiet);font-size:16px;line-height:1.4}.o-foot p{margin:0 0 .5em}.o-foot :where(a){color:var(--aside);white-space:nowrap}
+
+/* ── what stands on the hill ──────────────────────────────────────────── */
+.o-acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;margin-top:20px}.o-acts+*{margin-top:26px}
+/* a bow stands in the middle, and so does whatever may be done instead */
+.o-acts:has(.mw-bow){justify-content:center}
+.o-form{margin:22px 0 24px}
+/* signing in: two boards, and under them what is happening right now */
+.o-sign{margin:0 0 8px}.o-sign .o-acts{margin-top:14px;gap:16px 18px}.o-sign .o-acts+*{margin-top:16px}.o-sign-line{color:var(--quiet);font-size:16px;line-height:1.4}.o-sign>.mw-aside-box{margin-left:-14px}.o-sign+.mw-paper{margin-top:26px}
+.o-quiet{color:var(--quiet)}
+/* somebody else's button that is only a second choice here */
+.o .o-out{padding-inline:2px;text-decoration:underline wavy 1.7px;text-underline-offset:6px}.o .o-out:disabled{color:var(--quiet);cursor:default}
+/* who is signed in, and the way to be somebody else */
+.o-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px}.o-line+*{margin-top:12px}
+.o-in code:not([class]){font-weight:700}
+.o-in :is(.mw-paper,.mw-note){max-width:600px;margin-inline:0}.o-in>*+.mw-paper,.o-in>*+.mw-note,.o-part>.mw-note{margin-top:20px}.o-in .mw-paper+p{margin-top:20px}
+/* an amount may have eighteen digits behind the point, and all of them are shown */
+.o-in .mw-row-n{white-space:normal;overflow-wrap:anywhere}
+.o-part{margin-top:34px}.o-part>:last-child{margin-bottom:0}
+/* what is written on a paper: things by their drawings, changes one under the other, words somebody wants to post */
+.o-in .mw-paper .o-thing :is(dt,.o-thing-t){color:var(--ink)}.o-in .mw-paper .mw-note{margin:12px -4px 20px}.o-in .mw-paper .o-quiet{font-size:16px;line-height:1.36}.o-in .mw-paper .o-small{margin:22px 0 0;font-size:15px}
+.o-kind{display:inline-block}.o-kind::first-letter{text-transform:uppercase}.o-in .mw-paper .mw-tag{margin:0 0 9px}
+.o-in .mw-paper .mw-rows{margin:10px 0 18px}
+.o-pairs{margin:2px 0 14px 30px}.o-pairs>div{display:flex;flex-wrap:wrap;gap:0 10px;margin:0 0 7px}.o-pairs dt{color:var(--quiet)}.o-pairs dt::after{content:":"}.o-pairs dd{margin:0;min-width:0;font-weight:650;overflow-wrap:anywhere}
+.o-post{margin:14px 0 18px;font-weight:600;font-size:19px;line-height:1.36;white-space:pre-wrap;overflow-wrap:anywhere}
+/* a board that is only a link: it is drawn without any code */
+.o .o-board{display:inline-flex;align-items:center;gap:10px;min-height:50px;margin:0 0 8px;padding:9px 20px 10px;border:3.2px solid var(--ink);border-radius:5px 12px 6px 10px/9px 5px 11px 6px;background:#fff1d6;box-shadow:0 8px 0 -3.2px #c98f55,0 8px 0 0 var(--ink);color:var(--ink);font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.1;text-decoration:none;transition:transform .4s var(--spring)}.o .o-board-s{min-height:44px;padding:6px 15px 7px;font-size:calc(19px/var(--big-k))}
+.o .o-board:active{transform:translateY(5px) rotate(-.8deg);transition-duration:.06s}@media(hover:hover){.o .o-board:hover{background:var(--gold)}}
+/* ways to do one thing: a name that opens, a line drawn by hand under each */
+.o-ways{margin:6px 0 0;padding:0;list-style:none}.o-way{scroll-margin-top:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 8'%3E%3Cpath d='M-4 4C30 1.8 70 6 120 4S200 2 244 4' fill='none' stroke='%236b4296' stroke-width='3'/%3E%3C/svg%3E") 0 100%/240px 8px repeat-x}
+.o-way summary{min-height:56px}.o-way summary h3{margin:0;font-size:calc(23px/var(--big-k));color:var(--num)}.o-way-in{padding:0 0 18px 30px}.o-way-in>:last-child{margin-bottom:0}.o-more{margin-top:8px}
+.o-command{margin:0 0 18px}.o-command pre{margin:0 0 6px}.o-copy{display:inline-flex;align-items:center;gap:8px;min-height:32px}.o-copy-note{display:block;margin-top:4px;color:var(--soft);font-size:16px}
+.o-steps{margin:22px 0 18px}.o-steps li{margin:0 0 9px;padding-left:4px}.o-steps li::marker{color:var(--gold);font-family:var(--big);font-weight:800}
+.o .o-file{font-size:calc(21px/var(--big-k));overflow-wrap:anywhere}.o-in>section+.o-quiet{margin-top:24px}.o-in>.o-part:first-child{margin-top:0}.o-in .mw-quill+.mw-quill{margin-top:14px}/* until its script has placed it, the feather lies where the line ends */.o .mw-pen:not([style]){left:calc(100% - 34px);transform:rotate(13deg)}.o .o-sums .mw-quill{margin-top:0}
+.o-address{display:block;margin:0 0 9px;font-size:21px;font-weight:700;user-select:all;-webkit-user-select:all}
+.o-robots{color:var(--quiet);font-size:16px}.o-robots h2{font-size:calc(20px/var(--big-k))}.o-in li{overflow-wrap:anywhere}
+/* a line to write on, for what must go in letter by letter: no keyboard corrects it */
+.o-write{margin:14px 0 10px}.o-write label{display:block;margin:14px 0 0;font-weight:650}.o .o-write input{display:block;width:100%;max-width:440px}.o-write>.mw-bow-box,.o-write>.o-acts{margin-top:22px}.o-wait{min-height:1.4em}.o-wait:empty{margin:0}
+.o-acts.o-acts-row{justify-content:flex-start;margin-top:10px;gap:10px 22px}.o-asked{margin-top:16px;scroll-margin:24px}.o-asked:focus{outline:none;box-shadow:none}.o-after{margin-top:34px}.o-in .mw-trouble+*{margin-top:26px}.o-first{text-wrap:balance}.o-in .mw-row code{overflow-wrap:anywhere}.o-in .mw-row-t code{font-size:17px}.o-in>.mw-note+*{margin-top:20px}.o-in .mw-note+p{margin-top:18px}.o-in .mw-rows+.o-quiet{margin-top:20px}.o-in>p+section>h2:first-child{margin-top:26px}
+/* making an agent: the letter of an assistant, the face, one question at a time */
+.o-in .o-from{margin:0 0 2px;color:#5b4680;font-size:16px;font-weight:650}.o-in .o-prepared{margin-bottom:26px}.o-in .mw-stones{margin-bottom:20px}
+.o-facts{margin:16px 0 14px}.o-in .mw-paper .o-pairs dt{color:#5b4680}.o-in details>.o-facts{margin-left:0}
+.o-dress{display:flex;align-items:center;gap:10px 22px;margin:4px 0 14px}.o-dress>:first-child{flex:none}.o-ready{margin:0;min-width:0;text-wrap:balance;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(27px/var(--big-k));line-height:1.05;color:var(--num)}
+.o-sums{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 18px}.o-sums>*{flex:1 1 140px;max-width:220px}.o .o-sums .mw-quill-l{max-width:none;white-space:nowrap}.o .o-sums .mw-ink-text{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(38px/var(--big-k));line-height:1.1}
+.o-choices{margin:26px 0 22px;padding:0;border:0;min-width:0}.o .o-choice{display:flex;align-items:flex-start;gap:4px;margin:0;padding:11px 0 13px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 8'%3E%3Cpath d='M-4 4C30 1.8 70 6 120 4S200 2 244 4' fill='none' stroke='%236b4296' stroke-width='3'/%3E%3C/svg%3E") 0 100%/240px 8px repeat-x;cursor:pointer}.o-choice strong{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(22px/var(--big-k));line-height:1.15}.o-choice[data-on] strong{color:var(--gold)}.o-choice small{display:block;font-size:16px;line-height:1.36;color:var(--soft)}
+.o-picks{display:flex;flex-wrap:wrap;gap:0 9px;margin:0 0 16px}.o-picks .mw-touch{min-height:44px;min-width:44px}.o-picks .mw-tag{font-size:16px}
+.o-signing{margin-top:8px}.o .o-live{margin:28px 0 8px}.o-live .mw-bow-box{margin-top:6px}.o-qr{display:block;width:148px;margin:0 0 12px}.o-qr svg{display:block}
+/* boxes to tick, each with what it means under its name */
+.o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
+.o-own{display:block}
+.o-oops{color:var(--rose)}
+.o-may{margin-top:26px}
+/* a thing by its drawing: the drawing on the left, its name and what it is beside it */
+.o-things{margin:0 0 16px;padding:0;list-style:none}
+.o-thing{position:relative;min-height:54px;margin:0 0 20px;padding-left:64px}.o-thing-art{position:absolute;left:0;top:-3px}
+.o-thing :is(dt,.o-thing-t){display:block;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.12;margin:0 0 3px;color:var(--num)}.o-thing dd,.o-thing-b p{margin:0}.o-thing dt,.o-thing-t,.o-thing dd,.o-thing-b{overflow-wrap:anywhere}
+.o-thing-w{display:flex;align-items:center}
+/* what may reach your agent hangs on one string, one under the other */
+.o-strung{margin:22px 0 0;padding:0;list-style:none}.o-strung>li{position:relative;padding-bottom:18px}.o-strung .o-thing{margin:0}.o-strung .o-thing-b>*{margin:0 0 9px}
+.o-strung>li::before{content:"";position:absolute;left:15px;top:46px;bottom:2px;width:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='44' fill='none' stroke-linecap='round'%3E%3Cpath d='M4 -7L8 0C12 7 12 15 8 22C4 29 4 37 8 44L12 51' stroke='%23120f12' stroke-width='6.4'/%3E%3Cpath d='M4 -7L8 0C12 7 12 15 8 22C4 29 4 37 8 44L12 51' stroke='%23fff6e6' stroke-width='2.6'/%3E%3C/svg%3E") repeat-y 50% 0/16px 44px}
+.o-strung>li:last-child::before{bottom:34px}.o-strung .mw-yes{margin:12px 0 6px}
+.o-tags{display:flex;flex-wrap:wrap;gap:8px 9px;padding:0;list-style:none}.o-tags>li{max-width:100%}.o-tags .mw-tag{white-space:normal}.o-lately{margin:0;padding:0 0 0 18px;font-size:16px;color:var(--soft)}
+.o-token{display:block;margin:4px 0 8px;font-weight:700;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+
+/* the smallest windows, or a phone zoomed to twice the size: the corner's words take a line of their own */
+/* a phone whose owner reads everything at double size: narrower edges, so that no word is cut in two */
+@media(max-width:300px){.o-in{padding-inline:12px}.o-in .mw-paper-title{font-size:calc(20px/var(--big-k))}.o-in .mw-row-in{gap:8px}.o-in .mw-row-t{font-size:calc(19px/var(--big-k))}.o-top{flex-wrap:wrap;gap:0}.o-about{flex:1 0 100%;text-align:left;margin-top:-4px}.o:has(.o-about) .o-head{padding-top:calc(88px + env(safe-area-inset-top,0px))}}
+/* a tablet: the wide picture, not taller than half a window */
+@media(min-width:560px){
+  .o-land{margin-top:-4px;min-height:min(50vw,430px)}.o-box{width:100%;width:max(100cqw,148.4cqh);aspect-ratio:920/620}
+  .o-film,.o-lamp{left:var(--lx);top:var(--ly);width:var(--lw);height:var(--lh)}.o-glow{left:calc(var(--lx) - var(--lw)*.9);top:calc(var(--ly) - var(--lh)*.5);width:calc(var(--lw)*2.8);height:calc(var(--lh)*2.1)}
+  .o-shade{width:24%;height:4.6%;top:97.4%}
+  .o-title{font-size:clamp(44px,calc(var(--f)*.7vw/var(--big-k)),92px)}
+}
+/* with more room the two answers on a paper keep the size they have by themselves, instead of half the paper each */
+@media(min-width:560px){.o .mw-yes-two{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px 26px}.o .mw-yes-two>*{width:auto}.o .mw-yes-two>.mw-bow-box{flex:0 1 236px;min-width:176px}.o .mw-yes-two .mw-bow{min-width:100%}.o .mw-yes-two :is(.mw-plate,.mw-plate-in){width:auto;min-width:150px}}
+/* ── a wide window: the evening on the left, the page as a wall beside it ─ */
+@media(min-width:900px),(min-width:640px) and (max-height:500px){
+  .o{--wall:min(540px,42vw)}.o[data-long]{--wall:min(700px,52vw)}
+  .o-sky{position:fixed;height:auto;bottom:0;right:var(--wall)}.o .fsky-sun{left:66%;top:36%;width:min(26vw,330px)}
+  .o-head{position:fixed;z-index:3;left:0;top:0;right:var(--wall);padding:clamp(70px,12.5vh,132px) 5vw 0;text-align:left;pointer-events:none}
+  .o-title{font-size:clamp(36px,min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),calc(var(--c)*1vh/var(--big-k))),150px)}
+  .o-first{font-size:18px}
+  .o-land{position:fixed;left:0;right:var(--wall);bottom:0;top:0;min-height:0;margin:0;overflow:hidden}
+  .o-box{width:max(100%,calc(74vh*920/620))}
+  /* whoever stands there never grows into the words over them, however low the window is: their feet stay where they are */
+  .o-who,.o-lamp{--most:50vh;left:calc(var(--lx) + var(--lw)*.5);top:auto;bottom:calc(100% - var(--ly) - var(--lh));width:auto;height:min(var(--lh),var(--most));aspect-ratio:var(--a);transform:translateX(-50%)}
+  .o-hill{margin:0 0 0 auto;width:var(--wall);min-height:100vh}
+  .o-turf{display:none}.o-wall{display:block;position:fixed;top:-20px;right:calc(var(--wall) - 19px)}
+  .o-in{max-width:none;padding:clamp(40px,11vh,112px) clamp(26px,3.4vw,52px) 50px clamp(30px,3.6vw,56px)}.o[data-short] .o-in{display:flex;flex-direction:column;justify-content:center;padding-block:40px 12vh}
+  .o-top{position:fixed;left:26px;top:20px;right:calc(var(--wall) + 34px)}.o-mark{font-size:21px}.o-about{font-size:16px}
+  .o-petal{top:-10%}
+}
+/* less high than most: the name takes fewer lines, so that it ends above whoever stands there */
+@media(min-width:900px) and (max-height:800px){.o-title{font-size:clamp(34px,min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}}
+/* a phone on its side, or a window as low as one: here the name reaches down to the tree, so it gets an edge */
+@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),13.5vh);-webkit-text-stroke:6px var(--air);paint-order:stroke fill}.o-first{font-size:15px}.o-who,.o-lamp{--most:46vh}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
+@media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}html[data-calm] :is(.o-petal,.o-fly){display:none}
+html[data-calm] .o *,html[data-calm] .o *::before{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
+@media print{.o-sky,.o-land,.o-turf,.o-wall{display:none}}

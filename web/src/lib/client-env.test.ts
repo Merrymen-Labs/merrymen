@@ -44,9 +44,23 @@ const knownServerModules = new Set([
   // What signs a one-time challenge and a recovery ticket: node:crypto, read by
   // lib/auth and lib/recovery-ticket for the routes under app/api.
   path.join(SRC, "lib", "relay-secret.ts"),
+  // How often one caller may ask, for the routes under app/api: node:net and the
+  // session. What a page says about it is in lib/pace-words.ts.
+  path.join(SRC, "lib", "pace.ts"),
+  // Whether the house pays for a withdrawal, and how often: a server's table, for
+  // the relay, /api/grants and the chat. The browser asks the relay's own route.
+  path.join(SRC, "lib", "sponsored-withdrawal-store.ts"),
+  // Whose deposits, and Relay's key: the session and the grant store, for the
+  // routes under /api/deposits. The browser asks those routes.
+  path.join(SRC, "lib", "deposits-whose.ts"),
+  // Begins the coin list on a new server, for /api/health and /api/version.
+  path.join(SRC, "lib", "begin-list.ts"),
   // Async server-page wrapper: next/headers cookies and the hosted gate are
   // evaluated on the server before rendering the separate client children.
   path.join(SRC, "pilot", "PilotPage.tsx"),
+  // The app's layout, a server component: next/headers cookies. It tells the page
+  // whether this request came without a login, and hands over that one answer.
+  path.join(SRC, "app", "(app)", "layout.tsx"),
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {

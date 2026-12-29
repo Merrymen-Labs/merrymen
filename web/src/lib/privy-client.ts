@@ -1,10 +1,10 @@
 /**
- * IS PRIVY LOGIN ON, IN THE BROWSER'S OPINION? One answer, two readers.
+ * IS PRIVY LOGIN ON, IN THE BROWSER'S OPINION? One answer, for every reader.
  *
- * `Providers.tsx` decides whether to mount `PrivyProvider`, and
- * `HostedControls.tsx` decides whether to render "Continue with X". If those
- * two ever disagreed the failure is ugly and confusing: the button renders,
- * calls `usePrivy()`, and throws because no provider is above it.
+ * `Providers.tsx` decides whether to mount `PrivyProvider`, and every page that
+ * signs somebody in decides whether to offer email and X. If those ever
+ * disagreed, the boards would stand there with no service behind them and
+ * never become ready.
  *
  * THE FORMAT IS CHECKED, not just the presence. `PrivyProvider` validates the
  * app id at construction and THROWS — which, because every `(app)` route is

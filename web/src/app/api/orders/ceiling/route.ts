@@ -13,11 +13,10 @@
  * still applies the Perps wallet's own ceiling to every Perps order, where a
  * zero-sized exit never meets it.
  */
-import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
 import { tenantOf } from "@/lib/auth";
 import { ceilingFor } from "@/lib/order-ceiling";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +24,6 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  if (isHostedMode() && !tenantOf(req)) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-  return NextResponse.json({ ceilingUsdg: await ceilingFor(req, isHostedMode(), "spot") });
+  if (isHostedMode() && !tenantOf(req)) return ownAnswer({ error: "not signed in" }, { status: 401 });
+  return ownAnswer({ ceilingUsdg: await ceilingFor(req, isHostedMode(), "spot") });
 }

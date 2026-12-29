@@ -77,6 +77,31 @@ test("production SQLite schema installs nonunique normalized account/run indexes
   } finally { raw.close(); }
 });
 
+test("what one agent said and decided is found by its account, in either spelling, without reading the fleet's", async () => {
+  const raw = new DatabaseSync(":memory:");
+  try {
+    const db = wrapSqlite(raw);
+    await applyLedgerSchema(db);
+    await applyLedgerSchema(db); // a second start leaves them as they are
+    const searches = [
+      { name: "events_agent_normalized", table: "events", keys: [null, "created_at", "id"], desc: [0, 1, 1],
+        sql: "SELECT message FROM events WHERE LOWER(agent_id) = ? AND created_at >= 5 ORDER BY created_at DESC, id DESC LIMIT 40" },
+      { name: "decisions_agent_normalized", table: "decisions", keys: [null, "at"], desc: [0, 1],
+        sql: "SELECT reason FROM decisions WHERE LOWER(agent_id) = ? AND at >= 5 ORDER BY at DESC LIMIT 1" },
+    ];
+    for (const { name, table, keys, desc, sql } of searches) {
+      const plan = (raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(ACCOUNT) as { detail: string }[]).map((row) => row.detail).join("\n");
+      assert.match(plan, new RegExp(`SEARCH ${table} USING INDEX ${name} \\(<expr>=\\?`));
+      assert.doesNotMatch(plan, /USE TEMP B-TREE FOR ORDER BY/);
+      const made = (raw.prepare(`PRAGMA index_xinfo('${name}')`).all() as { cid: number; name: string | null; desc: number; key: number }[]).filter((row) => row.key === 1);
+      assert.deepEqual(made.map((row) => row.name), keys);
+      assert.deepEqual(made.map((row) => row.desc), desc);
+      const listed = (raw.prepare(`PRAGMA index_list('${table}')`).all() as { name: string; unique: number; partial: number }[]).find((row) => row.name === name)!;
+      assert.deepEqual([listed.unique, listed.partial], [0, 0]);
+    }
+  } finally { raw.close(); }
+});
+
 test("an existing pre-epoch ledger installs indexes after column upgrades and repeated boots preserve all rows", async () => {
   const raw = new DatabaseSync(":memory:");
   const db = wrapSqlite(raw);

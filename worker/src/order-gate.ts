@@ -148,6 +148,47 @@ export function unreadHoldingOrder(side: Side, symbol: string, unreadSymbols: re
   return `I can't read how much ${hit} you hold right now, so I can't size this. Selling other coins still works.`;
 }
 
+/** An address, as an order may name its coin by one. */
+const TOKEN_OK = /^0x[0-9a-fA-F]{40}$/;
+
+/**
+ * WHICH COIN THE ORDER NAMES, BY ITS ADDRESS — null when it names none.
+ *
+ * The symbol is what a coin calls itself and the address is which coin it is,
+ * so an order placed from a page that showed its owner one coin carries that
+ * coin's address beside the symbol. It is OPTIONAL: an order typed by name in
+ * Telegram, one placed by an older web tier and an approved proposal carry
+ * none, and are resolved against the watch set as they always were.
+ *
+ * PRESENT AND UNREADABLE IS AN ERROR, NEVER "NONE": an order that tried to say
+ * which coin it meant is not carried out as one that did not.
+ */
+export function orderToken(args: Record<string, unknown> | undefined): { token: `0x${string}` | null } | { error: string } {
+  const t = args?.token;
+  if (t === undefined || t === null) return { token: null };
+  if (typeof t !== "string" || !TOKEN_OK.test(t)) return { error: "the order names its coin by something that is not an address, so I did not place it" };
+  return { token: t.toLowerCase() as `0x${string}` };
+}
+
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+/**
+ * IS THE COIN THIS ORDER NAMES THE ONE ITS SYMBOL MEANS HERE? The sentence the
+ * owner reads when it is not; null when it is, and when the order names none.
+ *
+ * `watched` is the address the watch set answers the symbol with (energy-buy.ts
+ * resolveOrderToken), which is the only coin that would be traded. A buy and a
+ * sale alike: neither is done with another coin than the owner was shown. It
+ * can only ever refuse; what an order may trade is still the grant's to say.
+ */
+export function anotherCoin(symbol: string, watched: string, asked: string | null | undefined): string | null {
+  if (!asked || asked.toLowerCase() === watched.toLowerCase()) return null;
+  return (
+    `The ${symbol} I trade is another coin (${short(watched)}) than the one you chose (${short(asked)}), ` +
+    "so I did not place it. Nothing was sent."
+  );
+}
+
 /** The book as the latest tick left it: what it read, and the last equity it composed. */
 export interface TickState {
   reads: TickReads;
@@ -431,6 +472,11 @@ export async function placeOrder<R>(
   // have no business reaching a lookup at all.
   const symbol = typeof a.symbol === "string" ? a.symbol.trim().toUpperCase() : "";
   if (!/^[A-Z0-9]{1,12}$/.test(symbol)) return no(`'${String(a.symbol)}' is not a symbol I can look up`);
+  // AND THE COIN BY ITS ADDRESS, where the order names it. Only its shape is
+  // judged here; whether it is the coin that symbol means is the submitter's to
+  // say, because only the submitter reads the watch set (anotherCoin).
+  const named = orderToken(a);
+  if ("error" in named) return no(named.error);
   const size = typeof a.usdgAmount === "number" ? a.usdgAmount : Number(a.usdgAmount);
   // FINITE AND POSITIVE, SAID OUT LOUD. The wall refuses a non-positive swap by
   // name too — two gates, neither relying on the other — but NaN and Infinity
@@ -440,7 +486,7 @@ export async function placeOrder<R>(
   // wall; this is the owner's own smaller fence inside it.
   const ceiling = reads.ceilingUsdg;
   if (ceiling > 0 && size > ceiling) {
-    return no(`${size} USDG is over your ${ceiling} USDG limit for a chat order. Raise it in Settings if you mean it.`);
+    return no(`${size} USDG is over your ${ceiling} USDG limit for a chat order. Raise “One order from a chat” in Settings → How much if you mean it.`);
   }
   return submit(side, symbol, size, orderRoute(a));
 }

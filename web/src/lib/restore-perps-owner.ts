@@ -47,7 +47,7 @@
 import { walletUrl } from "./wallet-param";
 
 export const RESTORE_PERPS_OWNER_DIFFERS =
-  "Your Perps wallet uses another owner key, and both of a login's wallets must use the same one. Restore with that owner key; to change keys, Kill all agents stops both wallets first. Nothing was stopped or signed.";
+  "Your Perps wallet uses another owner key, and both of a login's wallets must use the same one. Restore with that owner key; to change keys, “Stop all of mine” (/grant#permission-security) stops both wallets first. Nothing was stopped or signed.";
 
 export const RESTORE_PERPS_HOSTED =
   "Your Perps wallet is owned by the wallet you sign in with, and a restored owner key cannot sit beside it, so this restore was refused. Nothing was stopped or signed.";
@@ -57,7 +57,7 @@ export const RESTORE_PERPS_UNREAD_HOSTED =
   "Your Perps wallet could not be read just now, so this restore cannot be checked against it. Nothing was stopped or signed. While you hold a Perps wallet, a restored owner key cannot sit beside it: it is owned by the wallet you sign in with.";
 
 export const RESTORE_PERPS_UNREAD =
-  "Your Perps wallet could not be read, so this restore cannot be checked against it. Nothing was stopped or signed. Try again in a moment; if it keeps failing, Kill all agents stops both wallets and says whether it removed this one, and once it has, your Perps wallet no longer stands in the way of a restore.";
+  "Your Perps wallet could not be read, so this restore cannot be checked against it. Nothing was stopped or signed. Try again in a moment; if it keeps failing, “Stop all of mine” (/grant#permission-security) stops both wallets and says whether it removed this one, and once it has, your Perps wallet no longer stands in the way of a restore.";
 
 /** Said after the renewal's own "This attempt kept your existing permission unchanged." */
 export const RENEWAL_PERPS_OWNER_DIFFERS =
@@ -65,7 +65,7 @@ export const RENEWAL_PERPS_OWNER_DIFFERS =
 
 /** Said after the renewal's own "This attempt kept your existing permission unchanged." */
 export const RENEWAL_PERPS_UNREAD =
-  "Your Perps wallet could not be read, so this renewal cannot be checked against it. Your current permission keeps running until it expires. Try again in a moment; if it keeps failing, Kill all agents stops both wallets and says whether it removed the Perps one.";
+  "Your Perps wallet could not be read, so this renewal cannot be checked against it. Your current permission keeps running until it expires. Try again in a moment; if it keeps failing, “Stop all of mine” (/grant#permission-security) stops both wallets and says whether it removed the Perps one.";
 
 /** What the server says of the login's Perps wallet: none, unreadable, or held by `owner`. */
 type PerpsOwner = { kind: "none" } | { kind: "unread" } | { kind: "owned"; owner: string; hosted: boolean };

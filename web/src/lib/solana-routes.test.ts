@@ -77,7 +77,7 @@ test("the owner's previewed minimum reaches the runtime's trade, and the page se
   // The page's trade request carries the minimum of the quote the owner just saw. Without it the server
   // places the trade at whatever the fresh route guarantees (the floor check is skipped), so this is pinned.
   // A behavioural test of the request body belongs in SolanaScreen.test.ts (the web UI track).
-  const page = readFileSync(fileURLToPath(new URL("../terminal/SolanaScreen.tsx", import.meta.url)), "utf8");
+  const page = readFileSync(fileURLToPath(new URL("../world/logic/useSolanaDesk.ts", import.meta.url)), "utf8");
   const placeTrade = page.slice(page.indexOf("const placeTrade = async () => {"), page.indexOf("const tokenLabel ="));
   assert.ok(placeTrade.length > 0, "placeTrade must exist for this pin to mean anything");
   assert.equal((placeTrade.match(/api</g) ?? []).length, 1, "one request");

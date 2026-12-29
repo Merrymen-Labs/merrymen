@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { MONEY } from "../world/places/money/words";
+import { FIRST } from "../world/places/first/words";
+import { STOP } from "../world/logic/stop-words";
 
 /**
  * KILLING AN AGENT MUST NOT DESTROY THE ONLY COPY OF THE OWNER KEY.
@@ -101,17 +104,25 @@ test("the archive helper is keyed by account, so a kill cannot clobber another w
   );
 });
 
-test("the kill switch does not tell the user their wallet is gone", () => {
-  const kill = readFileSync(new URL("../components/KillSwitch.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(
-    kill,
-    /destroy the local key/,
-    "the kill path must no longer describe itself as destroying the key",
-  );
-  assert.match(kill, /recovery key is kept/, "and must say the money is still reachable");
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("no stop tells the owner that their wallet is gone", () => {
+  const all = read("../world/logic/useStopAll.ts");
+  for (const [name, said] of Object.entries({ all, one: JSON.stringify(STOP), pages: JSON.stringify(MONEY) })) {
+    assert.doesNotMatch(said, /destroy/i, `${name}: a stop must not describe itself as destroying anything`);
+  }
+  // Stopping all of a login says where the money is, before it is sent and after.
+  for (const means of [STOP.allMeans, STOP.allMeansHere]) assert.match(means, /Nothing is sold or closed, no money moves, and their old keys are not cancelled on the chain\./);
+  assert.match(all, /Existing assets remain in their accounts\./);
+  // And so does each of the other ways to end it (world/places/money/end.test.ts draws them).
+  assert.match(MONEY.enStays, /Your money stays, and so does your way to take it out/);
+  assert.match(MONEY.enOther, /This account is opened by its recovery key alone, so keep that/);
+  // The browser's copy goes through the archive above, and only after the service said yes: see world/logic/useStopAll.test.ts.
+  assert.match(all, /clearGrant\(/);
+  assert.doesNotMatch(all, /localStorage\.removeItem/);
 });
 
-test("AN ABSENT KEY IS NOT AN UNREADABLE KEY — the screens tell each truth", () => {
+test("AN ABSENT KEY IS NOT AN UNREADABLE KEY — the pages tell each truth", () => {
   // A tester with a working Privy account was shown "recovery key is only a
   // bunch of dots", then "couldn't read your owner key — don't fund this
   // account, and tell us". Nothing had gone wrong. A Privy-owned account HAS
@@ -121,33 +132,23 @@ test("AN ABSENT KEY IS NOT AN UNREADABLE KEY — the screens tell each truth", (
   //
   // The binding version is the durable signal, sealed into the grant at
   // signing time, so it cannot drift from what the account actually is.
-  // Same URL-relative form the rest of this file uses.
-  const create = readFileSync(new URL("../terminal/screens/CreateAgent.tsx", import.meta.url), "utf8");
-  const wallet = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
-
-  for (const [name, src] of [["CreateAgent", create], ["Wallet", wallet]] as const) {
-    assert.match(src, /isPrivyOwned\(/, `${name} must distinguish the two owner models`);
+  for (const page of ["first/key.tsx", "money/keyring.ts", "money/hand.tsx", "money/permission.tsx"]) {
+    assert.match(read(`../world/places/${page}`), /isPrivyOwned\(/, `${page} must distinguish the two owner models`);
   }
 
   // The unreadable-key warning may still exist — it is correct for a legacy
-  // grant — but it must be unreachable for a privy-owned one.
-  // Anchored on the row itself, not the first mention of the phrase.
-  const rowAt = wallet.indexOf("<span className=\"rk\">owner key</span>");
-  assert.notEqual(rowAt, -1, "the owner-key row must exist");
-  const keyRow = wallet.slice(rowAt, rowAt + 1800);
-  assert.ok(
-    keyRow.indexOf("isPrivyOwned(grant)") < keyRow.indexOf("couldn't read your owner key"),
-    "the privy branch must be taken BEFORE the unreadable-key fallback",
-  );
+  // grant — but it must be unreachable for a privy-owned one: which key opens
+  // an account is decided by the binding first (keyring.test.ts), and the page
+  // that asks for a key to be written down is behind the same question.
+  const ring = read("../world/places/money/keyring.ts").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(ring.indexOf("isPrivyOwned(grant)") > 0 && ring.indexOf("isPrivyOwned(grant)") < ring.indexOf("demoOwnerPrivateKey"), "the privy branch must be taken BEFORE any look for a key");
+  assert.match(read("../world/places/money/permission.tsx"), /!isPrivyOwned\(grant\) && grant\.demoOwnerPrivateKey\) return <KeepIt/);
 
-  // And the privy backup step must not ask somebody to confirm they saved
-  // something that does not exist. Anchor on the backup branches, since
-  // signer checks earlier in the component also call isPrivyOwned(grant).
-  const privyBackupAt = create.indexOf('{step==="backup"&&grant&&isPrivyOwned(grant)');
-  assert.notEqual(privyBackupAt, -1, "the Privy backup branch must exist");
-  const legacyBackupAt = create.indexOf('{step==="backup"&&grant&&!isPrivyOwned(grant)', privyBackupAt);
-  assert.ok(legacyBackupAt > privyBackupAt, "the legacy backup branch must follow the Privy branch");
-  const privyStep = create.slice(privyBackupAt, legacyBackupAt);
-  assert.ok(!/saved my recovery key/.test(privyStep), "nothing was shown, so nothing can be saved");
-  assert.match(privyStep, /merrymen cannot recover these funds/, "the real trade-off must be stated instead");
+  // And whoever signed in with email or X must not be asked to confirm they
+  // saved something that does not exist. Both pages are drawn and pressed in
+  // world/places/first/pages.test.ts.
+  const signIn = [FIRST.kHead, FIRST.kWhy, FIRST.kTick].join(" ");
+  assert.doesNotMatch(signIn, /recovery key|saved/i, "nothing was shown, so nothing can be saved");
+  assert.match(signIn, /nobody can get the money back\. Not even us\./, "the real trade-off must be stated instead");
+  assert.match(read("../world/places/first/key.tsx"), /say\(login \? "kTick" : "kSaved"\)/);
 });

@@ -160,7 +160,7 @@ describe("a mode that empties the basket does not go quiet", () => {
     assert.match(fact ?? "", /there is nothing to trade/);
     assert.match(fact ?? "", /Crypto only/);
     const n = idleNotice({ idle: null, modeEmptied: fact, last: null });
-    assert.match(n.event?.message ?? "", /Change the mode in Settings/, "and what to do about it");
+    assert.match(n.event?.message ?? "", /Change that in Settings → What I buy → “Stocks or coins”/, "and what to do about it");
   });
 
   it("ONLY when the mode is what emptied it", () => {
@@ -178,6 +178,14 @@ describe("a mode that empties the basket does not go quiet", () => {
     assert.equal(modeEmptiedFact("stocks", legsIn(equities)), null, "the mode leaves the basket intact");
     assert.equal(modeEmptiedFact("crypto", legsIn([])), null, "an empty basket is not the mode's doing");
     assert.equal(modeEmptiedFact("crypto", legsIn(["NOT-A-SYMBOL"])), null, "nor is one that names nothing");
+  });
+
+  it("not to an agent that finds its coins itself, while it still looks for the first", () => {
+    assert.equal(modeEmptiedFact("crypto", legsIn(equities), true), null);
+    assert.match(modeEmptiedFact("stocks", () => 0, true) ?? "none", /none/);
+    assert.match(modeEmptiedFact("stocks", (mode) => (mode === "all" ? 1 : 0), true) ?? "", /Stocks only/, "a hunt for coins under Stocks only buys nothing, ever");
+    assert.match(readFileSync(new URL("./index.ts", import.meta.url), "utf8"),
+      /cfg\.strategy === "trencher" && \(cfg\.discoveryEnabled \|\| !!grantTrencher\(active\.grant\)\),/);
   });
 
   it("and rides the existing channel rather than inventing a second one", () => {

@@ -20,11 +20,13 @@
  */
 
 import type { PriceQuote } from "../../../packages/core/src/index";
+import { leaving, type LeaveDeps } from "./leave";
 import { ENTRY_GATE_WHY, entryGateFor } from "../entry-gates";
 import type { TradeIntent } from "../policy";
 import { entryBrake, type Snapshot, type Strategy, type Tick } from "./types";
 import type { Why } from "./reasons";
 import type { TrenchBrainOrder } from "../trencher-brain";
+import { byItsName, cheapestFirst, NETWORK_WAIT_SEC, THRIFT_WHY, type Called, type ThriftDesk } from "../thrift";
 
 /**
  * WHY A CANDIDATE COULD NOT BE PRICED WELL ENOUGH TO OPEN A POSITION.
@@ -193,8 +195,8 @@ const UNPRICEABLE_WHY: Record<UnpriceableCause, string> = {
   "zero-price": "its quote came back at zero",
   "curve-priced": "priced off its bonding curve, which has no oracle — enough to value it, not to buy it",
   "v4-priced": "priced off a v4 pool, which has no oracle — enough to value it, not to buy it",
-  "sampled-priced": "its pool is too new for an oracle — our own price readings can value it, not buy it here",
-  "sampling": "its pool is too new for an oracle, and our own price readings of it are still filling in",
+  "sampled-priced": "its pool has not kept a price history yet — our own price readings can value it, not buy it here",
+  "sampling": "its pool has not kept a price history yet, and our own price readings of it are still filling in",
   "feed-priced": "the only price under this symbol is a stock feed, not this token's own market",
   // BOTH AXES, because the check is both. The site tests symbol AND address,
   // and the symbol is the conjunct that fails on the ordinary path: discovery
@@ -226,6 +228,12 @@ export interface Candidate {
   volume24hUsd?: number;
   /** How hot its pool is now (trencher-brain.ts trenchHeat) — a review-order input only. */
   heat?: number;
+  /** What its pool keeps of a trade, in millionths. Null or absent: not read (thrift.ts). */
+  poolFee?: number | null;
+  /** The same of its other pools that hold enough for a small trade. */
+  otherPoolFees?: readonly number[];
+  /** What it calls itself on the chain. Null or absent: not read (thrift-names.ts). The symbol above is ours. */
+  called?: Called | null;
 }
 
 /** What we remember about something already held, so exits can be judged. */
@@ -286,6 +294,25 @@ export const TRENCHER_DEFAULTS: TrencherConfig = {
 
 export type EntryVerdict = { enter: true } | { enter: false; why: string };
 
+/** The most the vault itself takes for one purchase (TrencherVault.sol), micro-USDG. */
+const VAULT_PER_BUY_USDG = 5_000_000;
+
+/**
+ * One purchase of the fast Trencher: $2.50, or what the house wrote in
+ * MERRYMEN_TRENCHER_BUY_USDG, never over the vault's own $5.
+ *
+ * A CEILING, LIKE THE $2.50 IT STANDS IN FOR. The Brain's answer, the owner's
+ * own limit for one trade and what is left of their day all still make a
+ * purchase smaller, and the wall judges it as before. With the savings on,
+ * larger purchases are fewer (thrift.ts thriftRules); without them the vault's
+ * $25 a day is what makes them fewer.
+ */
+export function fastPurchase(env: Readonly<Record<string, string | undefined>>): bigint {
+  const asked = Number(env.MERRYMEN_TRENCHER_BUY_USDG);
+  if (!Number.isFinite(asked) || asked <= 0) return 2_500_000n;
+  return BigInt(Math.min(VAULT_PER_BUY_USDG, Math.max(1, Math.round(asked * 1e6))));
+}
+
 /**
  * Faster exits without relaxing entry quality, and HALF the entry size.
  *
@@ -298,7 +325,7 @@ export type EntryVerdict = { enter: true } | { enter: false; why: string };
  */
 export const TRENCHER_FAST: TrencherConfig = {
   ...TRENCHER_DEFAULTS,
-  perEntryUsdg: 2_500_000n, // $2.50
+  perEntryUsdg: fastPurchase(process.env), // $2.50, unless the house set another size
   stopLossBps: 1_000,
   takeProfitBps: 2_000,
   maxHoldSec: 30 * 60,
@@ -362,9 +389,14 @@ export type ExitVerdict =
  */
 export function shouldExit(
   pos: OpenPosition,
-  now: { price8: bigint | null; liquidityUsd: number | null; nowSec: number },
+  /** price8 null: it has none any more. undefined: nobody answered, and only the clock is judged. */
+  now: { price8: bigint | null | undefined; liquidityUsd: number | null; nowSec: number },
   cfg: TrencherConfig,
 ): ExitVerdict {
+  const byTheClock: ExitVerdict = now.nowSec - pos.entrySec > cfg.maxHoldSec
+    ? { exit: true, why: `held ${Math.round((now.nowSec - pos.entrySec) / 3600)}h — past the window`, cause: "aged" }
+    : { exit: false };
+  if (now.price8 === undefined) return byTheClock;
   // Can't price it any more. Whatever happened, the window to leave is closing.
   if (now.price8 === null || now.price8 <= 0n) {
     return { exit: true, why: "can't be priced any more — leaving while there's still a route", cause: "unpriceable" };
@@ -382,10 +414,7 @@ export function shouldExit(
   const bps = priceMoveBps(pos.entryPrice8, now.price8);
   if (bps <= -cfg.stopLossBps) return { exit: true, why: `down ${Math.abs(bps / 100).toFixed(1)}% from entry`, cause: "stop", pct: bps / 100 };
   if (bps >= cfg.takeProfitBps) return { exit: true, why: `up ${(bps / 100).toFixed(1)}% from entry`, cause: "take", pct: bps / 100 };
-  if (now.nowSec - pos.entrySec > cfg.maxHoldSec) {
-    return { exit: true, why: `held ${Math.round((now.nowSec - pos.entrySec) / 3600)}h — past the window`, cause: "aged" };
-  }
-  return { exit: false };
+  return byTheClock;
 }
 
 /** Signed move from entry to now, in bps. Negative = down. */
@@ -450,6 +479,8 @@ export interface TrencherDeps {
   /** When required, no rule-based entry may bypass a fresh Brain approval. */
   brainRequired?: boolean;
   brainOrder?: (symbol: string, token: string, price8: bigint, held: boolean) => TrenchBrainOrder | null;
+  /** An order that was taken and is left alone after all: whoever waits for it hears that none is coming, and why. */
+  brainUnused?: (symbol: string, token: string, decisionId: string, reason: string) => void;
   cfg: TrencherConfig;
   swapRouter: `0x${string}`;
   usdgToken: `0x${string}`;
@@ -467,7 +498,15 @@ export interface TrencherDeps {
    * the chain -- and only one of them should trigger a sell.
    */
   unpriceable?: () => ReadonlySet<string>;
+  /** The savings (thrift.ts): purchases left alone because the trade costs too much. Absent: switched off. */
+  thrift?: ThriftDesk;
+  /** This look ends with the exits: nothing is bought, or the sales it just found are not made to wait for the search for a purchase. */
+  exitsOnly?: (selling: boolean) => boolean;
+  /** A held coin's own price, asked for the decision to sell it (leave.ts). Absent: the round's quote decides, at first sight. */
+  leave?: LeaveDeps;
   onNote?: (level: "ok" | "warn", message: string) => void;
+  /** The rule this buy was refused for and is held back by, if it would not go out now. */
+  heldBack?: (intent: TradeIntent) => string | null;
 }
 
 /**
@@ -492,6 +531,12 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
    * it, and a later one that drops it again, is a new fact with its own note.
    */
   const gateNoted = new Set<string>();
+  /** Coins the savings left alone, keyed token|reason: said once, not once a look. Forgotten when the coin fits them. */
+  const thriftNoted = new Set<string>();
+  /** The refusal a coin is held back for, once it was said. */
+  const heldNoted = new Map<string, string>();
+  /** When a coin last fitted the savings. While that is recent, "none fits" is not said: it would come and go with the tape. */
+  let fittedSec = Number.NEGATIVE_INFINITY;
   return {
     name: "trencher",
     async tick(snap: Snapshot): Promise<Tick> {
@@ -505,6 +550,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
       const unpriceable = deps.unpriceable?.() ?? new Set<string>();
       // Positions whose whole priced value rounds to nothing (see below).
       const dust = new Set<string>();
+      const inHand: { pos: OpenPosition; raw: bigint; available: bigint; stillUnpriceable: boolean }[] = [];
       for (const pos of openNow) {
         const held = snap.holdings.get(pos.symbol);
         // A HELD-BUT-UNPRICEABLE position is the case this loop used to drop,
@@ -531,8 +577,15 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           dust.add(pos.symbol);
           continue;
         }
-        const quote = snap.prices.get(pos.symbol);
-        const verdict = shouldExit(
+        inHand.push({ pos, raw, available, stillUnpriceable });
+      }
+      const { leave } = deps;
+      const leaves = leave && await Promise.all(inHand.map(({ pos, raw }) => leaving(pos, raw, deps.cfg, leave)));
+      // That may have taken seconds, and an owner may have sold one meanwhile.
+      const still = leaves?.some((l) => l.verdict.exit) ? new Map((await deps.open()).map((p) => [p.token, p.qtyRaw])) : null;
+      for (const [i, { pos, raw, available: carried, stillUnpriceable }] of inHand.entries()) {
+        const quote = snap.prices.get(pos.symbol), own = leaves?.[i];
+        const verdict = own?.verdict ?? shouldExit(
           pos,
           {
             price8: stillUnpriceable ? null : (quote?.price8 ?? null),
@@ -541,6 +594,11 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           },
           deps.cfg,
         );
+        if (verdict.exit && still && still.get(pos.token) !== pos.qtyRaw) continue;
+        // Worth what the price says that sells it, and never a hair less than all of it.
+        const available = verdict.exit && own?.price && own.price.price8 > 0n && pos.entryPrice8 > 0n && pos.qtyRaw > 0n
+          ? (((pos.costUsdg * own.price.price8) / pos.entryPrice8) * raw) / pos.qtyRaw + 1n
+          : carried;
         const brain = !verdict.exit && quote && !quote.stale ? deps.brainOrder?.(pos.symbol, pos.token, quote.price8, true) : null;
         if (!verdict.exit && brain?.side !== "sell") continue;
         const brainNotional = brain ? BigInt(Math.round(brain.usdgAmount * 1e6)) : available;
@@ -563,6 +621,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           // substitution quarantine makes when it carries an unvaluable
           // holding into equity at what was paid for it.
           notionalUsdg: notional,
+          ...(own?.atLeastUsdg !== undefined ? { atLeastUsdg: own.atLeastUsdg } : {}),
         });
         why.push(verdict.exit ? {
           code: "trench-exit",
@@ -571,6 +630,8 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           pct: verdict.pct,
         } : null);
       }
+
+      if (deps.exitsOnly?.(intents.length > 0)) return { intents, why };
 
       // ── no entries at all while the drawdown breaker is tripped ─────────
       //
@@ -587,10 +648,28 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
       // exit loop above: absent from holdings and never in `unpriceable`.
       const brake = entryBrake(snap);
       if (brake) return intents.length === 0 ? { intents, why, idle: brake } : { intents, why };
+      // Nor while the day has no room for one: with the Brain required that was seen only after its review was paid.
+      const one = deps.cfg.perEntryUsdg < snap.perTradeCapUsdg ? deps.cfg.perEntryUsdg : snap.perTradeCapUsdg;
+      if (deps.brainRequired && snap.spendHeadroomUsdg < one) return intents.length === 0 ? { intents, why, idle: { code: "budget-spent", capRaw: one, hunt: true, ...(snap.spendHeadroomUsdg > 0n ? { waits: true } : {}) } } : { intents, why };
+
+      // ── NOR WHILE A TRADE COSTS TOO MUCH, OR THE DAY'S ARE DONE ─────────
+      //
+      // The savings (thrift.ts), asked about the day before any coin is read.
+      // They refuse purchases and nothing else: the exits above ran first.
+      const saving = await deps.thrift?.day();
+      if (deps.thrift && saving?.no) {
+        return intents.length === 0
+          ? { intents, why, idle: { code: "trench-saving", no: saving.no, max: deps.thrift.rules.maxBuys } }
+          : { intents, why };
+      }
+      /** Coins that passed every other check and were left alone for what they cost. */
+      let leftAlone = 0;
 
       // ── entries, only with what's left ─────────────────────────────────
       const heldSymbols = new Set(openNow.map((p) => p.symbol).filter((s) => !dust.has(s)));
-      for (const c of await deps.candidates()) {
+      const listed = await deps.candidates();
+      // With the savings on, the coin that costs least to trade goes first.
+      for (const c of saving ? cheapestFirst(listed, Number(deps.cfg.perEntryUsdg) / 1e6) : listed) {
         if (heldSymbols.has(c.symbol)) continue;
         if (snap.pausedTokens.has(c.token.toLowerCase())) continue;
         // ── A BUY THE WALL IS CERTAIN TO REFUSE IS NOT A CANDIDATE ────────
@@ -630,19 +709,37 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           deps.onNote?.("ok", `trencher: passing on ${c.symbol} — ${verdict.why}`);
           continue;
         }
+        const dear = saving?.coin(c) ?? null;
+        if (dear) {
+          if (!byItsName(dear)) leftAlone += 1;
+          const key = `${c.token.toLowerCase()}|${dear}`;
+          if (!thriftNoted.has(key)) {
+            thriftNoted.add(key);
+            deps.onNote?.("ok", `trencher: passing on ${c.symbol} — ${THRIFT_WHY[dear]}`);
+          }
+          continue;
+        }
+        if (saving) {
+          fittedSec = nowSec;
+          for (const reason of Object.keys(THRIFT_WHY)) thriftNoted.delete(`${c.token.toLowerCase()}|${reason}`);
+        }
         const brain = deps.brainRequired ? deps.brainOrder?.(c.symbol, c.token, c.price8, false) : null;
         if (deps.brainRequired) {
           if (brain?.side !== "buy" || !Number.isFinite(brain.usdgAmount) || brain.usdgAmount <= 0) continue;
           const approved = BigInt(Math.floor(brain.usdgAmount * 1e6));
           if (approved < size) size = approved;
           if (size <= 0n || size > snap.spendHeadroomUsdg || size > snap.perTradeCapUsdg) continue;
+          // The network keeps the same of a smaller purchase, so the size the
+          // Brain settled on is asked again. Its review was paid, so a no is
+          // said: the decision is not left standing as a purchase to come.
+          const small = saving?.coin(c, size) ?? null;
+          if (small) {
+            deps.onNote?.("ok", `trencher: passing on ${c.symbol} — ${THRIFT_WHY[small]}`);
+            deps.brainUnused?.(c.symbol, c.token, brain.decisionId, THRIFT_WHY[small]);
+            continue;
+          }
         }
-        deps.onNote?.(
-          "ok",
-          `trencher: entering ${c.symbol} — $${Math.round(c.liquidityUsd).toLocaleString()} deep, ` +
-            `FDV $${Math.round(c.fdvUsd).toLocaleString()}, ${Math.round(c.ageSec / 60)}m old`,
-        );
-        intents.push({
+        const entry: TradeIntent = {
           ...(brain ? { decisionId: brain.decisionId } : {}),
           kind: "swap",
           target: c.custodyVault ?? deps.swapRouter,
@@ -651,7 +748,22 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           buyToken: c.token,
           sellAmountRaw: size,
           notionalUsdg: size,
-        });
+        };
+        // "Entering" is said of a buy that goes out. One that is held back
+        // after a refusal comes past here at every look.
+        const held = deps.heldBack?.(entry) ?? null;
+        if (held === null) {
+          heldNoted.delete(c.token);
+          deps.onNote?.(
+            "ok",
+            `trencher: entering ${c.symbol} — $${Math.round(c.liquidityUsd).toLocaleString()} deep, ` +
+              `FDV $${Math.round(c.fdvUsd).toLocaleString()}, ${Math.round(c.ageSec / 60)}m old`,
+          );
+        } else if (heldNoted.get(c.token) !== held) {
+          heldNoted.set(c.token, held);
+          deps.onNote?.("ok", `trencher: ${c.symbol} still passes, but the last try was refused (${held}), so it is held back for now`);
+        }
+        intents.push(entry);
         why.push({
           code: "trench-enter",
           symbol: c.symbol,
@@ -666,6 +778,13 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
         break;
       }
 
+      // Every coin that was good enough was too dear or too new: a reason, and
+      // the owner's to hear. Not while one fitted a moment ago.
+      if (deps.thrift && intents.length === 0 && leftAlone > 0 && nowSec - fittedSec > NETWORK_WAIT_SEC) {
+        // The slow way takes only coins younger than the savings let through.
+        const never = deps.cfg.maxAgeSec < deps.thrift.rules.minAgeSec;
+        return { intents, why, idle: { code: "trench-saving", no: "coins", max: deps.thrift.rules.maxBuys, ...(never ? { never: true as const } : {}) } };
+      }
       return { intents, why };
     },
   };

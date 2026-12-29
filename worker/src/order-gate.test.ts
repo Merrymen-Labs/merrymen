@@ -16,11 +16,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  anotherCoin,
   chatOrderGate,
   createTickBook,
   isPerpExitRoute,
   orderAsked,
   orderReadsOf,
+  orderToken,
   placedInPractice,
   orderRoute,
   placeOrder,
@@ -134,6 +136,30 @@ describe("what an argument may be, proved a second time", () => {
     await refused({ ...BUY, usdgAmount: 26 }, { ceilingUsdg: 25 }, /26 USDG is over your 25 USDG limit for a chat order/);
     assert.equal((await place({ ...BUY, usdgAmount: 25 }, { ceilingUsdg: 25 })).reply.ok, true, "at the ceiling is allowed");
     assert.equal((await place({ ...BUY, usdgAmount: 10_000 }, { ceilingUsdg: 0 })).reply.ok, true, "no ceiling set is no ceiling");
+  });
+});
+
+describe("the coin an order names by its address", () => {
+  const PEPE = `0x12AB${"0".repeat(32)}EF00`, OTHER = `0x99ab${"0".repeat(32)}ef11`;
+
+  it("is read in small letters, and an order that names none carries none", () => {
+    assert.deepEqual(orderToken({ ...BUY, token: PEPE }), { token: PEPE.toLowerCase() });
+    for (const args of [undefined, {}, BUY, { ...BUY, token: null }, { ...BUY, token: undefined }]) assert.deepEqual(orderToken(args), { token: null });
+  });
+
+  it("PRESENT AND NOT AN ADDRESS IS A REFUSAL — never an order by name alone", async () => {
+    for (const token of ["", "TSLA", "0x12", `${PEPE}0`, `0x${"g".repeat(40)}`, 7, {}, true]) {
+      await refused({ ...BUY, token }, {}, /names its coin by something that is not an address, so I did not place it/);
+      await refused({ ...SELL, token }, {}, /not an address/);
+    }
+    const { sent } = await place({ ...BUY, token: PEPE });
+    assert.deepEqual(sent, [{ side: "buy", symbol: "TSLA", size: 5 }], "a readable one goes on to the submitter, which holds the watch set");
+  });
+
+  it("the coin that symbol means here is traded, whatever the case; another one is not, and the owner reads both addresses", () => {
+    assert.equal(anotherCoin("PEPE", PEPE, PEPE.toLowerCase()), null);
+    for (const none of [null, undefined, ""]) assert.equal(anotherCoin("PEPE", PEPE, none), null);
+    assert.equal(anotherCoin("PEPE", PEPE, OTHER), "The PEPE I trade is another coin (0x12AB…EF00) than the one you chose (0x99ab…ef11), so I did not place it. Nothing was sent.");
   });
 });
 

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Providers } from "@/terminal/Providers";
 import { ConnectClient } from "./ConnectClient";
 import { DEFAULT_LOCALE } from "@/lib/locale";
-import "./connect.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 
 export const metadata: Metadata = {
   title: "Connect your agent · merrymen",

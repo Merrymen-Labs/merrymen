@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE } from "@/lib/locale";
 import { SetupClient } from "./SetupClient";
-import "../../connect.css";
-import "./setup.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 
 export const metadata: Metadata = {
   title: "Review your Merryman · merrymen",

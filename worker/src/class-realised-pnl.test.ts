@@ -151,13 +151,13 @@ describe("the executor books it, in the arm a class trade actually takes", () =>
   });
 
   it("EXACTLY ONE BOOKER: the orphan reconciler still refuses class tokens", () => {
-    // It resolves its symbol with `symbolOfToken` alone, which is undefined for
-    // a class token, so `bookFill` is skipped there. Teaching it the
-    // `?? short(token)` fallback would double-count this receipt.
-    const orphan = CODE.slice(CODE.indexOf("if (orphans.length === 0) return;"));
-    const head = orphan.slice(0, orphan.indexOf("await bookFill("));
-    assert.match(head, /symbolOfToken\(o\.acquired\.token as `0x\$\{string\}`\)/);
-    assert.doesNotMatch(head, /\?\?\s*short\(/, "the orphan row is evidence, not an accounting owner");
+    // Its cost comes from the vault's own events. The late booking names a coin
+    // it does not watch only in the Trencher vault or on a curve in the account,
+    // so a class token has no name there and no cost. Teaching it one would
+    // count this receipt twice.
+    const late = CODE.slice(CODE.indexOf("const lateFillLocked = async ("), CODE.indexOf("const resolveStrandedOps = async ("));
+    assert.match(late, /symbolOf: \(token, holder\) => symbolOfToken\(token\) \?\?\s*\(holder === vault \? trencherSymbol\(token\) : trade\.kind === "curve-trade" && holder === book\[0\] \? short\(token\) : undefined\)/);
+    assert.match(late, /const vault = grantTrencher\(armed\.grant\)\?\.vault/);
   });
 
   it("and the event wins over the receipt-delta re-derivation", () => {

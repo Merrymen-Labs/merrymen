@@ -4,6 +4,7 @@ import { afterEach, before, beforeEach, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import React, { act } from "react";
 import { deferred, json, testDom } from "@/terminal/test-dom";
+import { deafnessForTest } from "@/world/kit/calm";
 
 let ConsentClient: typeof import("./ConsentClient").ConsentClient;
 let ui: ReturnType<typeof testDom>;
@@ -21,19 +22,21 @@ const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionSt
 const handle = "tab-local-connection-request";
 
 before(() => {
+  // The bow hears nothing for a second after its words change; these tests are about something else.
+  deafnessForTest(0);
   const file = fileURLToPath(new URL("./ConsentClient.tsx", import.meta.url));
-  const signOut = fileURLToPath(new URL("../../../terminal/SignOut.tsx", import.meta.url));
+  /** The sign-out: its button, and what it does (world/logic/useSignOut.ts). */
+  const signOut = [new URL("../../../terminal/SignOut.tsx", import.meta.url), new URL("../../../world/logic/useSignOut.ts", import.meta.url)].map((url) => fileURLToPath(url));
   const require = createRequire(import.meta.url);
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === file && id === "@/terminal/HostedControls") return {
+    if (parent?.filename === file && id === "@/world/places/outside/SignIn") return {
       SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { onClick: () => { signedIn = true; onDone(); } }, "Finish test sign-in"),
     };
-    if (parent?.filename === signOut) {
+    if (parent?.filename && signOut.includes(parent.filename)) {
       if (id === "@privy-io/react-auth") return { usePrivy: () => ({ logout: async () => { events.push("privy"); await logoutPrivy.promise; if (failPrivyLogout) throw new Error("Privy unavailable"); } }) };
       if (id === "@/lib/privy-client") return { privyEnabled: () => true };
-      if (id === "./HostedControls") return require(fileURLToPath(new URL("../../../terminal/request-json.ts", import.meta.url)));
     }
     return load.call(this, id, parent, isMain);
   });
@@ -90,6 +93,8 @@ afterEach(async () => {
 });
 
 const button = (label: string) => Array.from(ui.container.querySelectorAll("button")).find((b) => b.textContent?.trim() === label)!;
+/** Off, whether the browser's own button says it or a drawn one, which stays within reach of the keyboard. */
+const off = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const setupCheckbox = () => ui.container.querySelector<HTMLInputElement>('[aria-label="Optional setup and settings permission"] input')!;
 
 it("switches accounts through complete logout, retaining the request but clearing the old owner's choices", async () => {
@@ -100,8 +105,8 @@ it("switches accounts through complete logout, retaining the request but clearin
   assert.equal(setupCheckbox().checked, true);
   await ui.click("Use another account");
   assert.deepEqual(events, ["privy"]);
-  assert.equal(button("Allow Grok").disabled, true);
-  assert.equal(button("Decline").disabled, true);
+  assert.equal(off(button("Allow Grok")), true);
+  assert.equal(off(button("Decline")), true);
   assert.equal(sessionStorage.getItem("merrymen.mcp-consent"), handle);
   await act(async () => { logoutPrivy.resolve(); });
   assert.deepEqual(events, ["privy", "server"]);
@@ -118,7 +123,7 @@ it("switches accounts through complete logout, retaining the request but clearin
   const decision = calls.at(-1)!;
   assert.deepEqual(decision.agents, ["second"]);
   assert.deepEqual(decision.scopes, ["market:read", "agents:read"]);
-  assert.equal(button("Use another account").disabled, true, "account switching cannot race an approval");
+  assert.equal(off(button("Use another account")), true, "account switching cannot race an approval");
 });
 
 it("does not retain an approval action if the account refresh after logout fails", async () => {
@@ -142,10 +147,10 @@ for (const failure of ["Privy", "server", "both"] as const) {
     assert.deepEqual(events, ["privy", "server"], "server logout is still attempted after a Privy failure");
     assert.equal(calls.length, 1, "partial logout must not reload or remount sign-in");
     assert.equal(button("Finish test sign-in"), undefined);
-    assert.equal(button("Allow Grok").disabled, true);
-    assert.equal(button("Decline").disabled, true);
+    assert.equal(off(button("Allow Grok")), true);
+    assert.equal(off(button("Decline")), true);
     assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /Sign-out did not finish/);
-    assert.equal(button("Retry account switch").disabled, false);
+    assert.equal(off(button("Retry account switch")), false);
     assert.equal(sessionStorage.getItem("merrymen.mcp-consent"), handle);
     await ui.click("Allow Grok");
     assert.equal(calls.some((call) => call.action === "decide"), false);
@@ -153,7 +158,7 @@ for (const failure of ["Privy", "server", "both"] as const) {
     assert.equal(calls.length, 1, "refresh cannot reopen a partially signed-out account");
     assert.equal(button("Finish test sign-in"), undefined);
     assert.equal(button("Allow Grok"), undefined);
-    assert.equal(button("Retry account switch").disabled, false);
+    assert.equal(off(button("Retry account switch")), false);
     failPrivyLogout = false;
     failServerLogout = false;
     await ui.click("Retry account switch");
@@ -165,7 +170,7 @@ for (const failure of ["Privy", "server", "both"] as const) {
     owner = "second";
     await ui.click("Finish test sign-in");
     assert.match(ui.container.textContent!, /second Merryman/);
-    assert.equal(button("Allow Grok").disabled, false);
+    assert.equal(off(button("Allow Grok")), false);
     assert.equal(setupCheckbox().checked, false);
   });
 }

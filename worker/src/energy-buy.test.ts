@@ -341,7 +341,7 @@ describe("sayEnergyOutcome — the ledger row decides the sentence", () => {
     const s = sayEnergyOutcome({ status: "rejected", rejectRule: "energy-needs-live" }, await p(), null);
     assert.equal(s.ok, false);
     assert.match(s.line, /only while trading live/);
-    assert.match(s.line, /Turn on Live trading/);
+    assert.match(s.line, /Turn on “Trade with real money” in Settings → Real money/);
     assert.match(s.line, /\(energy-needs-live\)/);
     assert.match(s.line, /Nothing was sent/);
   });
@@ -392,7 +392,7 @@ describe("the fixed sentences — each names what to do instead", async () => {
     const line = m.energyNeedsLiveLine(liveBlockerText("live-not-enabled"));
     assert.match(line, /only while trading live/);
     assert.match(line, /live trading is off/);
-    assert.match(line, /Turn on Live trading, or send \$MERRYMEN to my account on Robinhood Chain directly/);
+    assert.match(line, /Turn on “Trade with real money” in Settings → Real money, or send \$MERRYMEN to my account on Robinhood Chain directly/);
     assert.match(m.energyNeedsLiveLine(null), /and I'm not\. Turn on/);
   });
   it("held on pretend money: whose move it is, and the one way round it — never the Live switch, which would open nothing", () => {
@@ -453,5 +453,14 @@ describe("resolveOrderToken — the reserve by address, a lookalike like any coi
   it("an ordinary watched symbol resolves; an unwatched one is unknown", () => {
     assert.deepEqual(resolveOrderToken("TSLA", [TSLA]), { kind: "token", address: TSLA.address, symbol: "TSLA" });
     assert.deepEqual(resolveOrderToken("NVDA", [TSLA]), { kind: "unknown" });
+  });
+
+  it("A SALE IS OF THE COIN THAT WAS POINTED AT, whatever it is called here; the reserve stays the reserve", () => {
+    const found = { symbol: "T57F813C4571", address: CLONE }, watch = [{ symbol: "PEPE", address: `0x${"d".repeat(40)}` }, found];
+    for (const said of ["PEPE", "T57F813C4571", "SOMETHING"]) {
+      assert.deepEqual(resolveOrderToken(said, watch, CLONE.toUpperCase().replace("0X", "0x")), { kind: "token", address: CLONE, symbol: found.symbol });
+    }
+    for (const none of [null, undefined, "", `0x${"e".repeat(40)}`]) assert.equal((resolveOrderToken("PEPE", watch, none) as { symbol: string }).symbol, "PEPE");
+    assert.deepEqual(resolveOrderToken("PEPE", [...watch, { symbol: "MM", address: MERRYMEN_TOKEN.address }], MERRYMEN_TOKEN.address), { kind: "reserve" });
   });
 });

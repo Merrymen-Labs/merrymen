@@ -11,12 +11,14 @@
  * public endpoint instead, and the configured one is asked again once it has
  * had time to recover.
  *
- * WHAT THE FALLBACK IS, AND WHAT IT IS NOT. It is the chain definition's own
- * default RPC (packages/core/src/chain.ts) — the endpoint the fleet reads from
- * when no house RPC is configured at all, run by the chain itself. It is not
- * configurable, so failover adds no new party a read can be answered by, and
- * it cannot point a mainnet client at another chain: the URL comes from the
- * same `chain` object the client was built with.
+ * WHAT THE FALLBACK IS, AND WHAT IT IS NOT. The last one is the chain
+ * definition's own default RPC (packages/core/src/chain.ts) — the endpoint the
+ * fleet reads from when no house RPC is configured at all, run by the chain
+ * itself. Between the two an operator may name reserves (`readReserves`), one
+ * list for each chain. Nobody else can: a read is answered by a party the
+ * operator chose, or by the chain. And a reserve says which chain it is for
+ * before it is asked anything else (rpc-meter.ts `rightChain`), so a wrong line
+ * in the settings cannot point a mainnet client at another chain.
  *
  * READS ONLY. This sits under `chainRead`. The bundler is built elsewhere and
  * is never failed over: a send must go exactly once to exactly one place.
@@ -85,18 +87,42 @@ export function holdFor(v: EndpointVerdict): number {
   return 0;
 }
 
+/** Where the reserves for a chain are named: one address, or a few with commas between them. */
+const RESERVES_OF: Record<number, string> = { 4663: "MERRYMEN_RPC_MAINNET_RESERVE", 46630: "MERRYMEN_RPC_TESTNET_RESERVE" };
+const MOST_RESERVES = 3;
+
+/**
+ * THE READ ADDRESSES THAT STAND IN for the configured one on this chain.
+ *
+ * Over https or on this machine, and without a name and password in them: what
+ * follows a refusal goes out without credentials. What cannot be used is
+ * counted, never repeated: such an address usually holds a key.
+ */
+export function readReserves(chainId: number | undefined, env: Record<string, string | undefined> = process.env): { urls: string[]; unusable: number; name: string } {
+  const name = RESERVES_OF[chainId ?? 0] ?? "";
+  const said = (name ? env[name] ?? "" : "").split(/[\s,]+/).filter(Boolean), urls: string[] = [];
+  for (const s of said) {
+    let u: URL;
+    try { u = new URL(s); } catch { continue; }
+    const here = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+    if ((u.protocol === "https:" || (here && u.protocol === "http:")) && !u.username && !u.password && urls.length < MOST_RESERVES) urls.push(u.toString());
+  }
+  return { urls, unusable: said.length - urls.length, name };
+}
+
 /**
  * The endpoints a read may go to, in order of preference.
  *
  * The configured one first, always — it is the operator's choice, and failover
- * is for when it cannot serve, not a second opinion. The chain's own default
- * after it, when that is a different endpoint. With nothing configured the two
- * are the same URL and there is exactly one endpoint, which is precisely the
- * behaviour before this module existed.
+ * is for when it cannot serve, not a second opinion. The operator's reserves
+ * after it, and the chain's own default last, each when it is a different
+ * endpoint. With nothing configured the first and the last are the same URL and
+ * there is exactly one endpoint, which is precisely the behaviour before this
+ * module existed.
  */
-export function failoverEndpoints(configured: string | undefined, chainDefault: string | undefined): string[] {
+export function failoverEndpoints(configured: string | undefined, chainDefault: string | undefined, reserves: readonly string[] = []): string[] {
   const out: string[] = [];
-  for (const u of [configured, chainDefault]) {
+  for (const u of [configured, ...reserves, chainDefault]) {
     const url = typeof u === "string" ? u.trim() : "";
     if (!url || out.some((o) => sameEndpoint(o, url))) continue;
     out.push(url);

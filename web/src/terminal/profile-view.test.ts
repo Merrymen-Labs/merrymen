@@ -135,23 +135,25 @@ describe("the owner's switch for the public book", () => {
   it("sends a real boolean and reports success", async () => {
     let sent: unknown;
     globalThis.fetch = (async (_url: string, init?: RequestInit) => { sent = JSON.parse(String(init?.body)); return json({ ok: true }); }) as typeof fetch;
-    assert.deepEqual(await saveBook(true), { ok: true });
-    assert.deepEqual(sent, { publicBook: true });
+    assert.deepEqual(await saveBook(true, null), { ok: true });
+    assert.deepEqual(sent, { publicBook: true }, "on somebody's own machine there is nobody to name");
+    assert.deepEqual(await saveBook(false, "0xaa"), { ok: true });
+    assert.deepEqual(sent, { publicBook: false, owner: "0xaa" }, "and where people sign in, the save names whose book it is");
   });
 
   it("A SERVER THAT DROPPED THE FIELD DID NOT SAVE IT, whatever {ok:true} says", async () => {
     // An older build returns ok and lists the key it ignored. Reporting that as
     // saved is exactly the silent drop that kept every book private.
     globalThis.fetch = (async () => json({ ok: true, ignored: ["publicBook"] })) as typeof fetch;
-    const r = await saveBook(true);
+    const r = await saveBook(true, null);
     assert.equal(r.ok, false);
   });
 
   it("a refusal or an outage is said in words, never swallowed", async () => {
     globalThis.fetch = (async () => json({ errors: ["not signed in"] }, 401)) as typeof fetch;
-    assert.deepEqual(await saveBook(true), { ok: false, message: "not signed in" });
+    assert.deepEqual(await saveBook(true, null), { ok: false, message: "not signed in" });
     globalThis.fetch = (async () => { throw new TypeError("failed"); }) as typeof fetch;
-    const r = await saveBook(false);
+    const r = await saveBook(false, null);
     assert.equal(r.ok, false);
     assert.match(r.ok ? "" : r.message, /Can't reach merrymen/);
   });

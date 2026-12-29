@@ -45,6 +45,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { merrymenHome } from "./home";
+import { connectPgClient, keptPgClient, type PgClientLike, type PgConnect } from "./pg-kept";
 
 /**
  * How many agents one owner may wire in.
@@ -154,42 +155,25 @@ export class FileFollowStore implements FollowStore {
 
 // ── postgres backend ─────────────────────────────────────────────────────────
 
-interface PgClientLike {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-}
-
 /**
- * Postgres backend for the hosted deploy. `pg` is imported at RUNTIME only
- * (webpackIgnore) so the file backend builds with it absent — the same shape as
- * PgSettingsStore and PgGrantStore, minus the DEK those two require.
+ * Postgres backend for the hosted deploy, on one connection that is replaced
+ * when it dies (pg-kept.ts): the same shape as PgSettingsStore and
+ * PgGrantStore, minus the DEK those two require.
  */
 export class PgFollowStore implements FollowStore {
-  private ready: Promise<PgClientLike> | null = null;
-  constructor(private url: string) {}
-  private async client(): Promise<PgClientLike> {
-    if (!this.ready) {
-      this.ready = (async () => {
-        // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-        const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-          Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-        };
-        const c = new pg.Client({ connectionString: this.url });
-        await c.connect();
-        await c.query(
-          `CREATE TABLE IF NOT EXISTS agent_follows (
-             follower TEXT NOT NULL,
-             target_slug TEXT NOT NULL,
-             created_at BIGINT NOT NULL,
-             PRIMARY KEY (follower, target_slug)
-           )`,
-        );
-        // The reverse direction — "who reads this agent" — is the one a profile
-        // page asks, and without this it is a full scan per view.
-        await c.query(`CREATE INDEX IF NOT EXISTS agent_follows_target ON agent_follows (target_slug)`);
-        return c;
-      })();
-    }
-    return this.ready;
+  private readonly client: () => Promise<PgClientLike>;
+  constructor(url: string, connect: PgConnect = connectPgClient) {
+    this.client = keptPgClient(() => connect(url), async (c) => {
+      await c.query(
+        `CREATE TABLE IF NOT EXISTS agent_follows (
+           follower TEXT NOT NULL,
+           target_slug TEXT NOT NULL,
+           created_at BIGINT NOT NULL,
+           PRIMARY KEY (follower, target_slug)
+         )`,
+      );
+      await c.query(`CREATE INDEX IF NOT EXISTS agent_follows_target ON agent_follows (target_slug)`);
+    });
   }
   async following(tenant: `0x${string}`): Promise<FollowEdge[]> {
     const c = await this.client();

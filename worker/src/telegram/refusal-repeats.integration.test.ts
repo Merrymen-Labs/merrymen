@@ -121,7 +121,7 @@ describe("one refusal re-proposed every tick", () => {
       hour.startsWith("↻ the swap was refused 60 more times in the last 60 min (enable-too-wide), the last just now. "),
       hour,
     );
-    assert.match(hour, /If this keeps repeating, re-sign at \/grant with fewer custom tokens or capabilities/, "the fix rides on the count");
+    assert.match(hour, /If this keeps repeating, re-sign at \/grant with fewer of the coins you added yourself \(\/settings#token\)/, "the fix rides on the count");
     assert.match(later, /was refused 139 more times in the last 6 hours \(enable-too-wide\), the last 4 hours ago\./);
 
     assert.equal(1 + counts(about).reduce((a, b) => a + b, 0), 200, "every attempt is accounted for");

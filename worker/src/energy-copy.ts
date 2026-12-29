@@ -164,7 +164,7 @@ export function energyNotice(f: EnergyNoticeFacts, style: EnergyNoticeStyle = {}
         `, or send USDG to my account, renew my permission (revocation requires network fees — my current key can't buy it), then ask me ` +
         `${chat} to get my $MERRYMEN${estimate}.`;
     } else if (f.buy === "paper") {
-      line += `. I'm in Paper mode, so I won't spend real USDG on it — send $MERRYMEN instead${f.liveHeld ? "" : ", or turn on Live trading first"}.`;
+      line += `. I'm in Paper mode, so I won't spend real USDG on it — send $MERRYMEN instead${f.liveHeld ? "" : ", or turn on “Trade with real money” first"}.`;
     } else {
       line += ".";
     }

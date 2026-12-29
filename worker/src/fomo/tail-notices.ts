@@ -506,7 +506,7 @@ export function theirWords(raw: string | null | undefined): string | null {
 export const BLOCKER_WORDS: Readonly<Record<FollowBlocker, string>> = {
   "follow-off": "following is off",
   "not-fast-trencher": "you're not on the fast Trencher strategy",
-  "scout-off": "your scout budget is off or 0",
+  "scout-off": "your budget for coins nobody can price is off or 0",
   paused: "entries are paused",
   "live-not-allowed": "live follow isn't enabled for this agent",
   "rail-refused": "trading is held right now",
@@ -573,8 +573,8 @@ function readinessLine(tail: ChildTail, r: FollowReadiness | null, kind: "buy" |
   if (!r) return "You asked me to consider their buys, but I can't tell right now whether following can act, so this only informs you.";
   if (r.mode !== "off" && r.blockers.length === 0) {
     return kind === "thesis"
-      ? "A thesis alone is never a signal; only their buys go into my normal review, and I only enter if my own checks and the Brain agree, inside your scout budget."
-      : "Their buy is one signal into my normal review; I only enter if my own checks and the Brain agree, inside your scout budget.";
+      ? "A thesis alone is never a signal; only their buys go into my normal review, and I only enter if my own checks and the Brain agree, inside your budget for coins nobody can price."
+      : "Their buy is one signal into my normal review; I only enter if my own checks and the Brain agree, inside your budget for coins nobody can price.";
   }
   const words = [...new Set(r.blockers.map((b) => BLOCKER_WORDS[b]).filter(Boolean))];
   return `You asked me to consider their buys, but following can't act right now (${words.join("; ") || "following is off"}), so this only informs you.`;

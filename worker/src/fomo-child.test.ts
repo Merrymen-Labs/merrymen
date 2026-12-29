@@ -1995,7 +1995,7 @@ describe("index.ts wires the follow path's money rules", () => {
     const LOOP = CODE.slice(loopAt, CODE.indexOf("\n    }\n", loopAt));
     const gate = LOOP.indexOf("const followGate = entry ? fomoChild.gateEntry(intent) : null;");
     const persist = LOOP.indexOf("if (followGate && !(await fomoChild.persistEntry(followGate, intent.decisionId))) {");
-    const energy = LOOP.indexOf("const energyClaim = entry ? await claimEntry() : null;");
+    const energy = LOOP.indexOf("const energyClaim = entry ? await claimBuy() : null;");
     const sent = LOOP.indexOf("await processIntentReporting(intent");
     assert.ok(loopAt > 0 && gate > 0 && persist > gate && energy > persist && sent > energy);
   });

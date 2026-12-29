@@ -30,7 +30,8 @@
  * `ui/notifications/initialized`, and the host then delivers
  * `ui/notifications/tool-input` and `ui/notifications/tool-result`.
  */
-import { CONFIG_CARD_CSS, CONFIG_CARD_JS, HOME_CSS, HOME_JS } from "./onboarding-app";
+import { CARD_CSS, HOME_CSS, SETUP_CSS } from "./card-look";
+import { CONFIG_CARD_JS, HOME_JS } from "./onboarding-app";
 import { mcpConfig } from "./config";
 import type { ResourceDef } from "./resources";
 import type { Capability } from "./scopes";
@@ -139,83 +140,6 @@ export function withAppMeta<T extends ToolDef>(tools: readonly T[]): T[] {
     return { ...t, meta: { ...current, [LEGACY_RESOURCE_URI_META_KEY]: addUi.resourceUri, ui } };
   });
 }
-
-// ── styles ──────────────────────────────────────────────────────────────────
-
-// Host variables (McpUiStyleVariableKey) win when the host sends them; the
-// fallbacks follow prefers-color-scheme unless the host names a theme.
-const LIGHT = `--mm-bg:var(--color-background-primary,#ffffff);--mm-bg2:var(--color-background-secondary,#f4f5f7);
---mm-fg:var(--color-text-primary,#16181c);--mm-fg2:var(--color-text-secondary,#5a606b);--mm-border:var(--color-border-primary,#dcdfe5);
---mm-ok:var(--color-text-success,#17692f);--mm-ok-bg:var(--color-background-success,#e3f3e8);
---mm-warn:var(--color-text-warning,#8a5a00);--mm-warn-bg:var(--color-background-warning,#fff3d1);
---mm-bad:var(--color-text-danger,#a8221a);--mm-bad-bg:var(--color-background-danger,#fde8e6);
---mm-info:var(--color-text-info,#1d56ad);--mm-info-bg:var(--color-background-info,#e6eefb);
---mm-live:#a84600;--mm-live-bg:#fff0e3;--mm-paper:#3949ab;--mm-paper-bg:#eceffb;--mm-ut-bg:#f7f3ff;--mm-ut:#5b3fa6;`;
-const DARK = `--mm-bg:var(--color-background-primary,#15171b);--mm-bg2:var(--color-background-secondary,#1d2026);
---mm-fg:var(--color-text-primary,#e9ebef);--mm-fg2:var(--color-text-secondary,#a2a8b3);--mm-border:var(--color-border-primary,#343944);
---mm-ok:var(--color-text-success,#6fd08c);--mm-ok-bg:var(--color-background-success,#173222);
---mm-warn:var(--color-text-warning,#f2c14e);--mm-warn-bg:var(--color-background-warning,#3a2e10);
---mm-bad:var(--color-text-danger,#ff8a80);--mm-bad-bg:var(--color-background-danger,#3d1a18);
---mm-info:var(--color-text-info,#8ab4ff);--mm-info-bg:var(--color-background-info,#17264a);
---mm-live:#ffab66;--mm-live-bg:#3a2412;--mm-paper:#9fa8ff;--mm-paper-bg:#1f2447;--mm-ut-bg:#241d36;--mm-ut:#c3b0ff;`;
-
-const CSS = `:root{color-scheme:light dark;${LIGHT}
---mm-font:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);
---mm-mono:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);--mm-radius:var(--border-radius-md,8px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${DARK}}}
-:root[data-theme=dark]{color-scheme:dark;${DARK}}
-:root[data-theme=light]{color-scheme:light}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--mm-bg);color:var(--mm-fg);font:14px/1.45 var(--mm-font)}
-main{padding:12px;max-width:980px}
-h1{font-size:17px;margin:0 0 2px}h2{font-size:15px;margin:0 0 8px}h3{font-size:13px;margin:12px 0 6px;color:var(--mm-fg2);text-transform:uppercase;letter-spacing:.04em}
-p{margin:6px 0}ul{margin:4px 0;padding-left:18px}
-.hd{margin-bottom:10px}.small{font-size:12px}.muted{color:var(--mm-fg2)}
-.mono{font-family:var(--mm-mono);font-size:12px;word-break:break-all}
-.missing{color:var(--mm-fg2);font-style:italic}
-.card{border:1px solid var(--mm-border);border-radius:var(--mm-radius);padding:12px;margin:0 0 10px;background:var(--mm-bg)}
-.books{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
-.book{border-left-width:5px}.book.live{border-left-color:var(--mm-live);border-left-style:solid}
-.book.paper{border-left-color:var(--mm-paper);border-left-style:dashed;background:var(--mm-bg2)}
-.book-hd{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.big{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-dl.grid{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:3px 12px;margin:8px 0}
-dl.grid dt{color:var(--mm-fg2)}dl.grid dd{margin:0;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
-.chip{display:inline-block;border-radius:999px;padding:0 8px;font-size:11px;font-weight:600;line-height:18px;margin:0 4px 0 0;white-space:nowrap}
-.chip.ok{color:var(--mm-ok);background:var(--mm-ok-bg)}.chip.warn{color:var(--mm-warn);background:var(--mm-warn-bg)}
-.chip.bad{color:var(--mm-bad);background:var(--mm-bad-bg)}.chip.unk{color:var(--mm-fg2);background:var(--mm-bg2)}
-.chip.info{color:var(--mm-info);background:var(--mm-info-bg)}.chip.live{color:var(--mm-live);background:var(--mm-live-bg)}
-.chip.paper{color:var(--mm-paper);background:var(--mm-paper-bg)}
-.banner{border-radius:var(--mm-radius);padding:8px 12px;margin:0 0 10px;font-size:13px}
-.banner.live{background:var(--mm-live-bg);color:var(--mm-live);border:2px solid var(--mm-live)}
-.banner.paper{background:var(--mm-paper-bg);color:var(--mm-paper);border:2px dashed var(--mm-paper)}
-.banner.unk,.banner.info{background:var(--mm-bg2);color:var(--mm-fg);border:1px solid var(--mm-border)}
-.warnbox{border:1px solid var(--mm-warn);background:var(--mm-warn-bg);color:var(--mm-fg);border-radius:var(--mm-radius);padding:8px 12px;margin:0 0 10px}
-.wb-title{font-weight:600;color:var(--mm-warn)}
-.errbox{border:1px solid var(--mm-bad);background:var(--mm-bad-bg);border-radius:var(--mm-radius);padding:8px 12px}
-.warn-text{color:var(--mm-warn)}
-.untrusted{border:1px dashed var(--mm-ut);background:var(--mm-ut-bg);border-radius:6px;padding:6px 8px;margin:6px 0}
-.ut-label{font-size:11px;color:var(--mm-ut);font-weight:600}.ut-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.ut-inline{border-bottom:1px dotted var(--mm-ut)}.ut-inline::after{content:" (unverified)";font-size:10px;color:var(--mm-ut)}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{text-align:left;font-weight:600;color:var(--mm-fg2);border-bottom:1px solid var(--mm-border);padding:4px 6px}
-td{border-bottom:1px solid var(--mm-border);padding:4px 6px;vertical-align:top;overflow-wrap:anywhere}
-.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bars{display:flex;align-items:flex-end;gap:1px;height:44px;margin:8px 0 2px;background:var(--mm-bg2);border-radius:4px;padding:2px}
-.bars i{flex:1;background:var(--mm-info);min-height:1px;border-radius:1px}
-.check{border-top:1px solid var(--mm-border);padding:8px 0}.check:first-of-type{border-top:0}
-.check-hd{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
-details summary{cursor:pointer;color:var(--mm-fg2);font-size:12px}
-ol.timeline{list-style:none;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px}
-.step{padding:4px 10px;border-radius:999px;font-size:12px;border:1px solid var(--mm-border);color:var(--mm-fg2)}
-.step.done{color:var(--mm-ok);border-color:var(--mm-ok);background:var(--mm-ok-bg)}
-.step.current{color:var(--mm-info);border-color:var(--mm-info);background:var(--mm-info-bg);font-weight:600}
-.step.failed{color:var(--mm-bad);border-color:var(--mm-bad);background:var(--mm-bad-bg);font-weight:600}
-a.cta{display:inline-block;padding:8px 14px;border-radius:var(--mm-radius);background:var(--mm-info);color:var(--mm-bg);font-weight:600;text-decoration:none}
-a.cta:focus-visible{outline:2px solid var(--mm-fg);outline-offset:2px}
-.notes{margin-top:12px;border-top:1px solid var(--mm-border);padding-top:6px}
-.notice{color:var(--mm-fg2);padding:8px 0}`;
 
 // ── the bridge and DOM helpers every view shares ────────────────────────────
 //
@@ -491,7 +415,12 @@ function table(parent, headers, rows, more) {
   var tb = put(t, "tbody");
   rows.forEach(function (r) {
     var line = put(tb, "tr");
-    r.forEach(function (cell, i) { cellInto(put(line, "td", headers[i] && headers[i].num ? "num" : null), cell); });
+    r.forEach(function (cell, i) {
+      var td = put(line, "td", headers[i] && headers[i].num ? "num" : null);
+      // On a narrow card a row is laid out as lines, and each line says what it is of.
+      if (headers[i]) td.setAttribute("data-of", headers[i].label);
+      cellInto(td, cell);
+    });
   });
   if (more > 0) put(parent, "p", "small muted", "+" + more + " more not shown.");
   return t;
@@ -1155,7 +1084,7 @@ function renderEligibility(d) {
     row(g, "Basket", count(arr(s.basket, 200).length) + " token(s)", s.basket_defaulted === true ? "default" : null);
     row(g, "Min liquidity", money(s.min_pool_liquidity_usdg));
     row(g, "Max divergence", bps(s.max_price_divergence_bps));
-    row(g, "Scout", s.scout_enabled === true ? "on" : s.scout_enabled === false ? "off" : null, money(s.scout_budget_usdg));
+    row(g, "Coins nobody can price", s.scout_enabled === true ? "on" : s.scout_enabled === false ? "off" : null, money(s.scout_budget_usdg));
     row(g, "Launch buying", s.launch_buying_enabled === true ? "on" : s.launch_buying_enabled === false ? "off" : null);
     row(g, "Permission covers", human(s.grant_tradable_set));
   }
@@ -1513,7 +1442,7 @@ export function appHtml(view: AppView, opts: { issuer?: string } = {}): string {
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>${v.title}</title>
-<style>${CSS}${view === "home" || view === "proposal" ? CONFIG_CARD_CSS : ""}${view === "home" ? HOME_CSS : ""}</style>
+<style>${CARD_CSS}${view === "home" || view === "proposal" ? SETUP_CSS : ""}${view === "home" ? HOME_CSS : ""}</style>
 </head>
 <body>
 <main id="app" aria-live="polite"><p class="notice">Loading…</p></main>

@@ -26,7 +26,7 @@ import { cache } from "react";
 import { withReadDb } from "@/lib/ledger";
 import { basisUsdg } from "@/lib/basis-usdg";
 import { getIdentityStore } from "@merrymen/identity-store";
-import { getSettingsStore } from "@merrymen/settings-store";
+import { whoShows } from "@/lib/shown-dollars";
 
 export interface TokenHolder {
   slug: string | null;
@@ -105,24 +105,15 @@ export const readToken = cache(async function readToken(
     /* rows render unlinked */
   }
 
-  const publicBook = new Map<string, boolean>();
-  const store = (() => {
-    try {
-      return getSettingsStore("spot");
-    } catch {
-      return null;
-    }
-  })();
-  if (store) {
-    for (const [account, tenant] of tenantFor) {
-      try {
-        const s = (await store.get(tenant)) as { publicBook?: boolean } | null;
-        publicBook.set(account, s?.publicBook === true);
-      } catch {
-        publicBook.set(account, false); // fail closed
-      }
-    }
+  // One question for all of them. An owner whose settings could not be read
+  // has not published a book.
+  let shows = new Set<string>();
+  try {
+    shows = await whoShows([...new Set(tenantFor.values())]);
+  } catch {
+    /* fail closed */
   }
+  const publicBook = new Map([...tenantFor].map(([account, tenant]) => [account, shows.has(tenant.toLowerCase())]));
 
   return withReadDb(async (db): Promise<TokenRead> => {
     if (!db) return empty;

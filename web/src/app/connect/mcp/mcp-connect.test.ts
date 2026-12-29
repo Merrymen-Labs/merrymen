@@ -27,7 +27,7 @@ const source = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf
 test("the primary action is the pre-filled claude.ai link, in a new tab without a referrer or opener", () => {
   const html = unescape(render(true));
   const claude = installLinks(URL_).claude;
-  const tag = html.match(new RegExp(`<a class="flow-primary" href="${claude.replace(/[.?]/g, "\\$&")}"[^>]*>`));
+  const tag = html.match(new RegExp(`<a class="o-board" href="${claude.replace(/[.?]/g, "\\$&")}"[^>]*>`));
   assert.ok(tag, "Add to Claude links to the claude.ai dialog");
   assert.match(tag[0], /target="_blank"/);
   assert.match(tag[0], /rel="noopener noreferrer"/);
@@ -54,7 +54,7 @@ test("every other assistant's action is on the page, and app links open the app,
 
 test("Grok and Grok Bot have separate visible connection routes and owner handoffs", () => {
   const html = unescape(render(true));
-  const grok = html.slice(html.indexOf('<li class="mcp-hub-row" id="grok">'), html.indexOf('<h3>Codex</h3>'));
+  const grok = html.slice(html.indexOf('<li class="o-way" id="grok">'), html.indexOf('<h3>Codex</h3>'));
   assert.match(grok, /<h3>Grok<\/h3>/);
   assert.match(grok, /Plugins → Connectors → New Connector → Custom/);
   assert.match(grok, /Set <b>Name<\/b> to <b>Merrymen<\/b>/);
@@ -78,7 +78,7 @@ test("Grok and Grok Bot have separate visible connection routes and owner handof
 
 test("Grok Bot setup and manual configuration preserve this server's address", () => {
   const html = renderOther();
-  const grok = html.slice(html.indexOf('<li class="mcp-hub-row" id="grok-bot">'), html.indexOf('<h3>Codex</h3>'));
+  const grok = html.slice(html.indexOf('<li class="o-way" id="grok-bot">'), html.indexOf('<h3>Codex</h3>'));
   assert.match(grok, /https:\/\/app\.staging\.example\/llms\.txt/);
   assert.match(grok, /Use only this remote MCP server: https:\/\/mcp\.staging\.example\/mcp/);
   assert.match(grok, /grok mcp add --transport http merrymen https:\/\/mcp\.staging\.example\/mcp/);
@@ -130,8 +130,8 @@ test("the page ends with small print for AI assistants, and makes no liveness cl
   const html = unescape(render(true));
   // A static "accepting connections" would read as up during an outage; llms.txt names the health check instead.
   assert.ok(!html.includes("Accepting connections"));
-  const ai = html.slice(html.indexOf('<section class="mcp-hub-section mcp-hub-ai"'));
-  assert.ok(ai.length < html.length && html.indexOf("mcp-hub-ai") > html.indexOf("Good to know"), "the last section of the panel");
+  const ai = html.slice(html.indexOf('<section class="o-part o-robots"'));
+  assert.ok(ai.length < html.length && html.indexOf("o-robots") > html.indexOf("Good to know"), "the last section of the panel");
   assert.ok(ai.includes(`<h2 id="mcp-hub-ai">For AI assistants</h2>`));
   assert.equal((ai.slice(0, ai.indexOf("</section>")).match(/<li>/g) ?? []).length, 3, "three bullets");
   assert.ok(ai.includes("<code>claude mcp add --transport http --scope user merrymen https://mcp.merrymen.dev/mcp</code>"));
@@ -189,12 +189,8 @@ test("the status read gives up after 10 s, and nothing it starts outlives the pa
   assert.match(code, /alive\.current = false;\s*if \(timer\.current\) clearTimeout\(timer\.current\);/);
 });
 
-test("the terminal's ways in: the profile row, the desktop account menu, and Connected apps when empty", () => {
-  const you = source("../../../terminal/screens/You.tsx");
-  const desktop = source("../../../terminal/Desktop.tsx");
+// The app's own ways here, drawn and pressed: ways-in.test.ts, and own-install.test.ts for a machine of one's own.
+test("Connected apps, when there are none yet, leads to Claude at once and to the hub for everybody else", () => {
   const apps = source("../apps/AppsClient.tsx");
-  assert.ok(you.includes("<strong>Connect to Claude</strong>") && you.includes("href={CONNECT_ASSISTANT_HREF}"));
-  assert.ok(desktop.includes("<Link href={CONNECT_ASSISTANT_HREF}>Connect to Claude</Link>"));
   assert.ok(apps.includes("installLinks(listing.endpoint).claude") && apps.includes(`href="/connect/mcp">Other assistants`));
-  assert.match(source("../../../terminal/assistant-connect.ts"), /CONNECT_ASSISTANT_HREF = "\/connect\/mcp"/);
 });

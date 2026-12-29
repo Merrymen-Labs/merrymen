@@ -151,7 +151,7 @@ export function preflight(input: PreflightInput): Check[] {
       title: "no bundler key — nothing can be signed",
       detail:
         "A smart account can only act by sending a UserOperation, and that needs a bundler. " +
-        "Get a free key at dashboard.pimlico.io and paste it into /settings. " +
+        "Get a free key at dashboard.pimlico.io and paste it into Settings → For experts → “Reaching the chain”. " +
         "Without one the agent runs in paper mode: real prices, simulated fills, nothing signed.",
     });
   } else if (input.bundlerReachable === false) {
@@ -159,7 +159,7 @@ export function preflight(input: PreflightInput): Check[] {
       id: "bundler",
       level: "blocker",
       title: "bundler configured but not answering",
-      detail: "It did not respond to eth_supportedEntryPoints. Check the key or URL in /settings.",
+      detail: "It did not respond to eth_supportedEntryPoints. Check the key or URL in Settings → For experts → “Reaching the chain”.",
     });
   } else {
     out.push(ok("bundler", input.bundlerReachable ? "bundler reachable" : "bundler key configured"));
@@ -173,7 +173,7 @@ export function preflight(input: PreflightInput): Check[] {
           id: "live-switch",
           level: "blocker",
           title: "Live trading is off — no real orders are placed",
-          detail: "Turn on Live trading in Settings when you want the agent to trade with real money.",
+          detail: "Turn on “Trade with real money” in Settings → Real money when you want the agent to do that.",
         },
   );
 
@@ -183,7 +183,7 @@ export function preflight(input: PreflightInput): Check[] {
       id: "grant",
       level: "blocker",
       title: "no grant signed",
-      detail: "Sign one at http://localhost:3100/grant — that is what gives the agent its bounded key.",
+      detail: "Make your agent at http://localhost:3100/create — signing its permission is what gives it its bounded key.",
     });
     return out; // every check below reads the grant
   }
@@ -256,7 +256,7 @@ export function preflight(input: PreflightInput): Check[] {
       detail:
         "It seals a rate-limit policy whose contract has no code on this chain, so Kernel has " +
         "nothing to call and every operation fails validation. A signature is frozen: deployment, " +
-        "funding or settings alone cannot fix it. Open the wallet page to renew. Revoking the old " +
+        "funding or settings alone cannot fix it. Renew it at /grant. Revoking the old " +
         "permissions requires network fees before you sign the replacement. Paper still works.",
     });
   }

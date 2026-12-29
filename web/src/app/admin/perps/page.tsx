@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 import { PilotPage } from "@/pilot/PilotPage";
 import { PilotAdmin } from "@/pilot/PilotAdmin";
 export const dynamic = "force-dynamic";

@@ -43,10 +43,13 @@ import {
   ownerFromSigner,
   planRecovery,
   recoverFunds,
+  sweepList,
   type RecoverPlan,
   type RecoveryOwner,
+  type SponsoredOp,
 } from "@merrymen/recover";
 
+import { worthPaying } from "./sponsored-withdrawal-shape";
 import { walletUrl } from "./wallet-param";
 
 export interface BrowserWallet {
@@ -65,6 +68,8 @@ export interface BrowserWallet {
   chainId: number;
   /** Addresses the grant covers, used as the sweep list. */
   grantTokens?: readonly string[];
+  /** Where the vault for new coins is found: the one a permission names, or the factory that knows it. Absent: nobody looks there. */
+  newCoinVault?: { vault?: string | null; factory?: string | null; /** The tokens its owner was shown there. Only a send asks for them. */ shown?: readonly string[] };
 }
 
 /**
@@ -156,9 +161,48 @@ export async function getRecoveryTicket(w: BrowserWallet): Promise<void> {
  * it you were not thinking about.
  */
 export interface BrowserPlan extends RecoverPlan {
-  /** True when the account cannot pay for its own withdrawal. */
+  /** True when the account cannot pay for its own withdrawal, and nobody else does. */
   needsGas: boolean;
+  /** Merrymen pays the network fee today, for the coins `paidCoin` knows, to these addresses and no others: the owner's own wallets. Absent: the account pays itself. */
+  feePaidTo?: readonly string[];
+  /** Why nobody pays, where there is something to say about it. Absent: nobody ever does here, or somebody does. */
+  feeNot?: FeeNot;
 }
+/** "signin": nobody is signed in. "wallet": no wallet is proven to be theirs yet. "today": as often as it is in one day. "little": too little in it. "unheard": nobody could say, which is not a no. */
+export type FeeNot = "signin" | "wallet" | "today" | "little" | "unheard";
+const SAID: readonly unknown[] = ["signin", "wallet", "today"] satisfies FeeNot[];
+
+/** The coins every withdrawal knows, and the only ones whose fee is paid. */
+export const paidCoin = (chainId: number) => {
+  const known = new Set(sweepList(chainId).map((t) => t.address.toLowerCase()));
+  return (address?: string) => address !== undefined && known.has(address.toLowerCase());
+};
+
+/** Where the server says who pays. Under the relay's path, for the ticket's cookie. */
+const feeUrl = (chainId: number) => `${typeof window === "undefined" ? "" : window.location.origin}/api/bundler/${chainId}/sponsor`;
+
+/** Whether the house pays, and to where, or why not. Asked twice before it counts as unheard, and nobody waits long for it. */
+async function whoPays(w: BrowserWallet): Promise<{ to?: readonly string[]; not?: FeeNot }> {
+  if ((w.purpose ?? "spot") !== "spot") return {};
+  for (const wait of [8_000, 4_000]) {
+    try {
+      const r = await fetch(`${feeUrl(w.chainId)}?account=${w.smartAccount}`, { cache: "no-store", signal: AbortSignal.timeout(wait) });
+      if (r.status === 404) return {};
+      const j = r.ok ? ((await r.json()) as { pays?: unknown; to?: unknown; why?: unknown }) : null;
+      if (j?.pays === true && Array.isArray(j.to) && j.to.length > 0 && j.to.every((a) => typeof a === "string" && /^0x[0-9a-f]{40}$/i.test(a))) return { to: j.to as string[] };
+      if (j?.pays === false && j.why !== "unread") return SAID.includes(j.why) ? { not: j.why as FeeNot } : {};
+    } catch { /* once more, then nobody could say */ }
+  }
+  return { not: "unheard" };
+}
+
+/** Asks the house to pay for this call. It says no with a reason, and nothing was signed then. */
+export const askSponsor = (w: BrowserWallet) => async (callData: `0x${string}`): Promise<SponsoredOp> => {
+  const r = await fetch(feeUrl(w.chainId), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callData }), signal: AbortSignal.timeout(90_000) });
+  const j = (await r.json().catch(() => null)) as { op?: SponsoredOp; error?: string } | null;
+  if (!r.ok || !j?.op) throw new Error(j?.error ?? "no answer");
+  return j.op;
+};
 
 /**
  * The grant's token addresses, as the engine's extra-token list.
@@ -177,7 +221,7 @@ export const grantExtraTokens = (grantTokens: readonly string[] = []) =>
 
 /** What is in the account, read straight from the chain. No relay, no session. */
 export async function planFromBrowser(w: BrowserWallet): Promise<BrowserPlan> {
-  const plan = (await planRecovery({
+  const [plan, fee] = await Promise.all([planRecovery({
     purpose: w.purpose ?? "spot",
     chain: chainOf(w.chainId),
     owner: ownerOf(w),
@@ -186,8 +230,11 @@ export async function planFromBrowser(w: BrowserWallet): Promise<BrowserPlan> {
     // fails loudly instead of sweeping a stranger's empty account.
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
-  })) as RecoverPlan;
-  return { ...plan, needsGas: plan.gasWei === 0n };
+    newCoinVault: w.newCoinVault,
+  }) as Promise<RecoverPlan>, whoPays(w)]);
+  // Paid for means that something of it can go: a coin nobody pays for still needs the account's own ETH.
+  const known = plan.balances.filter((b) => paidCoin(w.chainId)(b.address)), paid = known.some((b) => worthPaying(b.address, b.raw)) ? fee.to : undefined, not = known.length === 0 ? undefined : fee.to && !paid ? "little" : fee.not;
+  return { ...plan, needsGas: plan.gasWei === 0n && !paid, ...(paid ? { feePaidTo: paid } : {}), ...(not ? { feeNot: not } : {}) };
 }
 
 /**
@@ -212,6 +259,10 @@ export async function sweepFromBrowser(
    * Identity only. The AMOUNT is re-read from the vault before signing.
    */
   approvedClass?: { vault: `0x${string}`; tokens: readonly `0x${string}`[] },
+  /** What its owner was shown in the account, by name. One of them that cannot be read again is named, and the ETH that fetches it stays. */
+  shown?: readonly string[],
+  /** The house pays the fee to this address (`feePaidTo`). It is asked, and may still say no. */
+  feePaid = false,
 ) {
   // Arms the relay by setting the ticket cookie. Same-origin requests carry it
   // automatically from here, including the ones viem makes inside recoverFunds.
@@ -225,6 +276,9 @@ export async function sweepFromBrowser(
     to,
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
+    newCoinVault: w.newCoinVault,
+    shown,
+    ...(feePaid ? { sponsor: askSponsor(w) } : {}),
     ...(approvedClass
       ? {
           approvedClass: { ...approvedClass, destination: to },

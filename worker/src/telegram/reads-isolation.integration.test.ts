@@ -151,7 +151,7 @@ describe("/why for an agent that has not traded", () => {
     assert.equal(hasTrade, false);
     assert.match(text, /I haven't made a trade yet — but I know why\./);
     assert.match(text, /no ETH/);
-    assert.match(text, /Fix it at <b>.+<\/b> — the banner on your agent says which button\.$/);
+    assert.match(text, /Fix it at <b>.+<\/b> — Home says what it is and has the button for it\.$/);
   });
 
   it("sends nobody to look for a button when it is Merrymen's own hold", () => {

@@ -134,7 +134,7 @@ export function energyAlert(i: EnergyAlertInputs, base: string, nowSec: number):
   // A LINK, NEVER AN ACTION. Telegram refuses a URL button for localhost or a
   // bare IP (and the whole message with it), so self-hosted gets none.
   return isPublicHttpsUrl(url)
-    ? { key: `${ENERGY_ALERT_KEY_PREFIX}${e.day}`, text, keyboard: [[{ text: "⚡ Open my desk", url }]] }
+    ? { key: `${ENERGY_ALERT_KEY_PREFIX}${e.day}`, text, keyboard: [[{ text: "⚡ Talk to me in the app", url }]] }
     : { key: `${ENERGY_ALERT_KEY_PREFIX}${e.day}`, text };
 }
 

@@ -556,7 +556,7 @@ other powers. Rules:
   Some limits are sealed in the permission they signed and only a new signature changes them:
   the per-trade limit → setting "perTradeCap", the daily limit → "dailyCap", how long the
   permission lasts → "expiry", the loss breaker → "drawdownBreaker", which tokens are allowed →
-  "tokens". Some switches live only on the dashboard: live trading / real money on or off →
+  "tokens". Some switches live only in the app: live trading / real money on or off →
   "liveTrading"; the memecoin strategy using real money → "memecoinLive"; buying brand-new
   unpriced coins → "scout"; launchpad sniping on/off → "launchSniping"; pool depth / price jump /
   price impact checks → "safetyFloors"; adding a token by address → "customTokens"; the AI

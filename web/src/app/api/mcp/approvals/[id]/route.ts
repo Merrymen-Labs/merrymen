@@ -133,7 +133,7 @@ async function revalidateSettings(tenant: `0x${string}`, b: SettingsBinding | Dr
     try {
       const { db } = await mcpDb();
       if (await db.prepare("SELECT 1 AS present FROM grants WHERE tenant = ? LIMIT 1").get(tenant)) {
-        return { ok: false, why: "You already have a Merryman. Open your agent or Wallet & permissions to manage it; this setup cannot change it." };
+        return { ok: false, why: "You already have a Merryman. Open your agent, or its permission page (/grant), to manage it; this setup cannot change it." };
       }
     } catch {
       throw new ProposalError("upstream_unavailable", "Could not check whether you already have an agent. Nothing was changed; try again.");

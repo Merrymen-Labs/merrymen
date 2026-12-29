@@ -91,6 +91,18 @@ test("orderBookDetails: a renumbered or unlisted market is refused alone; the re
   assert.ok(r.decimals.has(57) && r.decimals.has(1));
 });
 
+test("orderBookDetails: unlisted public status never admits a trading market", () => {
+  for (const status of ["active", "inactive", "ACTIVE", false, null, undefined]) {
+    const row = { market_id: 4120, symbol: "1000PEPE", market_type: "perp", size_decimals: 0, price_decimals: 6, status };
+    const r = parseOrderBookDetails({ code: 200, order_book_details: [row] })!;
+    assert.equal(r.markets.size, 0);
+    assert.equal(r.refused.length, 1);
+    assert.equal(r.refused[0]!.reason, "not in LIGHTER_MARKETS_V1");
+    assert.equal(r.refused[0]!.venueStatus, status === "active" || status === "inactive" ? status : null);
+    assert.deepEqual(r.decimals.get(row.market_id), { sizeDecimals: 0, priceDecimals: 6 });
+  }
+});
+
 test("orderBookDetails: a duplicated id is refused both times", () => {
   const raw = fresh("orderBookDetails.perp.json");
   const rows = raw.order_book_details as Json[];

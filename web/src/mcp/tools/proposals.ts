@@ -90,15 +90,15 @@ export function addressableSymbol(token: string, settings: SettingsView | null, 
   const mine = watched.find((w) => w.address === t);
   if (!mine) {
     if (officialOff && watch.tokens.some((w) => w.address === t && w.origin === "official")) {
-      return { why: "It is one of the chain's official coins, and official coins are switched off in the owner's settings, so the worker does not watch it and cannot trade it. The owner can switch them on in Settings." };
+      return { why: "It is one of the chain's official coins, and official coins are switched off in the owner's settings, so the worker does not watch it and cannot trade it. The owner can switch them on in Settings → What I buy (“Merrymen's coin list”)." };
     }
     const dropped = watch.dropped.find((w) => w.address === t);
     if (dropped) return { why: `The owner added it, but the worker does not watch it, so it cannot trade it. ${dropped.why}` };
     if (STOCK_TOKENS.some((s) => s.address.toLowerCase() === t)) {
       // check_token_eligibility's wording (services/eligibility.ts, watched_by_agent).
-      return { why: "It is a registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it. The owner can add it to the basket in Settings." };
+      return { why: "It is a registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it. The owner can add it to the basket (“My list” in Settings → What I buy)." };
     }
-    return { why: "This token is not one of the agent's tokens: the worker only trades the tokens it watches (basket stock tokens, official coins and tokens the owner added in Settings). The owner can add it by address in Merrymen Settings first; the agent may still trade launchpad coins on its own." };
+    return { why: "This token is not one of the agent's tokens: the worker only trades the tokens it watches (basket stock tokens, official coins and tokens the owner added in Settings). The owner can add it by its address in Settings → What I buy first; the agent may still trade launchpad coins on its own." };
   }
   const symbol = mine.symbol;
   if (!/^[A-Z0-9]{1,12}$/.test(symbol)) {
@@ -106,7 +106,7 @@ export function addressableSymbol(token: string, settings: SettingsView | null, 
   }
   // The worker takes the FIRST exact match: that must be this token.
   if (watched.find((w) => w.symbol === symbol)?.address !== mine.address) {
-    return { why: `Another of the agent's tokens also uses the symbol ${symbol}, so an order could not tell them apart. Remove the duplicate in Settings first.` };
+    return { why: `Another of the agent's tokens also uses the symbol ${symbol}, so an order could not tell them apart. Remove the duplicate in Settings → What I buy first.` };
   }
   return { symbol };
 }
@@ -265,7 +265,7 @@ const proposeTrade = defineTool({
     // set one still has the house's ceiling, not none.
     const ceiling = await ownerOrderCeiling(ctx.principal.tenant, settings);
     if (ceiling > 0 && args.amount_usdg > ceiling) {
-      throw new McpError("invalid_input", `That is over the owner's ${ceiling} USDG limit for an owner order (Settings → max per chat trade).`);
+      throw new McpError("invalid_input", `That is over the owner's ${ceiling} USDG limit for an owner order (“One order from a chat” in Settings → How much).`);
     }
     const row = await ctx.ledger((db) => readAgentRow(db, agent.account!));
     const book = row?.mode === "live" ? "live" : row?.mode === "paper" ? "paper" : "unknown";
@@ -403,7 +403,7 @@ function agentDraftTool(creationOnly: boolean) { return defineTool({
   title: creationOnly ? "Set up a new Merryman" : "Draft an agent setup",
   description: creationOnly
     ? "Prepare a new Merryman for the owner to review and create through one Merrymen setup link. Accepts a name, strategy, basket, asset mode and risk level; defaults to a Trencher named My Merryman. Crypto-only mode with another strategy requires an explicit basket containing a coin the owner added in Settings; stock-only baskets cannot trade in that mode. This only creates a setup proposal: approval does not change any existing agent or settings. The owner continues to choose limits, choose practice or live, and sign the trading permission with their own wallet. No keys, funding, trades or live-trading consent are accepted here. An existing agent must be managed instead."
-    : "Draft a name, strategy, basket, asset mode and risk level for the owner's agent. The owner reviews it in Merrymen and approving saves it to their settings. If they already run an agent, the approval page shows a before/after comparison and the changes apply to that running agent immediately; if not, they still choose limits and sign the trading permission themselves, and a draft never creates trading authority. A risk level carries only settings that can be changed by conversation (stop loss, take profit, amount per buy, max per AI trade, slippage); the price-impact safety floor is left out and stays a dashboard setting. Basket symbols beyond the stock tokens are checked against the owner's added tokens here only when an agent is shared with this connection; otherwise they are checked when the owner approves.",
+    : "Draft a name, strategy, basket, asset mode and risk level for the owner's agent. The owner reviews it in Merrymen and approving saves it to their settings. If they already run an agent, the approval page shows a before/after comparison and the changes apply to that running agent immediately; if not, they still choose limits and sign the trading permission themselves, and a draft never creates trading authority. A risk level carries only settings that can be changed by conversation (stop loss, take profit, amount per buy, max per AI trade, slippage); the price-impact safety floor is left out: only the owner sets it, in Settings → For experts. Basket symbols beyond the stock tokens are checked against the owner's added tokens here only when an agent is shared with this connection; otherwise they are checked when the owner approves.",
   capability: "drafts.write",
   input: z.object({
     name: z.string().max(24).refine(noControls, NO_CONTROLS).optional(),
@@ -471,7 +471,7 @@ function agentDraftTool(creationOnly: boolean) { return defineTool({
       // The allowlist, stated once more over the whole bag: a draft carries chat-settable keys and a name, nothing else.
       if (k !== "agentName" && !validStoredSetting(k, v)) throw new McpError("invalid_input", `${k}: not a setting a draft can carry.`);
     }
-    const leftOut = carried.leftOut.map((key) => ({ key, why: key === "maxImpactBps" ? "the price-impact safety floor is changed only in Settings on the dashboard" : "not a setting that can be changed from here" }));
+    const leftOut = carried.leftOut.map((key) => ({ key, why: key === "maxImpactBps" ? "the price-impact safety floor is changed only in the app, in Settings → For experts" : "not a setting that can be changed from here" }));
     const binding: Binding = {
       v: 1, kind: "agent_draft", tenant, settings,
       ...(creationOnly ? { purpose: "create" as const } : {}),

@@ -448,6 +448,32 @@ describe("B7 — the anchor's cash is never a held mark", () => {
     assert.equal(a.kind, "established");
     if (a.kind !== "established") return;
     assert.equal(a.lastObservedCashUsdg, null);
+    assert.equal(a.cashReadAt, null, "and so no time it was read at");
+  });
+
+  it("SAYS WHEN THE CASH ITSELF WAS READ, beside the newest row of any kind: a flow booked after it is not in it", async () => {
+    const { db } = fakeDb([
+      ...FUNDED.filter((r) => r.match !== "FROM equity"),
+      { match: "FROM equity", row: { cash_usdg: 3.334, read_at: NOW - 500 } },
+    ]);
+    const a = await deriveBootstrapAccounting(db, SMART, NOW);
+    assert.equal(a.kind, "established");
+    if (a.kind !== "established") return;
+    assert.equal(a.observedAt, NOW - 100, "the flow is the newest row");
+    assert.equal(a.cashReadAt, NOW - 500);
+    // And the child reads it back as it was written.
+    const v = classifyAnchor(JSON.stringify({ schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: SMART, generatedAt: NOW, accounting: a }), { tenantId: SMART, nowSec: NOW });
+    assert.equal(v.kind === "valid" && v.accounting.kind === "established" && v.accounting.cashReadAt, NOW - 500);
+  });
+
+  it("an older parent says nothing about it, and one that says nonsense is not believed at all", () => {
+    const state = (over: Record<string, unknown>) => classifyAnchor(JSON.stringify({ schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: SMART, generatedAt: NOW,
+      accounting: { kind: "established", highWaterMarkUsdg: "0", netContributionsUsdg: "0", lastObservedCashUsdg: "5", accountingEpoch: 1, observedAt: NOW, ...over } }), { tenantId: SMART, nowSec: NOW });
+    const old = state({});
+    assert.equal(old.kind === "valid" && "cashReadAt" in old.accounting, false);
+    assert.equal(old.kind, "valid");
+    assert.equal(state({ cashReadAt: null }).kind, "valid");
+    for (const cashReadAt of ["1760000000", true, {}]) assert.equal(state({ cashReadAt }).kind, "malformed", JSON.stringify(cashReadAt));
   });
 });
 

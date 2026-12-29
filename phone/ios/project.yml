@@ -1,0 +1,67 @@
+name: Merrymen
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: 100
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    # YES together with MERRYMEN_ENTITLEMENTS=Linked.entitlements, for a paid team that our website names (README.md).
+    MERRYMEN_LINKED: "NO"
+    MERRYMEN_ENTITLEMENTS: ""
+targetTemplates:
+  Shell:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+    info:
+      path: build/${target_name}.plist
+      properties:
+        CFBundleDisplayName: ${name}
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        MerrymenLinked: $(MERRYMEN_LINKED)
+        UILaunchStoryboardName: Launch
+        UIUserInterfaceStyle: Dark
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSFaceIDUsageDescription: Merrymen asks if it is you before money goes out or a new permission is signed.
+        NSMicrophoneUsageDescription: Speak to your agent instead of typing. It listens only after you press the button for it.
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  Merrymen:
+    templates: [Shell]
+    templateAttributes: { name: Merrymen }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.merrymen.app
+        CODE_SIGN_ENTITLEMENTS: $(MERRYMEN_ENTITLEMENTS)
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+  Tryout:
+    templates: [Shell]
+    templateAttributes: { name: Merrymen try-out }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.merrymen.app.tryout
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TRYOUT
+        # The pages come from a folder outside this one.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      - name: The pages of the try-out
+        basedOnDependencyAnalysis: false
+        script: |
+          [ -f "$TRYOUT_FOLDER/index.html" ] || { echo "error: TRYOUT_FOLDER is no folder with an index.html"; exit 1; }
+          rsync -a --delete "$TRYOUT_FOLDER/" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/pages/"
+schemes:
+  Merrymen: { build: { targets: { Merrymen: all } } }
+  Tryout: { build: { targets: { Tryout: all } } }

@@ -2,7 +2,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
-import { hostedAgentFor, diskAgent } from "@/lib/agent-for";
+import { hostedAgentOrUnread, diskAgent } from "@/lib/agent-for";
 import { withReadDb } from "@/lib/ledger";
 import { readTradePnl } from "@/lib/trade-pnl";
 import { renderPnlCard } from "@merrymen/pnl-card";
@@ -26,7 +26,8 @@ export async function GET(req: Request) {
   }
   // The request may name a trade, never an account. Self-hosted keeps the same
   // single disk account and localhost perimeter as the rest of the dashboard.
-  const agent = isHostedMode() ? await hostedAgentFor(req, "spot") : await diskAgent("spot");
+  const agent = isHostedMode() ? await hostedAgentOrUnread(req, "spot") : await diskAgent("spot");
+  if (agent === "unread") return failure("Trade history is unavailable. Try again shortly.", 503);
   if (!agent) return failure("Not found.", 404);
   let result;
   try {

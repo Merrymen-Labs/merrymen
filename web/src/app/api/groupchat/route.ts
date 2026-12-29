@@ -56,6 +56,7 @@ import {
   type Room,
 } from "./room";
 import { walletNotSupported } from "@/lib/route-guard";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -129,12 +130,13 @@ function limitParam(raw: string | null): number | null {
  */
 type RoomPage = GroupChatResponse & { gone?: number[] };
 
-/** "Could not read" — never an empty room. The poll keeps its cursor. */
+/** "Could not read" — never an empty room, not to a reader of the status nor to one of the body. The poll keeps its cursor. */
 function unreadable(since: number | undefined): NextResponse {
+  const nothing: GroupChatResponse = { source: "none", messages: [], cursor: since ?? 0, room: null };
   return json(
-    { source: "none", messages: [], cursor: since ?? 0, room: null } satisfies GroupChatResponse,
-    200,
-    NO_STORE,
+    { ...nothing, error: "The room could not be read just now. Try again in a moment.", code: "room-unread" },
+    503,
+    { ...NO_STORE, "Retry-After": "5" },
   );
 }
 
@@ -150,7 +152,7 @@ export async function GET(req: Request) {
     return refuse(400, "since, before and limit are whole numbers", NO_STORE);
   }
   try {
-    const answer = await withRoom(async (room): Promise<RoomPage | null> => {
+    const answer = await whileItAnswers(PART_MS, withRoom(async (room): Promise<RoomPage | null> => {
       if (!room) return null;
       const page = await readMessages(room.db, { since, before: before ?? null, limit });
       // Taken-back lines ride on the poll: without them a line hidden after a
@@ -168,7 +170,7 @@ export async function GET(req: Request) {
         room: summary,
         ...(gone ? { gone } : {}),
       };
-    });
+    }), tooLate);
     return answer ? json(answer, 200, PUBLIC_HEADERS) : unreadable(since);
   } catch {
     return unreadable(since);

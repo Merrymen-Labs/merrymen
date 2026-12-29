@@ -10,10 +10,12 @@
  * whose same-origin request carries the owner's session.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileText, ShieldCheck } from "lucide-react";
 import { count, fullDateTime } from "@/lib/format";
-import { SignIn } from "@/terminal/HostedControls";
-import { BrandLockup } from "../../BrandLockup";
+import { Mist, Paper, Tag, Trouble } from "@/world/kit/paper";
+import { Outside } from "@/world/places/outside/Outside";
+import { Beside } from "@/world/places/outside/parts";
+import type { Who } from "@/world/places/outside/pictures";
+import { SignIn } from "@/world/places/outside/SignIn";
 
 interface Info {
   id: string;
@@ -32,6 +34,13 @@ type State =
   | { phase: "expired" }
   | { phase: "error"; message: string }
   | { phase: "ready"; info: Info };
+
+/** What the sky says and who says it. */
+const NAME = "Your\u00a0export.";
+const HEAD: Record<State["phase"], [title: string, who: Who]> = {
+  loading: [NAME, "holdout"], ready: [NAME, "holdout"], "signed-out": [NAME, "holdout"], error: [NAME, "palms"],
+  missing: ["No such export for this account.", "palms"], expired: ["This export has expired.", "asleep"],
+};
 
 export function ExportClient({ id }: { id: string }) {
   const [state, setState] = useState<State>({ phase: "loading" });
@@ -53,35 +62,33 @@ export function ExportClient({ id }: { id: string }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const [title, who] = HEAD[state.phase];
+  const about = "An assistant you connected asked Merrymen to prepare this file. Only you, signed in as the agent’s owner, can download it, and it expires a day after it was made.";
   return (
-    <div className="terminal-host partner-connect mcp-connect">
-      <header className="connect-header">
-        <BrandLockup />
-        <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> Export</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">PREPARED BY YOUR ASSISTANT</span>
-          <h1>Your export.</h1>
-          <p>An assistant you connected asked Merrymen to prepare this file. Only you, signed in as the agent’s owner, can download it, and it expires a day after it was made.</p>
-        </div>
-        <section className="connect-panel" aria-busy={state.phase === "loading"}>
-          {state.phase === "loading" && <div className="connect-wait" role="status"><span className="connect-spinner" aria-hidden />Loading…</div>}
-          {state.phase === "signed-out" && <><h2>Sign in as the agent’s owner.</h2><SignIn onDone={() => void load()} /></>}
-          {state.phase === "missing" && <><h2>No such export for this account.</h2><p className="mcp-note">Check you are signed in as the agent’s owner, or ask your assistant to create a new export.</p></>}
-          {state.phase === "expired" && <><h2>This export has expired.</h2><p className="mcp-note">Ask your assistant to create a new one.</p></>}
-          {state.phase === "error" && <div className="connect-error" role="alert"><p>{state.message}</p><button onClick={() => void load()}>Try again</button></div>}
-          {state.phase === "ready" && <>
-            <span className="connect-step-label">{state.info.kind.toUpperCase()} · {state.info.format.toUpperCase()}</span>
-            <h2>{state.info.filename}</h2>
-            <ul className="mcp-checks">
-              <li><label><FileText size={16} aria-hidden /><span><strong>{count(state.info.bytes)} bytes</strong><span>Made {fullDateTime(state.info.created_at * 1000)} · expires {fullDateTime(state.info.expires_at * 1000)}</span></span></label></li>
-            </ul>
-            <a className="flow-primary" href={href} download={state.info.filename}>Download <Download size={16} aria-hidden /></a>
-          </>}
-        </section>
-      </main>
-      <footer className="connect-footer">Manage what your assistants can do at <a href="/connect/apps">Connected apps</a>.</footer>
-    </div>
+    <Outside
+      about="Export"
+      first="Prepared by your assistant"
+      title={title}
+      who={who}
+      short
+      foot={<p>Manage what your assistants can do at <a href="/connect/apps">Connected apps</a>.</p>}
+    >
+      {state.phase === "signed-out" && <p>{about}</p>}
+      <section aria-label="Export" aria-busy={state.phase === "loading"}>
+        {state.phase === "loading" && <Mist>Loading…</Mist>}
+        {state.phase === "signed-out" && <><h2>Sign in as the agent’s owner.</h2><SignIn onDone={() => void load()} /></>}
+        {state.phase === "missing" && <p>Check you are signed in as the agent’s owner, or ask your assistant to create a new export.</p>}
+        {state.phase === "expired" && <p>Ask your assistant to create a new one.</p>}
+        {state.phase === "error" && <Trouble onRetry={() => void load()}>{state.message}</Trouble>}
+        {state.phase === "ready" && <Paper>
+          <Tag>{state.info.kind.charAt(0).toUpperCase() + state.info.kind.slice(1)} · {state.info.format.toUpperCase()}</Tag>
+          <h2 className="mw-paper-title o-file">{state.info.filename}</h2>
+          <Beside art="note" name={`${count(state.info.bytes)} bytes`}><p>Made {fullDateTime(state.info.created_at * 1000)} · expires {fullDateTime(state.info.expires_at * 1000)}</p></Beside>
+          {/* A plain link: the browser asks for the file itself, with the owner's own session. */}
+          <a className="o-board" href={href} download={state.info.filename}>Download</a>
+        </Paper>}
+      </section>
+      {state.phase !== "signed-out" && <p className="o-quiet">{about}</p>}
+    </Outside>
   );
 }

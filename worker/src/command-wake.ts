@@ -28,10 +28,11 @@
  * leave that order to the four-minute wait this exists to remove.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 
 import { ORDER_IN_FLIGHT_MS } from "./command-files";
+import { outside } from "./fleet-wrong";
 
 /** How close the regular tick may be before the watcher leaves the order to it. */
 export const COMMAND_WAKE_MIN_LEAD_MS = 5_000;
@@ -58,10 +59,12 @@ export interface Beat {
 }
 
 /**
- * THE HEARTBEAT FILE, and the only writer of it: `{at, block?, mode, sponsorGas}`,
+ * THE HEARTBEAT FILE, and the only writer of it: `{at, block?, mode, sponsorGas, outside?}`,
  * `at` in unix seconds — what the orchestrator's watchdog (orchestrator.ts
- * heartbeatAt) reads to decide a child is alive. Throws when it cannot write;
- * every caller treats a beat as best-effort.
+ * lastBeatOf) reads to decide a child is alive. `outside` is what this process
+ * finds wrong with what it does not own (fleet-wrong.ts), left out while it has
+ * nothing to say. Throws when it cannot write; every caller treats a beat as
+ * best-effort.
  */
 export function writeHeartbeat(
   file: string,
@@ -69,16 +72,50 @@ export function writeHeartbeat(
   nowMs: number,
   write: (file: string, body: string) => void = writeBeatFile,
 ): void {
-  const at = Math.floor(nowMs / 1000);
+  const at = Math.floor(nowMs / 1000), met = outside.report();
   write(
     file,
-    JSON.stringify({ at, ...(beat.block === undefined ? {} : { block: beat.block.toString() }), mode: beat.mode, sponsorGas: beat.sponsorGas }),
+    JSON.stringify({
+      at, ...(beat.block === undefined ? {} : { block: beat.block.toString() }), mode: beat.mode, sponsorGas: beat.sponsorGas,
+      ...(met.wrong.length > 0 || Object.keys(met.uses).length > 0 ? { outside: met } : {}),
+    }),
   );
 }
 
+/** Every beat takes the same place on the disk; what it does not need is blank, which a reader of JSON passes over. */
+const BEAT_BYTES = 1024;
+
+/**
+ * WRITTEN OVER ITSELF, NEVER EMPTIED FIRST. A file that is cut to nothing and
+ * filled again is empty in between, and on a full disk it stays empty: the
+ * supervisor then sees no beat at all and starts agents anew that were well.
+ * The same bytes in the same place need no room.
+ */
 function writeBeatFile(file: string, body: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, body, "utf8");
+  const said = Buffer.from(body, "utf8");
+  const blankTo = (bytes: number) => Buffer.concat([said, Buffer.alloc(Math.max(0, bytes - said.length), 0x20)]);
+  let fd: number;
+  try {
+    fd = openSync(file, "r+");
+  } catch {
+    // The first beat of a home: there whole, or not at all.
+    mkdirSync(path.dirname(file), { recursive: true });
+    const first = `${file}.first`;
+    try {
+      writeFileSync(first, blankTo(BEAT_BYTES));
+      renameSync(first, file);
+    } catch (e) {
+      rmSync(first, { force: true });
+      throw e;
+    }
+    return;
+  }
+  try {
+    const beat = blankTo(Math.max(BEAT_BYTES, fstatSync(fd).size));
+    writeSync(fd, beat, 0, beat.length, 0);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /**
@@ -606,6 +643,20 @@ export interface TickClock {
   wakeCommand(): boolean;
   /** Run one research-only nomination tick, preserving the regular cadence and trade serialization. */
   wakeNomination(): boolean;
+  /**
+   * A review ended in a buy or a sell: bring the next regular tick forward to now.
+   *
+   * Its yes counts for a minute from when the question was ASKED (trencher-brain.ts
+   * take), and the next tick is planned for that same minute. Nobody woke the agent
+   * when the answer came, so a paid yes was used in its last second or thrown away.
+   *
+   * NOT AN EXTRA TICK BUT THAT ONE, EARLIER: only a regular tick runs the strategy,
+   * and moving it leaves the account sampled as often as before, but for the moment
+   * itself. During a tick it is owed to the end of that one, and dropped there if the
+   * strategy has used the answer meanwhile (`decided`). One wake for each answer, so
+   * a yes that the strategy refuses does not spin the clock.
+   */
+  wakeDecision(): boolean;
   /** Start nothing ever again: the armed tick comes off the clock, and a running one arms nothing when it ends. */
   stop(): void;
   /** The tick running now — regular, command or nomination — settling when it has ended, never rejecting; null when none is. */
@@ -628,12 +679,15 @@ export function createTickClock(deps: {
   command: () => Promise<void>;
   /** Fresh book/policy reads and Brain review only: no financial ratchets or execution producers. */
   nomination?: () => Promise<void>;
+  /** Is a buy or a sell the Brain decided still unused, and still young enough to count? */
+  decided?: () => boolean;
 }): TickClock {
   let running = false;
   let ticked = false;
   let timer: unknown = null;
   let dueAt = 0;
   let nominationWanted = false;
+  let decisionWanted = false;
   // One way: set by stop(), never cleared. Every path that would START a tick
   // or put one on the clock reads it first.
   let stopped = false;
@@ -685,6 +739,8 @@ export function createTickClock(deps: {
       // Evidence received while this tick waited for a trade is read by this
       // very tick; it does not also owe a second one after that read.
       nominationWanted = false;
+      // The same for a decision: this tick's strategy is about to use it.
+      decisionWanted = false;
       return deps.regular();
     } catch {
       return Promise.resolve(deps.fallbackMs);
@@ -701,9 +757,29 @@ export function createTickClock(deps: {
           running = false;
           ticked = true;
           arm(next);
-          if (nominationWanted) wakeNomination();
+          owed();
         }),
     );
+  };
+
+  const unused = (): boolean => {
+    try { return deps.decided?.() ?? false; } catch { return false; }
+  };
+  const wakeDecision = (): boolean => {
+    // The first regular tick owns boot staggering and the first coherent book, as below.
+    if (!ticked || stopped) return false;
+    if (running) { decisionWanted = true; return true; }
+    decisionWanted = false;
+    if (timer === null || !unused()) return false;
+    if (dueAt <= deps.now()) return true;
+    deps.clearTimer(timer);
+    runRegular();
+    return true;
+  };
+  /** What came in while a tick ran. The decision first: the regular tick it starts reads a nominated coin's evidence too. */
+  const owed = () => {
+    if (decisionWanted) wakeDecision();
+    if (nominationWanted) wakeNomination();
   };
 
   const startNomination = (): Promise<void> => {
@@ -734,7 +810,7 @@ export function createTickClock(deps: {
     track(startNomination().catch(() => {}).then(() => {
       running = false;
       arm(due - deps.now());
-      if (nominationWanted) wakeNomination();
+      owed();
     }));
     return true;
   };
@@ -748,6 +824,7 @@ export function createTickClock(deps: {
       return { ticked, tickRunning: running, regularDueInMs: timer === null ? null : dueAt - deps.now() };
     },
     wakeNomination,
+    wakeDecision,
     wakeCommand() {
       if (stopped || timer === null || running) return false;
       deps.clearTimer(timer);
@@ -766,7 +843,7 @@ export function createTickClock(deps: {
           .then(() => {
             running = false;
             arm(due - deps.now());
-            if (nominationWanted) wakeNomination();
+            owed();
           }),
       );
       return true;
@@ -774,6 +851,7 @@ export function createTickClock(deps: {
     stop() {
       stopped = true;
       nominationWanted = false;
+      decisionWanted = false;
       if (timer !== null) deps.clearTimer(timer);
       timer = null;
     },
@@ -834,6 +912,8 @@ export interface CommandClock {
   poll(): boolean;
   /** New verified group evidence may request a serialized research-only tick. */
   wakeNomination(): boolean;
+  /** A review ended in a buy or a sell: the next regular tick is brought forward to now. See TickClock.wakeDecision. */
+  wakeDecision(): boolean;
   /** The clock's own state, for logs and tests. */
   state(): { ticked: boolean; tickRunning: boolean; regularDueInMs: number | null };
   /** Stop the clock for good, and the poll with it: no tick, no wake, no beat. See TickClock.stop. */
@@ -856,6 +936,8 @@ export function createCommandClock(deps: {
   regular: () => Promise<number>;
   command: () => Promise<void>;
   nomination?: () => Promise<void>;
+  /** Is a buy or a sell the Brain decided still unused, and still young enough to count? */
+  decided?: () => boolean;
   /**
    * The heartbeat file the orchestrator's watchdog reads, and what a beat from
    * the clock says in it: the mode heartbeat() would publish and who pays gas.
@@ -885,6 +967,7 @@ export function createCommandClock(deps: {
     regular: deps.regular,
     command: deps.command,
     nomination: deps.nomination,
+    decided: deps.decided,
   });
   const watcher = createCommandWake({
     pending: deps.pending,
@@ -909,6 +992,7 @@ export function createCommandClock(deps: {
     },
     state: () => clock.state(),
     wakeNomination: () => clock.wakeNomination(),
+    wakeDecision: () => clock.wakeDecision(),
     stop: () => {
       stopped = true;
       clock.stop();

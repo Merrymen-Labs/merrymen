@@ -24,10 +24,14 @@
  *    isRecoveryShape, any ticket holder could push swaps, approvals or arbitrary
  *    contract calls through app.merrymen.dev as a free transaction service on
  *    the house's bundler account. This is the gate that makes the file's first
- *    sentence true.
- * 4. NO PAYMASTER, structurally. Recovery never uses one, so any op carrying
- *    paymaster fields is refused outright — which makes house sponsorship
- *    impossible on this path by construction rather than by policy.
+ *    sentence true. The steps before a withdrawal pass it too: they empty the
+ *    account's own vaults into the account, and only the vaults the ticket
+ *    names. It stands before the gas estimate as before the send: both are
+ *    asked of the same bundler.
+ * 4. NO PAYMASTER THE CALLER BROUGHT. Any op carrying paymaster fields is
+ *    refused outright, with one exception that is off by default: an operation
+ *    this server put together and had sponsored itself a moment ago (./sponsor),
+ *    known again by its hash, which covers every byte of it.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IS DELIBERATELY *NOT* DONE HERE
@@ -55,6 +59,8 @@ import { readTicket } from "@/lib/recovery-ticket";
 import { isRecoveryShape, isPermissionRevocationShape } from "@/lib/recovery-shape";
 import { isGloamWithdrawalShape } from "@/lib/gloam-withdrawal-shape";
 import { walletUnknown } from "@/lib/route-guard";
+import { promised, shortly } from "@/lib/sponsored-withdrawal";
+import { markSent, withdrawalPolicy } from "@/lib/sponsored-withdrawal-store";
 import { readWalletParam } from "@/lib/wallet-param";
 
 export const runtime = "nodejs";
@@ -76,7 +82,8 @@ const ALLOWED = new Set([
 const OP_METHODS = new Set(["eth_estimateUserOperationGas", "eth_sendUserOperation"]);
 
 const KNOWN_CHAINS = new Set<number>([robinhoodChain.id, robinhoodTestnet.id]);
-const MAX_BODY = 32 * 1024;
+/** Room for the longest withdrawal the engine builds: sixty tokens and the ETH, whose calls alone take 31,000 characters. */
+const MAX_BODY = 48 * 1024;
 
 /**
  * IS THERE ACTUALLY A PAYMASTER, or just a field set to zero?
@@ -93,8 +100,7 @@ const MAX_BODY = 32 * 1024;
  *   paymasterAndData     — the packed 0.6-era form. Empty means none.
  *   *GasLimit            — NUMBERS. Zero means none.
  *
- * The gate itself is unchanged in intent: any real paymaster is refused, so
- * house sponsorship stays impossible on this path by construction.
+ * The gate itself is unchanged in intent: no caller chooses who pays.
  */
 function paymasterOn(op: Record<string, unknown>): string | null {
   const empty = (v: unknown) =>
@@ -132,7 +138,7 @@ async function bundlerUrl(chainId: number): Promise<string | undefined> {
 
 const NO_BUNDLER = () => isHostedMode()
   ? "this deployment has no bundler configured"
-  : "this install has no bundler: add your Pimlico key in Settings, then try again";
+  : "this install has no bundler: add your Pimlico key in Settings → For experts, then try again";
 
 /**
  * Also the exact address used, whatever it is: on an owner's own install it may
@@ -214,6 +220,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
   }
 
   const params = Array.isArray(rpc.params) ? rpc.params : [];
+  /** Set for an operation whose fee this server promised to pay. */
+  let paid: `0x${string}` | null = null;
 
   if (OP_METHODS.has(method)) {
     const op = params[0] as Record<string, unknown> | undefined;
@@ -230,12 +238,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
     }
 
     const sponsored = paymasterOn(op);
-    if (sponsored) {
+    if (sponsored && method === "eth_sendUserOperation" && params.length === 2 && withdrawalPolicy()) {
+      const known = await promised(op, ticket.smartAccount, chainId).catch(() => null);
+      // Sent once already: the same press again, or one whose answer got lost. The receipt tells the rest.
+      if (known?.sent) return NextResponse.json({ jsonrpc: "2.0", id: rpc.id ?? 1, result: known.hash });
+      paid = known?.hash ?? null;
+    }
+    if (sponsored && !paid) {
       return refuse(rpc.id, `sponsored operations are not relayed on this path (${sponsored})`);
     }
 
     const callData = typeof op.callData === "string" ? (op.callData as `0x${string}`) : "0x";
-    const shape = isRecoveryShape(callData, { classVaults: ticket.classVaults });
+    const shape = isRecoveryShape(callData, { classVaults: ticket.classVaults, newCoinVault: ticket.newCoinVault });
     if (!shape.ok && !isPermissionRevocationShape(callData, ticket.smartAccount)) {
       const gloam = isGloamWithdrawalShape(callData, {
         chainId,
@@ -270,6 +284,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
     console.warn(`[relay] ${method} -> ${upstream.status} ${scrub(text, bundler).slice(0, 300)}`);
   } else {
     console.log(`[relay] ${method} -> ok`);
+    if (paid) console.log(`[withdraw-fee] sent for ${shortly(ticket.smartAccount)}, operation ${paid}`);
+    // Not written down only means that it is handed over once more, and the chain takes its nonce once.
+    if (paid) await markSent(paid).catch(() => console.warn("[relay] a paid withdrawal was sent and not marked"));
   }
   // Pass the JSON-RPC envelope through so viem can read a result or an error
   // normally — but scrubbed, because an upstream error can quote the URL.

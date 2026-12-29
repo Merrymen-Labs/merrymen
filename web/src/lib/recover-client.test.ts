@@ -187,6 +187,14 @@ describe("grantTokens reach the browser recovery", () => {
   });
 });
 
+it("the vault for new coins is looked for where the wallet says, in the look and in the send; and by nobody where it says nothing", async () => {
+  // No contract stands anywhere on this chain, so the engine's answer is "there is none": it was asked.
+  const with_ = { ...wallet, newCoinVault: { vault: MEME } };
+  assert.equal((await planFromBrowser(with_)).newCoinVault, null);
+  assert.equal((await sweepFromBrowser(with_, DESTINATION)).newCoinVault, null);
+  assert.ok(!("newCoinVault" in (await planFromBrowser(wallet))) && !("newCoinVault" in (await sweepFromBrowser(wallet, DESTINATION))));
+});
+
 describe("what an owner reads when an operation is refused", () => {
   const long = (details: string) => new Error(
     `RPC Request failed.\n\nURL: https://api.example/rpc?apikey=SECRET\nRequest body: {"params":["0x${"ab".repeat(900)}"]}\n\nDetails: ${details}\nVersion: viem@2.0.0`);

@@ -84,11 +84,11 @@ function telegramView(s: ChannelState) {
       ? "Telegram was linked once and then unlinked. Open Merrymen Settings → Telegram and send the /link code shown there to your bot."
       : "No Telegram chat is linked. In Merrymen Settings → Telegram, add your bot and send it the /link code shown there.";
   } else if (enabled === false) {
-    fix = "Telegram is switched off in Merrymen Settings. Only you can switch it on there; alerts are recorded as skipped until then.";
+    fix = "Telegram is switched off in Merrymen Settings → Telegram. Only you can switch it on there; alerts are recorded as skipped until then.";
   } else if (alerts === false) {
-    fix = "Telegram alerts (notifications) are switched off in Merrymen Settings. Only you can switch them on there; alerts are recorded as skipped until then.";
+    fix = "Telegram alerts (“When I write to you”) are switched off in Merrymen Settings → Telegram. Only you can switch them on there; alerts are recorded as skipped until then.";
   } else if (s.chatAllowed === false) {
-    fix = "Alerts go to the first Telegram chat you linked, and that chat has been removed in Merrymen Settings. To get alerts again, send your bot the /link code shown in Settings → Telegram from that same chat; they are recorded as skipped until then.";
+    fix = "Alerts go to the first Telegram chat you linked, and that chat has been removed in Merrymen Settings → Telegram, under “Who may command me”. To get alerts again, send your bot the /link code shown in Settings → Telegram from that same chat; they are recorded as skipped until then.";
   }
   return {
     channel: "telegram" as const,

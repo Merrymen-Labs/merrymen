@@ -60,6 +60,13 @@ export type AmountField = {
   maxDecimals: number;
   min: number;
   max: number;
+  /**
+   * Dollars are asked for, so a dollar sign beside the number says nothing new
+   * and is taken away: `$20`, `20 $`, `US$ 20`, `20 USD`, `20 USDG`. Left out
+   * where another coin, a count or a share is asked for. There a sign would
+   * mean another number, and it stays a reason to refuse.
+   */
+  dollars?: boolean;
 };
 
 /**
@@ -75,7 +82,7 @@ export type AmountField = {
  * The ceiling is the wall's own, so a cap that parses here cannot throw later
  * in `usdgUnits`. Refusing at type time beats throwing at spend time.
  */
-export const CAP_FIELD: AmountField = { maxDecimals: 2, min: 0.01, max: MAX_USDG_UI };
+export const CAP_FIELD: AmountField = { maxDecimals: 2, min: 0.01, max: MAX_USDG_UI, dollars: true };
 
 /**
  * How many decimal places a SETTING accepts, derived from its name rather than
@@ -200,10 +207,14 @@ export function toAsciiDigits(s: string): string {
  * mixture is not, and neither is a trailing group of the wrong width, which is
  * what makes `10,50` unreadable as grouping and therefore unambiguously
  * ten-point-five.
+ *
+ * Nor does anybody group a number that begins with nought. What follows the
+ * mark in `0.500` and `0,500` is a part of one, in every language.
  */
 function legalGrouping(parts: string[]): boolean {
   if (parts.length === 1) return true;
   if (parts[0].length < 1 || parts[0].length > 3) return false;
+  if (parts[0].startsWith("0")) return false;
   const rest = parts.slice(1);
   if (rest.some((p) => !/^\d+$/.test(p))) return false;
   const western = rest.every((p) => p.length === 3);
@@ -244,7 +255,12 @@ function readingValue(
   // A genuine ambiguity still exists and is still refused — it needs a field
   // whose precision can absorb a full group, which `readingValue` decides here
   // rather than anywhere else.
-  if (fracPart !== null && fracPart.length > field.maxDecimals) return null;
+  //
+  // After a nought there is nothing to mix up (legalGrouping), so there the
+  // noughts at the end say nothing and `0.500` is `0.5`. Any other digit past
+  // the field's own is still refused and never rounded.
+  const places = fracPart !== null && /^0+$/.test(digits) ? fracPart.replace(/0+$/, "") : fracPart;
+  if (places !== null && places.length > field.maxDecimals) return null;
 
   const n = Number(fracPart !== null ? `${digits}.${fracPart}` : digits);
   if (!Number.isFinite(n)) return null;
@@ -262,6 +278,15 @@ function readingValue(
 }
 
 /**
+ * The dollar as people write it beside a number, once on either side. `$US` is
+ * how French puts it, `＄` what a Chinese or Japanese keyboard gives. Any other
+ * letter or sign (`R$`, `€`, `USDC`, `20 dollars`) stays and is refused below.
+ */
+const DOLLAR = "(?:US[$＄]|[$＄]?USDG?|[$＄]US|[$＄])";
+const DOLLAR_BEFORE = new RegExp(`^${DOLLAR}\\s*`, "i");
+const DOLLAR_AFTER = new RegExp(`\\s*${DOLLAR}$`, "i");
+
+/**
  * Read a typed amount, refusing rather than guessing.
  *
  * The readings considered are exactly two, because a number can carry at most
@@ -276,7 +301,8 @@ function readingValue(
  * is the one the settings route silently got wrong.
  */
 export function parseAmount(raw: string, field: AmountField): ParsedAmount {
-  const trimmed = (raw ?? "").trim();
+  const typed = (raw ?? "").trim();
+  const trimmed = field.dollars ? typed.replace(DOLLAR_BEFORE, "").replace(DOLLAR_AFTER, "") : typed;
   if (trimmed === "") return { ok: false, reason: "empty" };
 
   // Digits first, then the separators that digit-mapping leaves behind.
@@ -357,7 +383,7 @@ export function parseAmount(raw: string, field: AmountField): ParsedAmount {
     // Distinguish "I cannot read this" from "I read it and it is too big", so
     // the message can name the real problem rather than the generic one. The
     // wizard's old message named neither.
-    const loose = Number(s.replace(/,/g, ""));
+    const loose = Number(/^0+,\d+$/.test(s) ? s.replace(",", ".") : s.replace(/,/g, ""));
     if (Number.isFinite(loose) && (loose < field.min || loose > field.max)) {
       return { ok: false, reason: "out-of-range", min: field.min, max: field.max };
     }

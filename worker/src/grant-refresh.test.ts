@@ -39,7 +39,7 @@ const INDEX = codeOf(readFileSync(new URL("./index.ts", import.meta.url), "utf8"
 
 /** The body of the reconcile loop that walks RUNNING children. */
 const RUNNING_LOOP = (() => {
-  const at = ORCH.indexOf("for (const tenant of children.keys()) {");
+  const at = ORCH.indexOf("for (const tenant of children.keys()) try {");
   assert.ok(at > 0, "reconcile must walk the running children");
   return ORCH.slice(at, ORCH.indexOf("\n  }", at));
 })();

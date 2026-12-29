@@ -102,6 +102,16 @@ describe("reading flows off the chain", () => {
     assert.equal(TRANSFER_TOPIC, toEventSelector("Transfer(address,address,uint256)"));
   });
 
+  it("books a deposit from another network as the owner's, whichever way Relay pays it out", async () => {
+    // The two shapes of a fill on Robinhood Chain: Relay's solver sends the USDG, or a pool does that it bought them from.
+    const solver = "0xf70da97812cb96acdf810712aa562db8dfa3dbef", router = "0x0729e2a4716d9f7dd17858d5d504426d228697f7", pool = "0x3333333333333333333333333333333333333333", weth = "0x4444444444444444444444444444444444444444";
+    const sent = transferLog({ from: solver, to: ACCT, value: 49_940_000n, txHash: "0xb1", blockNumber: 500, logIndex: 0 });
+    const bought = transferLog({ from: pool, to: ACCT, value: 9_900_000n, txHash: "0xb2", blockNumber: 501, logIndex: 2 });
+    const paid = [transferLog({ from: solver, to: router, value: 5n, txHash: "0xb2", token: weth }), transferLog({ from: router, to: pool, value: 5n, txHash: "0xb2", token: weth })];
+    const flows = await scan([sent, bought], { chain: fakeChain([sent, bought], 1000n, paid) });
+    assert.deepEqual(flows.map((f) => [f.direction, f.amountUsdg6, f.txHash]), [["in", 49_940_000n, "0xb1"], ["in", 9_900_000n, "0xb2"]]);
+  });
+
   it("books an inbound transfer as evidence, with its transaction", async () => {
     const flows = await scan([
       transferLog({ from: OTHER, to: ACCT, value: 250_000_000n, txHash: "0xaa", blockNumber: 500, logIndex: 3 }),

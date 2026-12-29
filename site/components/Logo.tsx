@@ -1,4 +1,4 @@
-/** Exact mark used by the trading app's LogoMark component. */
+/** The mark of Merrymen: nineteen rounded bars. The iPhone app's pictures are exported from this drawing and checked against it (ios-native/Branding/generate.mjs). */
 export function Logo({ size = 22 }: { size?: number }) {
   return <svg width={Math.round(size * 940 / 630)} height={size} viewBox="0 0 940 630" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden>
       <rect x="280" y="1" width="324" height="47" rx="23.5" />

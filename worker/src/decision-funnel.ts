@@ -37,7 +37,8 @@
 import type { FunnelStage } from "./fomo/types";
 import { sanitizeText } from "./research/news";
 import { recordedHoldKind, type ShadowOutcome } from "./brain-shadow";
-import { highVolumePools, TRENCH_H1_VOLUME_MIN, TRENCH_VOLUME_MIN, type TrenchScreen } from "./trencher-brain";
+import { highVolumePools, TRENCH_H1_VOLUME_MIN, TRENCH_VOLUME_MIN, type LeftOut, type TrenchScreen } from "./trencher-brain";
+import type { ThriftRefusal } from "./thrift";
 import type { GeckoPool } from "./venues/geckoterminal";
 import { CASH } from "../../packages/core/src/index";
 
@@ -62,8 +63,12 @@ export interface Classified {
   enforcedAction?: string | null;
 }
 
+/** Left alone because the trade itself costs too much (thrift.ts), of one coin or of the whole tick. */
+export type ThriftStep = `thrift-${ThriftRefusal}`;
+
 /** The skips the Trencher candidate builder used to make in silence (index.ts trenchCandidates). */
 export type CandidateSkip =
+  | ThriftStep
   | "not-watched"
   | "asset-allowlist"
   | "no-exit"
@@ -74,18 +79,23 @@ export type CandidateSkip =
   | "autonomous-budget-unread"
   | "token-paused"
   /** The buy path's simulated sale of it was refused, or could not be shown (sell-lock.ts), and that answer still stands. */
-  | "sell-check-refused";
+  | "sell-check-refused"
+  /** The same of the whole buy, run without money first (buy-rehearsal.ts). */
+  | "rehearsal-refused";
 
 /** Discovery's own screens: the tape screen, the verified slice, and the venue. */
-export type DiscoveryScreen = TrenchScreen | "beyond-discovery-slice" | "pool-not-verified" | "venue-not-supported";
+export type DiscoveryScreen = TrenchScreen | LeftOut | "beyond-discovery-slice" | "pool-not-verified" | "venue-not-supported";
 
 /** Whole-tick reasons no coin was reviewed or entered at all. */
 export type TickBlock =
+  | ThriftStep
   | "brain-not-configured"
   | "book-incomplete"
   | "review-energy-spent"
   | "drawdown-breaker"
-  | "entries-energy-spent";
+  | "entries-energy-spent"
+  /** Buys wait for a reason of ours: no room on the disk, or its network fees are at the cap. */
+  | "sells-only";
 
 export type FunnelInput =
   | {
@@ -180,6 +190,14 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   // run (sell-lock.ts): no way out on the venue it would be bought from.
   "sell-locked": "UNSUPPORTED_ROUTE",
   "sell-unverified": "UNSUPPORTED_ROUTE",
+  // The whole buy run without money first (buy-rehearsal.ts): no way in, or none out.
+  "would-not-land": "UNSUPPORTED_ROUTE",
+  "cannot-be-sold": "UNSUPPORTED_ROUTE",
+  "comes-back-short": "UNSUPPORTED_ROUTE",
+  "burns-too-much": "UNSUPPORTED_ROUTE",
+  // Nobody could say, which is not a no.
+  "rehearsal-unread": "RESEARCH_INCOMPLETE",
+  "route-unread": "RESEARCH_INCOMPLETE",
   "no-quote": "UNSUPPORTED_ROUTE",
   "router-migrated": "UNSUPPORTED_ROUTE",
   "no-curve-adapter": "UNSUPPORTED_ROUTE",
@@ -292,16 +310,40 @@ const DISCOVERY_WORDS: Readonly<Record<DiscoveryScreen, string>> = {
   "not-memecoin": "not a memecoin by instrument class",
   "volume-unknown": "24h volume not reported",
   "volume-below-min": `24h volume under $${TRENCH_VOLUME_MIN.toLocaleString("en-US")} and last hour under $${TRENCH_H1_VOLUME_MIN.toLocaleString("en-US")}`,
-  "buyers-below-min": "fewer than 20 distinct buyers in 24h (or not reported)",
-  "no-buys-24h": "no buys in 24h (or not reported)",
-  "no-sells-24h": "no sells in 24h (or not reported)",
-  "no-m5-volume": "no volume in the last 5 minutes (or not reported)",
+  "h1-volume-unknown": `24h volume under $${TRENCH_VOLUME_MIN.toLocaleString("en-US")} and the last hour not reported`,
+  "buyers-unknown": "distinct buyers in 24h not reported",
+  "buyers-below-min": "fewer than 20 distinct buyers in 24h",
+  "buys-unknown": "buys in 24h not reported",
+  "no-buys-24h": "no buys in 24h",
+  "sells-unknown": "sells in 24h not reported",
+  "no-sells-24h": "no sells in 24h",
+  "m5-volume-unknown": "volume of the last 5 minutes not reported",
+  "no-m5-volume": "no volume in the last 5 minutes",
+  "cannot-sell-again": "whoever buys it cannot sell it again",
+  "prices-differ": "two sources do not agree on its price",
+  "no-way-in": "no pool an agent can buy it through",
+  "way-in-unknown": "not known yet whether an agent can buy it",
   "beyond-discovery-slice": "ranked below the verified discovery slice",
   "pool-not-verified": "its pool did not pass on-chain verification (pair, quote asset or canonical factory)",
   "venue-not-supported": "no pool on the one venue autonomous entries use",
 };
 
+/** Unread is not dear, and dear is not done: three stages, as everywhere here. */
+const THRIFT_STAGE: Readonly<Record<ThriftStep, FunnelStage>> = {
+  "thrift-day-done": "BUDGET_EXHAUSTED",
+  "thrift-day-unread": "RESEARCH_INCOMPLETE",
+  "thrift-network-dear": "SIZE_BELOW_ECONOMIC_FLOOR",
+  "thrift-network-unread": "RESEARCH_INCOMPLETE",
+  "thrift-fee-high": "DISCOVERY_SCREENED_OUT",
+  "thrift-fee-low": "DISCOVERY_SCREENED_OUT",
+  "thrift-fee-unread": "RESEARCH_INCOMPLETE",
+  "thrift-too-young": "DISCOVERY_SCREENED_OUT",
+  "thrift-name-unread": "RESEARCH_INCOMPLETE",
+  "thrift-no-coin": "DISCOVERY_SCREENED_OUT",
+};
+
 const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {
+  ...THRIFT_STAGE,
   "not-watched": "DISCOVERY_SCREENED_OUT",
   "asset-allowlist": "PERMISSION_BLOCKED",
   "no-exit": "UNSUPPORTED_ROUTE",
@@ -314,14 +356,17 @@ const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {
   "autonomous-budget-unread": "RESEARCH_INCOMPLETE",
   "token-paused": "PERMISSION_BLOCKED",
   "sell-check-refused": "UNSUPPORTED_ROUTE",
+  "rehearsal-refused": "UNSUPPORTED_ROUTE",
 };
 
 const BLOCK_STAGE: Readonly<Record<TickBlock, FunnelStage>> = {
+  ...THRIFT_STAGE,
   "brain-not-configured": "RESEARCH_INCOMPLETE",
   "book-incomplete": "RESEARCH_INCOMPLETE",
   "review-energy-spent": "BUDGET_EXHAUSTED",
   "drawdown-breaker": "BUDGET_EXHAUSTED",
   "entries-energy-spent": "BUDGET_EXHAUSTED",
+  "sells-only": "PERMISSION_BLOCKED",
 };
 
 /** Micro-USDG as a decimal string. bigint throughout: a size is never a float here. */
@@ -659,6 +704,8 @@ export interface FunnelSummary {
 
 export interface FunnelRecorderOptions {
   now?: () => number;
+  /** Hears what is filed about a coin that no decision was made on yet, and each whole-tick block (buy-day.ts). */
+  ear?: { stopped(token: string, detail: string): void; blocked(detail: string): void };
   /** Coins kept. Screened-out coins are evicted first. */
   maxTokens?: number;
   /** Entries kept per coin. */
@@ -695,6 +742,7 @@ const STEPS_ORDER: readonly FunnelStep[] = [
  */
 export class FunnelRecorder {
   private readonly now: () => number;
+  private readonly ear: FunnelRecorderOptions["ear"];
   private readonly maxTokens: number;
   private readonly perToken: number;
   private readonly logEveryMs: number;
@@ -706,6 +754,7 @@ export class FunnelRecorder {
 
   constructor(opts: FunnelRecorderOptions = {}) {
     this.now = opts.now ?? Date.now;
+    this.ear = opts.ear;
     this.maxTokens = Math.max(1, opts.maxTokens ?? 400);
     this.perToken = Math.max(1, opts.perToken ?? 20);
     this.logEveryMs = Math.max(0, opts.logEveryMs ?? 10 * 60_000);
@@ -773,6 +822,7 @@ export class FunnelRecorder {
     this.rings.delete(token);
     this.rings.set(token, ring);
     this.evict();
+    if (!entry.decisionId) this.ear?.stopped(token, detail);
     return true;
   }
 
@@ -798,6 +848,7 @@ export class FunnelRecorder {
   private blockUnguarded(block: TickBlock | null, at?: number): void {
     if (!block) return;
     const c = classifyStage({ kind: "tick-block", block });
+    this.ear?.blocked(c.detail);
     const t = typeof at === "number" && Number.isFinite(at) ? at : this.now();
     const key = `${c.stage}|${c.detail}`;
     const prior = this.blocks.get(key);

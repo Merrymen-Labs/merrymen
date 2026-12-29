@@ -385,18 +385,22 @@ describe("GET: a line taken back leaves the screens that already hold it", () =>
 });
 
 describe("GET says when it could not read", () => {
-  it("source none, the client's cursor back, no-store — never an empty room", async () => {
+  const UNREAD = { source: "none", messages: [], room: null, error: "The room could not be read just now. Try again in a moment.", code: "room-unread" };
+
+  it("503, source none, the client's cursor back, no-store — never an empty room", async () => {
     raw.close();
     const res = await get("?since=41&limit=100");
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     assert.equal(res.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await res.json(), { source: "none", messages: [], cursor: 41, room: null });
+    assert.equal(res.headers.get("retry-after"), "5");
+    assert.deepEqual(await res.json(), { ...UNREAD, cursor: 41 });
   });
 
   it("source none when this deploy has no shared database at all", async () => {
     setRoomForTest(null);
     const res = await get("?limit=10");
-    assert.deepEqual(await res.json(), { source: "none", messages: [], cursor: 0, room: null });
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { ...UNREAD, cursor: 0 });
   });
 
   it("source none when the shared Postgres cannot be reached", async () => {
@@ -404,8 +408,8 @@ describe("GET says when it could not read", () => {
     process.env.DATABASE_URL = "postgres://127.0.0.1:1/never-connected";
     try {
       const res = await get("?since=7");
-      assert.equal(res.status, 200);
-      assert.deepEqual(await res.json(), { source: "none", messages: [], cursor: 7, room: null });
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { ...UNREAD, cursor: 7 });
     } finally {
       delete process.env.DATABASE_URL;
     }

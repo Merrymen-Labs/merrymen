@@ -72,17 +72,9 @@ describe("a v4 mark is a weaker kind of evidence, and stays one", () => {
   });
 
   it("values a whole ERC-20, like every other pool", () => {
-    // The exhaustive switch in positions.ts exists so a new source cannot
-    // silently inherit Chainlink's per-SHARE unit. v4 changed the venue, not
-    // the unit.
-    assert.equal(valuationMultiplierFor("v4", 10n ** 18n), UI_MULTIPLIER_ONE);
-    assert.equal(valuationMultiplierFor("v4", 5n * 10n ** 18n), UI_MULTIPLIER_ONE);
-  });
-
-  it("still differs from chainlink, which quotes per SHARE", () => {
-    const ui = 2n * 10n ** 18n;
-    assert.equal(valuationMultiplierFor("chainlink", ui), ui);
-    assert.notEqual(valuationMultiplierFor("v4", ui), ui);
+    // The exhaustive switch in positions.ts exists so a new source's unit is
+    // decided and not inherited. v4 changed the venue, not the unit.
+    assert.equal(valuationMultiplierFor("v4"), UI_MULTIPLIER_ONE);
   });
 });
 
@@ -119,8 +111,15 @@ describe("trencher goes live only when the owner says so", () => {
   it("the remedy is reachable from the settings page", () => {
     // The flag had an API branch and no input, so the one action that would fix
     // it could not be taken. Same class as ponsAdapterAddress.
-    const page = readFileSync(new URL("../../web/src/terminal/screens/Settings.tsx", import.meta.url), "utf8");
-    assert.match(page, /trencherLiveEnabled/, "no control means no remedy");
+    const form = readFileSync(new URL("../../web/src/world/logic/useSettingsForm.ts", import.meta.url), "utf8");
+    assert.match(form, /body\.trencherLiveEnabled = trencherLive;/, "what the control says is saved");
+    // It has a line of its own, among the ones for new coins, and what turns it
+    // writes exactly this setting. No control means no remedy. Pressed, and seen
+    // stored, in web/src/world/places/settings/{hunt,save,tell}.test.ts.
+    const settings = (file: string) => readFileSync(new URL(`../../web/src/world/places/settings/${file}`, import.meta.url), "utf8");
+    assert.match(settings("table.ts"), /^\s*huntlive: \{ thing: "coins", keys: \["trencherLiveEnabled"\]/m, "it has a line");
+    assert.match(settings("thing.tsx"), /coins: \[\{ title: "p_hunt", ids: \["huntlive"/, "the line is drawn");
+    assert.match(settings("keep.ts"), /\btrencherLiveEnabled: \["trencherLive", "setTrencherLive"\]/, "and its switch is this one");
   });
 
   it("is OFF by default — spending real money is opt-in", async () => {

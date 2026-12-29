@@ -339,6 +339,8 @@ describe("at MERRYMEN_PERPS=paper, a login's Perps worker", () => {
     process.env.MERRYMEN_PERPS = "paper";
     await reconcile();
     await settle();
+    // The book its worker opened: what keeps a removed home, and the request in it.
+    writeFileSync(path.join(childHome(BOTH), "merrymen.db"), "");
     writeKillRequest(childHome(BOTH), await spotStore.get(BOTH) as StoredGrant, nowSec());
     await honourPendingKills();
     await reconcile();

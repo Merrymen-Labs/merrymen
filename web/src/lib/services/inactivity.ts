@@ -40,6 +40,7 @@ import { PRIVATE_REVIEW_SOURCE } from "../../../../worker/src/market-review";
 import { rejectRuleRemedy } from "../../../../worker/src/thesis-policy";
 import { distinctTrades, OP_COPY_REACH_SEC } from "../distinct-trades";
 import { blockerAdvice } from "../live-blocker";
+import { newestMark } from "../newest-mark";
 import { blockerView, freshWithin, readAgentRow, type AgentLedgerRow } from "./agent-status";
 import {
   describeRule,
@@ -303,12 +304,8 @@ export async function readInactivityInputs(db: Db, a: {
   const accParams = acc.length ? acc : ["0x"];
 
   const agentRow = current ? await readAgentRow(db, current) : null;
-  const valuation = current
-    ? ((await db.prepare("SELECT at, mode FROM equity WHERE lower(agent_id) = ? ORDER BY at DESC LIMIT 1").get(current)) as { at: number; mode: string | null } | undefined) ?? null
-    : null;
-  const live = current
-    ? ((await db.prepare("SELECT at, cash_usdg, eth_wei FROM equity WHERE lower(agent_id) = ? AND mode = 'live' ORDER BY at DESC LIMIT 1").get(current)) as Record<string, unknown> | undefined)
-    : undefined;
+  const valuation = current ? await newestMark<{ at: number; mode: string | null }>(db, current, "at, mode") : null;
+  const live = current ? await newestMark<Record<string, unknown>>(db, current, "at, cash_usdg, eth_wei", "live") : null;
 
   // Private reviews are the unchanged ones (market-review.ts): the same quiet
   // tick as a published review, so they are counted with it, not dropped.
@@ -749,25 +746,25 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       };
       const evidence: string[] = [];
       if (!s.launchBuying.enabled) evidence.push("Launch buying is off, so it does not buy new launches.");
-      if (s.scoutEnabled && s.scoutBudgetUsdg !== null && s.scoutBudgetUsdg <= 0) evidence.push("The scout budget is 0, so coins it discovers are never bought.");
-      else if (s.scoutEnabled && s.scoutBudgetUsdg === null) evidence.push("No scout budget is set; the default is 0, so coins it discovers are not bought unless the agent's own machine sets one.");
+      if (s.scoutEnabled && s.scoutBudgetUsdg !== null && s.scoutBudgetUsdg <= 0) evidence.push("The budget for coins nobody can price is 0, so coins it discovers are never bought.");
+      else if (s.scoutEnabled && s.scoutBudgetUsdg === null) evidence.push("No budget for coins nobody can price is set; the default is 0, so coins it discovers are not bought unless the agent's own machine sets one.");
       if (s.assetMode) evidence.push(`Asset mode: ${s.assetMode}.`);
       if (trencherNotice.count) evidence.push(`The worker reported at ${iso(trencherNotice.last_at)} that the Trencher's candidate feed is empty because of a setting.`);
-      const turnOn = realTradingHeld ? [] : ["Turn on Live trading in Settings when you want it to trade your real funds."];
-      const trencherLiveRemedy = "Turn on “let trencher trade for real” in Settings so it can open real positions.";
+      const turnOn = realTradingHeld ? [] : ["Turn on “Trade with real money” in Settings → Real money when you want it to trade your real funds."];
+      const trencherLiveRemedy = "Turn on “Real money in the hunt” in Settings → New coins so it can open real positions.";
       const liveTrenchingState = s.trencherLiveEnabled === false ? "is off" : "is not set, and it is off by default";
       if (!s.liveTradingEnabled && !s.paperTradingEnabled) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? 'Say "go paper" to your agent in the Merrymen app\'s chat to practise.' : 'Turn on Live trading in Settings to trade real funds, or say "go paper" to your agent in the Merrymen app\'s chat to practise.'] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? 'Say "go paper" to your agent in the Merrymen app\'s chat to practise.' : 'Turn on “Trade with real money” in Settings → Real money to trade real funds, or say "go paper" to your agent in the Merrymen app\'s chat to practise.'] });
       } else if (trencherStocks) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "The strategy is Trencher, but the asset mode is Stocks only. Every Trencher candidate is a coin, so its candidate feed is empty and it never opens a position, on paper or live.", observed, evidence, remedy: ["Switch Asset mode to All assets or Crypto only in Settings, or pick a strategy that trades stock tokens."] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "The strategy is Trencher, but the asset mode is Stocks only. Every Trencher candidate is a coin, so its candidate feed is empty and it never opens a position, on paper or live.", observed, evidence, remedy: ["Set “Stocks or coins” to Both or Coins in Settings → What I buy, or pick a strategy that trades stock tokens."] });
       } else if (s.liveTradingEnabled && !realTradingHeld && trencherLiveOff) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: `Live trading is on and the strategy is Trencher, but live trenching (“let trencher trade for real”) ${liveTrenchingState}. While it trades live the worker gives the Trencher no candidates, so it never opens a position.`, observed, evidence, recorded_at: trencherNotice.last_at, since: trencherNotice.first_at, remedy: [trencherLiveRemedy] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: `Live trading is on and the strategy is Trencher, but live trenching (“Real money in the hunt”) ${liveTrenchingState}. While it trades live the worker gives the Trencher no candidates, so it never opens a position.`, observed, evidence, recorded_at: trencherNotice.last_at, since: trencherNotice.first_at, remedy: [trencherLiveRemedy] });
       } else if (s.liveTradingEnabled && !realTradingHeld && trencher && trencherNotice.count) {
         // Settings say on, yet the worker said off inside the window: the change
         // may postdate that notice, or the agent's own machine may override it.
         add({ category: "settings_consent", status: "warning", kind: "consent_off", summary: `Your settings have live trenching on, but at ${iso(trencherNotice.last_at)} the worker reported the Trencher's candidate feed empty because of a setting (live trenching off, or a Stocks-only asset mode). It picks up a change on its next settings reload, unless a setting on the agent's own machine overrides it.`, observed, evidence, recorded_at: trencherNotice.last_at, remedy: [trencherLiveRemedy] });
       } else if (!s.liveTradingEnabled) {
-        if (trencherLiveOff) evidence.push(`Live trenching ${liveTrenchingState}: once Live trading is on, the Trencher opens no real position until “let trencher trade for real” is on too.`);
+        if (trencherLiveOff) evidence.push(`Live trenching ${liveTrenchingState}: once Live trading is on, the Trencher opens no real position until “Real money in the hunt” is on too.`);
         add({ category: "settings_consent", status: "warning", kind: "paper_by_choice", summary: ordersHeld ? "Live trading is off, so once its orders are no longer held back it practises on paper and places no real ones." : "Live trading is off, so it places no real orders; it practises on paper.", observed, evidence, remedy: turnOn });
       } else {
         add({ category: "settings_consent", status: "ok", kind: null, summary: "Live trading is on.", observed, evidence });
@@ -838,7 +835,7 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     const lasts = [i.events.provider_failure.last_at, d0.brain_failure_last_at].filter((x): x is number => x !== null);
     const firsts = [i.events.provider_failure.first_at, d0.brain_failure_first_at].filter((x): x is number => x !== null);
     const last = lasts.length ? Math.max(...lasts) : null;
-    const remedy = ["If the agent uses your own model provider key (Settings), check that it is valid and has credit; otherwise this is on Merrymen's side."];
+    const remedy = ["If the agent uses your own model provider key (Settings → My AI), check that it is valid and has credit; otherwise this is on Merrymen's side."];
     const shadowNote = d0.shadow_failures ? [`${d0.shadow_failures} Brain shadow run(s) also failed; shadow runs are only watched, so they stop nothing.`] : [];
     if (!failures) {
       add({ category: "provider", status: "ok", kind: null, summary: "No model or Brain service failure that could stop trading is recorded in the window.", observed, evidence: shadowNote });
@@ -906,10 +903,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     c.kind = "policy_refusal";
     const byContract = i.breaker.by === "contract";
     c.summary = (byContract
-      ? `The agent reported at ${iso(i.breaker.at)} that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset.`
+      ? `The agent reported at ${iso(i.breaker.at)} that the breaker contract set in Settings → For experts had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset.`
       : `The agent reported at ${iso(i.breaker.at)} that it had reached its loss limit, so Merrymen's software refuses new buys until the account is back inside it. Selling is not blocked.`) + refused;
     c.recorded_at = i.breaker.at;
-    const remedy = byContract ? "Reset the breaker contract set in Settings; the agent looks at it on every pass." : describeRule("drawdown-breaker", "rejected")?.remedy;
+    const remedy = byContract ? "Reset the breaker contract set in Settings → For experts; the agent looks at it on every pass." : describeRule("drawdown-breaker", "rejected")?.remedy;
     if (remedy) c.remedy = [...new Set([remedy, ...c.remedy])].slice(0, 3);
   }
   failureCheck("quote_failures", ["quote"], "quote_failure", "quote or route failure(s)");

@@ -59,15 +59,9 @@ function differences(previous: PublicAgent[], next: PublicAgent[]): Changed {
   return changed;
 }
 
-export function LiveBandDesk({
-  initialAgents,
-  initialTotal,
-}: {
-  initialAgents: PublicAgent[] | null;
-  initialTotal: number | null;
-}) {
+/** The ranking as the app publishes it. Only who has traded has a line here, and where nobody has, there is no list. */
+export function LiveBandDesk({ initialAgents }: { initialAgents: PublicAgent[] | null }) {
   const [agents, setAgents] = useState(initialAgents);
-  const [total, setTotal] = useState(initialTotal);
   const [changed, setChanged] = useState<Changed>({});
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [secondsSince, setSecondsSince] = useState(0);
@@ -97,7 +91,6 @@ export function LiveBandDesk({
         const nextChanged = differences(latest.current, body.agents);
         latest.current = body.agents;
         setAgents(body.agents);
-        setTotal(body.total);
         setChanged(nextChanged);
         setUpdatedAt(Date.now());
         setSecondsSince(0);
@@ -124,53 +117,47 @@ export function LiveBandDesk({
     };
   }, []);
 
-  const shown = agents ?? [];
+  const shown = (agents ?? []).filter((agent) => agent.landed > 0).slice(0, 5);
   const updateLabel = delayed
     ? "update delayed"
     : updatedAt === null || secondsSince < 2
       ? "updated moments ago"
       : `updated ${secondsSince}s ago`;
 
+  if (shown.length === 0) return null;
   return (
-    <aside className="band-desk" aria-label="Merrymen roster">
+    <aside className="band-desk" aria-label="The ranking">
       <div className="band-desk-head">
         <div>
-          <strong>The band, from the public record.</strong>
-          <span>{total !== null ? `${total} agents` : "Roster unavailable"} · {updateLabel}</span>
+          <strong>The ranking, from the public record</strong>
+          <span>{updateLabel}</span>
         </div>
-        <b className={delayed ? "band-live band-live-delayed" : "band-live"}><i aria-hidden /> {delayed ? "Delayed" : "Auto-refresh"}</b>
       </div>
-      {shown.length > 0 ? (
-        <div className="band-rows">
-          {shown.map((agent, index) => {
-            const rowChanges = changed[agent.slug];
-            return (
-              <a key={agent.slug} href={`${HOSTED_APP}/a/${encodeURIComponent(agent.slug)}`} className="band-row">
-                <span className="band-rank">{String(index + 1).padStart(2, "0")}</span>
-                <span className="band-agent">
-                  <strong>{agent.name}</strong>
-                  <span className="band-agent-meta">
-                    <i className={`band-dot band-dot-${agent.mode}`} aria-hidden />
-                    <span>{agent.mode}</span>
-                    <span className={rowChanges?.has("landed") ? "band-changed" : ""}><em>{agent.landed}</em> landed</span>
-                    <span className={rowChanges?.has("refused") ? "band-changed" : ""}><em>{agent.refused}</em> refused</span>
-                  </span>
+      <div className="band-rows">
+        {shown.map((agent, index) => {
+          const rowChanges = changed[agent.slug];
+          return (
+            <a key={agent.slug} href={`${HOSTED_APP}/a/${encodeURIComponent(agent.slug)}`} className="band-row">
+              <span className="band-rank">{index + 1}</span>
+              <span className="band-agent">
+                <strong>{agent.name}</strong>
+                <span className="band-agent-meta">
+                  <span>{agent.mode === "paper" ? "pretend money" : agent.mode === "live" ? "real money" : agent.mode}</span>
+                  <span className={rowChanges?.has("landed") ? "band-changed" : ""}><em>{agent.landed}</em> {agent.landed === 1 ? "trade" : "trades"}</span>
+                  <span className={rowChanges?.has("refused") ? "band-changed" : ""}><em>{agent.refused}</em> refused</span>
                 </span>
-                <Sparkline agent={agent} />
-                <span className="band-action">
-                  <b className={rowChanges?.has("return") ? "band-changed" : ""}>{returnLabel(agent)}</b>
-                  <span>View agent ↗</span>
-                </span>
-              </a>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="band-unavailable">The public roster could not be read. Nothing stale is standing in for it.</p>
-      )}
+              </span>
+              <Sparkline agent={agent} />
+              <span className="band-action">
+                <b className={rowChanges?.has("return") ? "band-changed" : ""}>{returnLabel(agent)}</b>
+              </span>
+            </a>
+          );
+        })}
+      </div>
       <div className="band-desk-foot">
-        <span>Returns and curves come from the public ledger.</span>
-        <a href={`${HOSTED_APP}/leaderboard`}>See the whole band ↗</a>
+        <span>What they made and what they lost, both.</span>
+        <a href={`${HOSTED_APP}/leaderboard`}>See the whole ranking</a>
       </div>
     </aside>
   );

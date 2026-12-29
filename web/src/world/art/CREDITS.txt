@@ -1,0 +1,13 @@
+MOVEMENTS (moves.bin)
+  Universal Animation Library and Universal Animation Library 2 by Quaternius, CC0 1.0.
+    https://opengameart.org/content/universal-animation-library
+    https://opengameart.org/content/universal-animation-library-2
+  Six motions (catch, wave, think and stretch, bow and palms, laugh, startle) made for Merrymen.
+  All of them were fitted to one neutral skeleton and packed by our own tools.
+
+BODIES (robin, wren, john)
+  Designed and made for Merrymen, then rigged, repainted and packed by our own tools.
+
+UNPACKING
+  The point and triangle decoders in ../engine/unpack.ts are a port of the meshoptimizer reference
+  decoder, Copyright (c) 2016-2026 Arseny Kapoulkine, MIT License.

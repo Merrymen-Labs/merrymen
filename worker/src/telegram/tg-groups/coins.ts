@@ -383,7 +383,7 @@ const ADDRESS = /^0x[0-9a-f]{40}$/;
 
 const READY: ReadonlySet<string> = new Set(["ready-paper", "ready-live"]);
 
-const SOURCES: ReadonlySet<string> = new Set<CoinLookSource>(["free", "cache", "chain", "geckoterminal", "dexscreener"]);
+const SOURCES: ReadonlySet<string> = new Set<CoinLookSource>(["free", "cache", "chain", "finder", "geckoterminal", "dexscreener"]);
 
 const KINDS: ReadonlySet<string> = new Set<CoinKind>([
   "own",
@@ -438,7 +438,7 @@ type StampField = "lastReadyAskAtMs" | "lastReadyNudgeAtMs" | "lastReadyDmAtMs" 
 const TIMED_OUT: unique symbol = Symbol("timed out");
 
 /** The DM reason when the port's readiness could not be read: plain words and a Settings act, like OWNER_REASON's. */
-const NO_PORT_REASON = "I can't look at coins from your groups right now: check Trencher mode in Settings.";
+const NO_PORT_REASON = "I can't look at coins from your groups right now: check “Hunt new coins” in Settings → New coins.";
 
 const SETTINGS_BUTTON = "⚙️ Open Settings";
 
@@ -538,7 +538,7 @@ function cleanNotes(v: unknown): string[] {
 function cleanResearch(v: unknown): CoinResearch | undefined {
   if (!v || typeof v !== "object") return undefined;
   const x = v as Record<string, unknown>;
-  if (!isNum(x.observedAtMs) || x.observedAtMs < 0 || (x.source !== "geckoterminal" && x.source !== "dexscreener")) return undefined;
+  if (!isNum(x.observedAtMs) || x.observedAtMs < 0 || (x.source !== "finder" && x.source !== "geckoterminal" && x.source !== "dexscreener")) return undefined;
   const out: CoinResearch = { observedAtMs: x.observedAtMs, source: x.source };
   for (const key of ["priceUsd", "liquidityUsd", "fdvUsd", "volume24hUsd", "ageMinutes"] as const) {
     if (isNum(x[key]) && x[key] >= 0) out[key] = x[key];

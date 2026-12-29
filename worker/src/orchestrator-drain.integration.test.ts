@@ -480,7 +480,7 @@ it("A SPAWN STUCK BEFORE THE STOP IS NOT WAITED FOR: the drain goes on at once, 
  * is on disk: a copy between its marker and its ownership check. `seen` is
  * every argument a statement through it was given, lowercased.
  */
-function heldAtMarker(home: string): { db: Db; atMarker: Promise<void>; open: () => void; seen: string[] } {
+function heldAtMarker(home: string, everybody = false): { db: Db; atMarker: Promise<void>; open: () => void; seen: string[] } {
   let reached!: () => void, open!: () => void;
   const atMarker = new Promise<void>((resolve) => (reached = resolve));
   const gate = new Promise<void>((resolve) => (open = resolve));
@@ -488,7 +488,7 @@ function heldAtMarker(home: string): { db: Db; atMarker: Promise<void>; open: ()
   let held = false;
   const hold = async (args: unknown[]) => {
     seen.push(...args.map((a) => String(a).toLowerCase()));
-    if (!held && existsSync(marker(home))) { held = true; reached(); await gate; }
+    if ((everybody || !held) && existsSync(marker(home))) { held = true; reached(); await gate; }
   };
   const db: Db = {
     exec: (sql) => shared.exec(sql), tx: (fn) => shared.tx(fn),
@@ -674,25 +674,33 @@ it("THE SHARED LEDGER SCHEMA IS APPLIED ONCE PER DRAIN, not once per home: a few
   assert.equal(schemaRuns, 2);
 });
 
-it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: the one in hand finishes, the next is left to its final pass", async () => {
+it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: those in hand finish, the next is left to its final pass", async () => {
   // Spec step 1. B's child is still alive while the pass would read it, and
   // its copy and memory publish from then could land after the final pass's.
-  // Held tenant C has the second loop's turn after every child's.
+  // Held tenant C has the second loop's turn after every child's. A and seven
+  // more take the eight lanes, so B is the next.
   const a = address(0xec1), aAccount = address(0xec2), b = address(0xed1), bAccount = address(0xed2), c = address(0xe01), cAccount = address(0xe02);
   const aBook = await book(a, aAccount);
   await book(b, bAccount);
   mkdirSync(childHome(c), { recursive: true });
   const aProc = new FakeProc(81_071), bProc = new FakeProc(81_072), cProc = new FakeProc(81_073);
-  watched = [aProc, bProc, cProc];
   adoptChildForTest(a, aAccount, aProc, lease(a, { n: 0 }));
+  const besideA: FakeProc[] = [];
+  for (let i = 0; i < 7; i++) {
+    const tenant = address(0xeb10 + i), account = address(0xeb20 + i), proc = new FakeProc(81_171 + i);
+    await book(tenant, account);
+    adoptChildForTest(tenant, account, proc, lease(tenant, { n: 0 }));
+    besideA.push(proc);
+  }
+  watched = [aProc, ...besideA, bProc, cProc];
   adoptChildForTest(b, bAccount, bProc, lease(b, { n: 0 }));
   await adoptHolderForTest(c, cAccount, cProc as unknown as ChildProcess);
-  const held = heldAtMarker(aBook.home);
+  const held = heldAtMarker(aBook.home, true);
   setLiveMirrorStoreForTest({ shared: held.db, dek, dialect: "sqlite" });
   const pass = mirrorLedgersForTest();
   await held.atMarker;
   const untouched = (...ids: string[]) => ids.every((id) => !held.seen.includes(id));
-  assert.ok(untouched(b, bAccount, c, cAccount), "the pass is on A, and has reached neither B nor C");
+  assert.ok(untouched(b, bAccount, c, cAccount), "the pass is on A and the seven beside it, and has reached neither B nor C");
 
   const drained = drainFleetForTest("SIGTERM", { budgetMs: 15_000, limits: LIMITS, exit });
   // Called home with A in hand: A's copy may finish, nothing after it starts.
@@ -706,7 +714,7 @@ it("ONCE STOPPING IS SET THE LIVE PASS TAKES NO FURTHER TENANT: the one in hand 
   assert.equal(await sharedTrades(bAccount), 1, "and B's book went up through its final pass alone");
   assert.equal(existsSync(marker(aBook.home)), false);
   const r = receipt();
-  assert.deepEqual(r.finalPass, { homes: 3, saved: 3, retained: 0, skipped: 0, outOfTime: 0 });
+  assert.deepEqual(r.finalPass, { homes: 10, saved: 10, retained: 0, skipped: 0, outOfTime: 0 });
   assert.equal(r.clean, true, JSON.stringify(r));
 });
 
@@ -754,10 +762,34 @@ it("THE DRAIN ARMS NO THREE-SECOND SIGKILL: a process that ignores SIGTERM is ki
   assert.equal(receipt().stragglers, 1);
 });
 
+it("THE FINAL PASS CARRIES THE NOTES OF ITS BUYS (buy-day.ts), and one that cannot be carried holds nothing up", async () => {
+  const day = new Date().toISOString().slice(0, 10), one = address(0xf11), oneAccount = address(0xf12), two = address(0xf13), twoAccount = address(0xf14);
+  const note = (home: string, account: string, broken = false) => {
+    const db = new DatabaseSync(path.join(home, "merrymen.db"));
+    db.prepare("INSERT INTO buy_notes (agent_id, day, paper, what, about, at) VALUES (?, ?, 0, 'trial', 'a-yes', ?)").run(account, day, nowSec());
+    if (broken) db.exec("ALTER TABLE buy_notes RENAME COLUMN why TO gone");
+    db.close();
+  };
+  const { home: oneHome } = await book(one, oneAccount), { home: twoHome } = await book(two, twoAccount);
+  // The live pass has carried both a moment ago; the notes come after it.
+  const procs = [new FakeProc(81_101, { lastWrite: () => note(oneHome, oneAccount) }), new FakeProc(81_102, { lastWrite: () => note(twoHome, twoAccount, true) })];
+  watched = procs;
+  adoptChildForTest(one, oneAccount, procs[0]!, lease(one, { n: 0 }));
+  adoptChildForTest(two, twoAccount, procs[1]!, lease(two, { n: 0 }));
+  setLiveMirrorStoreForTest({ shared, dek, dialect: "sqlite" });
+  await mirrorLedgersForTest();
+  await drainFleetForTest("SIGTERM", { budgetMs: 15_000, limits: LIMITS, exit });
+
+  const carried = (await shared.prepare("SELECT agent_id FROM buy_notes WHERE what = 'trial'").all()) as { agent_id: string }[];
+  assert.deepEqual(carried.map((r) => r.agent_id), [oneAccount]);
+  assert.deepEqual(receipt().finalPass, { homes: 2, saved: 2, retained: 0, skipped: 0, outOfTime: 0 });
+  assert.equal(await sharedTrades(twoAccount), 1);
+});
+
 it("A MAIN-LOOP PASS UNDER WAY WHEN THE SIGNAL COMES STARTS NOTHING AFTER ITS MIRROR: no history repair, no owner message, no background job", () => {
   // Read from the source: runOrchestrator's loop is not drivable from a test
   // without a database. The mirror returns at once once `stopping` is set, so
   // without this every step after it would start during the drain.
   const source = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
-  assert.match(source, /\n {6}await mirrorLedgers\(\);\n(?: {6}\/\/.*\n)* {6}if \(stopping\) return;\n {6}startHistoryRepair\(\);\n/);
+  assert.match(source, /\n {6}await steps\.run\("the ledger copies", async \(\) => \{ await mirrorLedgers\(\); \}\);\n(?: {6}\/\/.*\n)* {6}if \(stopping\) return;\n {6}startHistoryRepair\(\);\n/);
 });

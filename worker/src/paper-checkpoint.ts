@@ -28,6 +28,8 @@ export const PAPER_CHECKPOINT_ALTERS: readonly string[] = ["ALTER TABLE paper_ch
 
 /** The databases whose checkpoint migration this process has run, or is running. */
 const altered = new WeakMap<Db, Promise<void>>();
+/** The CREATE under way, for everybody who asks meanwhile. */
+const creating = new WeakMap<Db, Promise<void>>();
 /** When each database's migration last failed: not tried again for PERP_JSON_RETRY_MS. */
 const alterFailedAt = new WeakMap<Db, number>();
 /** And why: the last failure's SQLSTATE (failureCode), for the error a paper perp book's checkpoint carries. */
@@ -62,7 +64,11 @@ const PERP_JSON_RETRY_MS = 60_000;
  * True once the column is there.
  */
 export async function ensurePaperCheckpointSchema(db: Db): Promise<boolean> {
-  await db.exec(PAPER_CHECKPOINT_SCHEMA);
+  // Owners are copied side by side, and two of these at the same moment, before
+  // the table is there, end in an error for one of them.
+  let making = creating.get(db);
+  if (!making) creating.set(db, (making = db.exec(PAPER_CHECKPOINT_SCHEMA).finally(() => creating.delete(db))));
+  await making;
   let done = altered.get(db);
   if (!done) {
     const failedAt = alterFailedAt.get(db);
@@ -161,6 +167,18 @@ export interface PaperPerpState {
    * shared tape's facts this book already holds.
    */
   tape_at?: number | null;
+  /** Funding hours that exits left unpaid (store.ts perp_funding_owed); absent when nothing is owed. */
+  owed?: PaperPerpOwedRow[];
+}
+
+/** Hours on the hour, unix seconds, both included; amounts canonical decimal strings. */
+interface PaperPerpOwedRow {
+  market_id: number;
+  from_hour: number;
+  to_hour: number;
+  side: "long" | "short";
+  base: string;
+  margin_micro: string;
 }
 
 const CANON_INT = /^-?(0|[1-9]\d*)$/;
@@ -229,6 +247,13 @@ export function paperPerpRejection(perpJson: string | null | undefined): string 
       return `${key} opened at is ${String(p.opened_at)}`;
     }
   }
+  if (s.owed !== undefined && !Array.isArray(s.owed)) return "paper perp hours owed is not a list";
+  for (const w of s.owed ?? []) {
+    if (!w || typeof w !== "object" || typeof w.market_id !== "number" || perpMarketById(w.market_id) === null) return "paper perp hours are owed in a market this build does not know";
+    const hour = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v % 3600 === 0;
+    if (!hour(w.from_hour) || !hour(w.to_hour) || w.from_hour > w.to_hour || (w.side !== "long" && w.side !== "short")
+      || !nonNeg(w.base) || BigInt(w.base) === 0n || !nonNeg(w.margin_micro)) return `${perpMarketById(w.market_id)!.key} hours owed are unreadable`;
+  }
   return null;
 }
 
@@ -269,6 +294,11 @@ export async function readPaperPerpState(db: Db, account: string, epoch: number)
       .get(account, epoch)) as { at: unknown } | undefined;
     if (r?.at !== null && r?.at !== undefined) tapeAt = Math.max(tapeAt ?? 0, Number(r.at));
   }
+  const owed = (await childHasTable(db, "perp_funding_owed"))
+    ? ((await db
+        .prepare(`SELECT market_id, from_hour, to_hour, side, base, margin_micro FROM perp_funding_owed WHERE LOWER(agent_id)=LOWER(?) AND mode='paper' ORDER BY market_id, from_hour`)
+        .all(account)) as Record<string, unknown>[])
+    : [];
   const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   const state = {
@@ -295,6 +325,7 @@ export async function readPaperPerpState(db: Db, account: string, epoch: number)
       take_price: str(r.take_price),
       opened_at: num(r.opened_at),
     })),
+    ...(owed.length ? { owed } : {}),
   };
   return JSON.stringify(state);
 }
@@ -343,6 +374,12 @@ async function writePaperPerpState(db: Db, account: string, perpJson: string): P
       .run(agent, p.market_id, p.side, p.base, p.entry_price, p.allocated_margin_micro, p.imf_bp, p.margin_mode,
         p.realized_micro, p.funding_micro, p.stop_trigger, p.stop_price, p.recorded_stop_trigger, p.recorded_stop_price,
         p.take_trigger, p.take_price, p.funding_hour_applied, p.opened_at);
+  }
+  await db.prepare(`DELETE FROM perp_funding_owed WHERE agent_id = ? AND mode = 'paper'`).run(agent);
+  for (const w of s.owed ?? []) {
+    await db
+      .prepare(`INSERT INTO perp_funding_owed (agent_id, mode, market_id, from_hour, to_hour, side, base, margin_micro) VALUES (?, 'paper', ?, ?, ?, ?, ?, ?)`)
+      .run(agent, w.market_id, w.from_hour, w.to_hour, w.side, w.base, w.margin_micro);
   }
 }
 
@@ -801,7 +838,7 @@ export async function restorePaperCheckpoint(child:Db, shared:Db, account:string
      */
     const shares=Object.fromEntries(positions.filter(p=>BigInt(String(p.raw_balance))>0n).map(p=>{
       const symbol=String(p.symbol);
-      return [symbol,{token:String(p.token),shares:Number(p.raw_balance)/1e18}];
+      return [symbol,{token:String(p.token),shares:Number(p.raw_balance)/1e18,unit:multiplierOf(symbol)}];
     }));
     const basis=await shared.prepare(`SELECT symbol,qty_raw,cost_usdg FROM cost_basis WHERE LOWER(agent_id)=LOWER(?) AND mode='paper'`).all(account) as Basis[];
     const peak = await paperPeakBasis(shared, account, Number(mark.epoch));

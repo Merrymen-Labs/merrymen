@@ -49,8 +49,8 @@ export const DEFAULT_CACHE_TTL_SEC = 60;
 /**
  * How long a route may go UNCONFIRMED before it stops counting.
  *
- * readRoutedPrice returns null for two different things — "there is no pool" and
- * "the RPC didn't answer" — and the caller can't tell them apart. Letting null
+ * readRoutedPrice returns null when there is no pool and throws when the RPC
+ * didn't answer, and a route is kept through both. Letting a failed read
  * always win means one flaky call drops a held position's valuation, which pauses
  * equity, the high-water mark and the drawdown breaker for that tick. Letting the
  * old route always win means a pool that was genuinely drained keeps producing a
@@ -87,7 +87,7 @@ export interface PoolPricesResult {
 }
 
 interface CacheEntry {
-  /** The raw route, unjudged. null = no pool found at all. */
+  /** The raw route, unjudged. null = the chain answered that there is no pool. */
   routed: RoutedPrice | null;
   fetchedAt: number;
   /**
@@ -108,6 +108,8 @@ export interface PoolPriceReader {
     guard: PriceGuard;
     /** Unix seconds. Passed in rather than read from the clock so tests are honest. */
     nowSec: number;
+    /** Addresses, lowercased, that are asked of the chain now however young the kept route is: a round that was woken for them. */
+    fresh?: ReadonlySet<string>;
   }): Promise<PoolPricesResult>;
   /** Drop everything cached — used when the chain or RPC changes underfoot. */
   reset(): void;
@@ -196,7 +198,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       cache.clear();
     },
 
-    async read({ client, tokens, guard, nowSec }) {
+    async read({ client, tokens, guard, nowSec, fresh }) {
       const quotes = new Map<string, PriceQuote>();
       const refused: PoolQuoteRefusal[] = [];
       if (!tokens.length) return { quotes, refused };
@@ -204,20 +206,25 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       // Only the misses go to the network. A warm cache costs nothing.
       const stale = tokens.filter((t) => {
         const hit = cache.get(cacheKey(t));
-        return !hit || nowSec - Math.max(hit.fetchedAt, hit.triedAt ?? 0) >= ttlSec;
+        return !hit || nowSec - Math.max(hit.fetchedAt, hit.triedAt ?? 0) >= ttlSec || !!fresh?.has(t.address.toLowerCase());
       });
       const refreshed = new Set<string>();
       // ONE WETH/USDG read for the whole pass, shared by every two-hop route in
       // it (pool-price.ts, readWethLeg). Started only if something is stale.
       let wethLeg: Promise<PoolPrice | null> | undefined;
-      const sharedWethLeg = () =>
-        (wethLeg ??= readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 }).catch(() => null));
+      const sharedWethLeg = () => {
+        if (!wethLeg) {
+          wethLeg = readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 });
+          wethLeg.catch(() => {}); // WETH's own price needs no such leg: nobody waits for it then, and a promise nobody heard ends the worker
+        }
+        return wethLeg;
+      };
 
       await Promise.all(
         stale.map(async (t) => {
           const key = cacheKey(t);
           const previous = cache.get(key);
-          let routed: RoutedPrice | null = null;
+          let routed: RoutedPrice | null = null, unread = false;
           try {
             routed = await readRoutedPrice(client, {
               token: t.address,
@@ -232,7 +239,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
               wethLeg: sharedWethLeg(),
             });
           } catch {
-            routed = null; // readRoutedPrice usually swallows its own errors anyway
+            unread = true;
           }
           if (routed?.spotOnly && keepTwapOver(previous, routed, nowSec)) {
             previous!.triedAt = nowSec;
@@ -248,12 +255,12 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
             refreshed.add(key);
             return;
           }
-          // Nothing came back. That's either "no pool" or "the RPC didn't
-          // answer" — indistinguishable here. Keep a route we already had, but
-          // do NOT touch fetchedAt: it keeps ageing, and MAX_ROUTE_AGE_SEC below
-          // eventually retires it whichever of the two it actually was.
-          if (!previous?.routed) cache.set(key, { routed: null, fetchedAt: nowSec });
-          else previous.triedAt = nowSec;
+          // Nothing came back: no pool, or no answer. Keep a route we already
+          // had, but do NOT touch fetchedAt: it keeps ageing, and
+          // MAX_ROUTE_AGE_SEC below eventually retires it. No answer about a
+          // coin without a route is not remembered: it is asked again next time.
+          if (previous?.routed) previous.triedAt = nowSec;
+          else if (!unread) cache.set(key, { routed: null, fetchedAt: nowSec });
         }),
       );
 
@@ -282,7 +289,12 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
           });
           continue;
         }
-        if (!hit || !hit.routed) {
+        // Another venue is asked only where the chain said there is no pool here.
+        if (!hit) {
+          refused.push({ symbol: t.symbol, kind: "stale-read", reason: "the chain did not answer when I looked for its pool, so I'll ask again" });
+          continue;
+        }
+        if (!hit.routed) {
           refused.push({
             symbol: t.symbol,
             kind: "no-pool",
@@ -327,6 +339,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
           // The number itself, not the sentence. describeRoute stays the human
           // string; this is what any guard or exit actually reads.
           liquidityUsdg: r.liquidityUsdg,
+          ...(r.fee !== undefined ? { poolFee: r.fee, ...(r.otherFees ? { otherPoolFees: r.otherFees } : {}) } : {}),
         });
       }
 
@@ -383,6 +396,7 @@ export function sampledQuote(
       source: "sampled",
       detail: describeSampled(r, s),
       liquidityUsdg: s.liquidityUsdg,
+      ...(r.fee !== undefined ? { poolFee: r.fee, ...(r.otherFees ? { otherPoolFees: r.otherFees } : {}) } : {}),
       sampled: { readings: s.readings, spanSec: s.spanSec, ready: s.ready },
     },
   };

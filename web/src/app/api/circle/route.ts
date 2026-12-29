@@ -45,7 +45,6 @@
 
 import { webChainRead } from "@/lib/chain-read";
 import { readFile } from "node:fs/promises";
-import { NextResponse } from "next/server";
 import { homePaths } from "@merrymen/home";
 import {
   CIRCLE_TIERS,
@@ -65,7 +64,7 @@ import { agentAccountFor } from "@/lib/agent-account";
 import { countedAgent, readStanding, standingTokens } from "@/lib/merrymen-standing";
 import { createPublicClient } from "viem";
 import { errorText } from "../../../../../worker/src/redact-urls";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,7 +130,7 @@ export async function GET(req: Request) {
     } catch {
       // WHOSE wallet counts could not be read (the proof or the holder
       // claims). A fact about our read, with every balance null.
-      return NextResponse.json({
+      return ownAnswer({
         why: "unreadable",
         holderAddress: null,
         source: null,
@@ -145,7 +144,7 @@ export async function GET(req: Request) {
     if (!resolved) {
       // Signed out. Not "configured: false" — there is nothing misconfigured,
       // we simply do not know who is asking.
-      return NextResponse.json({ why: "sign-in", holderAddress: null, balance: null, ...table });
+      return ownAnswer({ why: "sign-in", holderAddress: null, balance: null, ...table });
     }
     holderAddress = resolved.address;
     source = resolved.source;
@@ -162,7 +161,7 @@ export async function GET(req: Request) {
     // be read is an unread standing, not an agent with nothing in it.
     const agent = await agentAccountFor(req, hosted);
     if (!holderAddress && !countedAgent(null, agent)) {
-      return NextResponse.json({ why: "no-wallet", holderAddress: null, balance: null, ...table });
+      return ownAnswer({ why: "no-wallet", holderAddress: null, balance: null, ...table });
     }
     const standing = await readStanding({
       client: createPublicClient({
@@ -175,7 +174,7 @@ export async function GET(req: Request) {
     const { tokens, holderTokens, agentTokens } = standingTokens(standing);
     const tier = tierForBalance(standing.raw);
     const up = nextTier(tier);
-    return NextResponse.json({
+    return ownAnswer({
       why: "ok",
       holderAddress,
       source,
@@ -192,7 +191,7 @@ export async function GET(req: Request) {
     // A fact about our read. No tier, and every balance stays null — a zero
     // here is the sentence that sends somebody to go and buy tokens they
     // already own, and half a sum is a smaller zero.
-    return NextResponse.json({
+    return ownAnswer({
       why: "unreadable",
       holderAddress,
       source,

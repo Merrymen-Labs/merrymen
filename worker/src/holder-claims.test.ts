@@ -386,7 +386,7 @@ describe("the orchestrator wiring", () => {
   it("THE BACKFILL RUNS BEFORE reconcile(), so the first settings.json already counts the claimed wallet", () => {
     const loop = body("export async function runOrchestrator(");
     const backfill = loop.indexOf("await runHolderClaimsBackfill();");
-    const reconcile = loop.indexOf("await reconcile();");
+    const reconcile = loop.indexOf("await reconcile(");
     assert.ok(backfill > 0 && reconcile > backfill);
   });
 

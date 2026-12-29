@@ -87,7 +87,7 @@ function waitForCode(port: number, expectedState: string, timeoutMs: number): Pr
 
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(
-        `<body style="font:16px system-ui;background:#0d1512;color:#e9f2ec;padding:40px">${
+        `<body style="font:16px system-ui;background:#3a2450;color:#fff6e6;padding:40px">${
           error ? `Authorization failed: ${escapeHtml(error)}` : "Authorized. You can close this tab."
         }</body>`,
       );

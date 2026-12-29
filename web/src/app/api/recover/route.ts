@@ -16,6 +16,8 @@
  *   GET             → recovery context for the active grant (balances, bundler?)
  *   POST {mode:plan}→ rebuild from a key (stored or pasted) and read balances
  *   POST {mode:sweep, to} → sign + submit the sweep, return the tx hash
+ *     newCoins: the tokens its owner was shown in the vault for new coins
+ *     shown: what its owner was shown in the account, by name
  */
 
 import { readFile } from "node:fs/promises";
@@ -36,7 +38,9 @@ import { ownerFromPrivateKey, planRecovery, recoverFunds } from "@merrymen/recov
 import { errorText } from "../../../../../worker/src/redact-urls";
 import { installBundlerUrl, readInstallSettings } from "@/lib/install-bundler";
 import { walletUnknown, NO_STORE_HEADERS } from "@/lib/route-guard";
+import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { readWalletParam } from "@/lib/wallet-param";
+import { newCoinsAt, newCoinsFound } from "@/world/logic/new-coins";
 
 const json = (body: unknown, init?: ResponseInit) => NextResponse.json(body, { ...init, headers: { ...NO_STORE_HEADERS, ...init?.headers } });
 
@@ -70,6 +74,15 @@ async function readSettings(wallet: GrantPurpose): Promise<MerrymenSettings> {
 function rpcFor(settings: MerrymenSettings, chainId: number): string | undefined {
   return chainId === robinhoodChain.id ? settings.rpcMainnet : settings.rpcTestnet;
 }
+
+/**
+ * WHERE THE VAULT FOR NEW COINS IS: the one that the stored permission names,
+ * and the factory, which knows it after a stop and for a typed key too.
+ * Undefined for a Perps wallet, off the main network, and on an install that was
+ * made for no factory: then nobody looks, and the answer says nothing of one.
+ */
+const newCoinsOf = (wallet: GrantPurpose, chainId: number, grant: StoredGrant | null) =>
+  wallet === "spot" && TRENCHER_FACTORY ? newCoinsAt(grant?.smartAccount ?? "", chainId, [grant]) : undefined;
 
 /**
  * In hosted mode the server holds no owner key by construction, so there is
@@ -110,6 +123,7 @@ export async function GET(req: Request) {
       owner: ownerFromPrivateKey(grant.demoOwnerPrivateKey),
       rpcUrl: rpcFor(settings, chainId),
       expectedSmartAccount: grant.smartAccount,
+      newCoinVault: newCoinsOf(wallet, chainId, grant),
       // The owner's own tokens, including every quarantined scout buy. Without
       // these the escape hatch strands exactly what the owner chose to hold.
       extraTokens: settings.customTokens ?? [],
@@ -142,6 +156,7 @@ export async function GET(req: Request) {
         note: v.note,
         holdings: v.holdings.map((h) => ({ token: h.token, symbol: h.symbol, amount: h.amount })),
       })),
+      newCoinVault: newCoinsFound(plan.newCoinVault),
       // Without this the panel prints "This account is empty" when every
       // balance read FAILED — which is how somebody concludes their money is
       // gone because an RPC blinked. The CLI already branches on it.
@@ -161,7 +176,7 @@ export async function POST(req: Request) {
   // will not take one.
   if (isHostedMode()) return json(HOSTED_RECOVERY, { status: 403 });
 
-  let body: { mode?: string; to?: unknown; ownerKey?: unknown; chainId?: unknown };
+  let body: { mode?: string; to?: unknown; ownerKey?: unknown; chainId?: unknown; newCoins?: unknown; shown?: unknown };
   try {
     body = (await req.json()) as typeof body;
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("body is not an object");
@@ -186,6 +201,7 @@ export async function POST(req: Request) {
   // (we know which account that is); a pasted key may be for a different wallet.
   const expected = pasted ? undefined : grant?.smartAccount;
   const rpcUrl = rpcFor(settings, chainId);
+  const newCoinVault = newCoinsOf(wallet, chainId, grant);
 
   try {
     if (mode === "plan") {
@@ -196,6 +212,7 @@ export async function POST(req: Request) {
         rpcUrl,
         expectedSmartAccount: expected,
         extraTokens: settings.customTokens ?? [],
+        newCoinVault,
       });
       return json({
         smartAccount: plan.smartAccount,
@@ -223,6 +240,7 @@ export async function POST(req: Request) {
           note: v.note,
           holdings: v.holdings.map((h) => ({ token: h.token, symbol: h.symbol, amount: h.amount })),
         })),
+        newCoinVault: newCoinsFound(plan.newCoinVault),
         // Absence and ignorance are different facts — the UI must be able to say so.
         unreadable: plan.unreadable,
       });
@@ -235,7 +253,7 @@ export async function POST(req: Request) {
     const bundlerUrl = installBundlerUrl(settings, chainId);
     if (!bundlerUrl) {
       return json(
-        { error: "recovery needs a bundler — add a free Pimlico key in Settings, then try again" },
+        { error: "recovery needs a bundler — add a free Pimlico key in Settings → For experts, then try again" },
         { status: 400 },
       );
     }
@@ -248,6 +266,8 @@ export async function POST(req: Request) {
       to: body.to,
       expectedSmartAccount: expected,
       extraTokens: settings.customTokens ?? [],
+      newCoinVault: newCoinVault && { ...newCoinVault, shown: Array.isArray(body.newCoins) ? body.newCoins.filter(isAddr) : [] },
+      shown: Array.isArray(body.shown) ? body.shown.filter((s): s is string => typeof s === "string") : [],
     });
     return json({
       txHash: res.txHash,
@@ -262,6 +282,8 @@ export async function POST(req: Request) {
       // "Recovered ✓" for it, with a link to /tx/null. On the escape hatch.
       skipped: res.skipped,
       unreadable: res.unreadable,
+      // The ETH that went along. A bigint does not travel in JSON, so it goes as its digits.
+      nativeSweptWei: res.nativeSweptWei.toString(),
     });
   } catch (e) {
     return json({ error: msg(e) }, { status: 500 });

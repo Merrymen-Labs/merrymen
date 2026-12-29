@@ -159,7 +159,7 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
   // The hold's own record unreadable: the class that names no cause, and no
   // practice reset offered, since nothing then says it would be honoured.
   const holdReply = (): string => {
-    if (deps.walletPurpose === "perps") return "Perps · paper practice. /perps, /positions and /pnl read your separate simulated book. /close BTC-PERP requests one exit; /flatten asks to close all and halt new entries. /pause holds entries; /kill revokes permission after confirmation. Practice reset is on the Perps desk. /resume lifts only your login pause; it never enables entries switched off on the desk or clears Close all.";
+    if (deps.walletPurpose === "perps") return "Perps · paper practice. /perps, /positions and /pnl read your separate simulated book. /close BTC-PERP requests one exit; /flatten asks to close all and halt new entries. /pause holds entries; /kill revokes permission after confirmation. “Reset the practice book” is on the Perps page of the app. /resume lifts only your login pause; it never enables entries switched off there or clears Close all.";
     const block = blocker();
     return esc(holdText(block?.class ?? UNCLASSIFIED_BLOCK, block?.resettable === true));
   };
@@ -237,12 +237,12 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
     // hand every member the kill switch. As in the child, the sender's own id
     // must be on the list.
     if (msg.chatId !== msg.fromId && !cfg.telegramAllowlist.includes(msg.fromId)) {
-      return "🚫 in a group, only individually-allowlisted users can run that. The owner can add your Telegram user id in the dashboard.";
+      return "🚫 in a group, only individually-allowlisted users can run that. The owner can add your Telegram user id in Settings → Telegram → “Who may command me”.";
     }
     if (cmd === "kill") {
       parkedFlattens.delete(key);
       if (!cfg.telegramControlEnabled) {
-        return "🔒 control commands are turned off. Turn on “control” for Telegram in the dashboard to pause, switch strategy, trade, or kill.";
+        return "🔒 control commands are turned off. Turn on “What I may do from a chat” in Settings → Telegram to pause, switch strategy, trade, or kill.";
       }
       parkedKills.set(key, now() + CONFIRM_TTL_SEC);
       return killPromptText(true, CONFIRM_TTL_SEC);
@@ -281,11 +281,11 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
     }
     if (head.arg && !close) return `usage: /${head.cmd}`;
     if (cancel) { parkedFlattens.delete(key); return "🚫 cancelled — nothing done."; }
-    if (!cfg.telegramControlEnabled) return "🔒 control commands are turned off. Enable Telegram control on the Perps desk.";
+    if (!cfg.telegramControlEnabled) return "🔒 control commands are turned off. Turn on “What I may do from a chat” in Settings → Telegram.";
     const request = {requestId: telegramPerpsRequestId(botIdOf(cfg.telegramBotToken!), msg.updateId) ?? "", askedAtSec: msg.date};
     if (!validPerpsRequest(request, now())) return "That practice control request is old or unverifiable. Ask again in your private DM; nothing was sent.";
     if (resume) return deps.resumePerps ? deps.resumePerps(request) : "The resume could not be confirmed. No permission or entry setting was changed.";
-    if (pause) return deps.pausePerps ? deps.pausePerps(request) : "The pause could not be confirmed. Use the Perps desk.";
+    if (pause) return deps.pausePerps ? deps.pausePerps(request) : "The pause could not be confirmed. Use the Perps page.";
     const market = close && /^[A-Z0-9]{1,24}-PERP$/.test(head.arg) ? head.arg as import("../../../packages/core/src/perps").PerpKey : undefined;
     if (close && !market) return "usage: /close BTC-PERP — one practice market, in your private DM";
     if (confirm) {
@@ -297,7 +297,7 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
     try { snapshot = await deps.perps.read(); } catch { return PERPS_UNREAD; }
     if (!stillOwner() || !deps.getCfg().telegramControlEnabled) return "The owner link or Telegram controls changed. Nothing was queued.";
     if (snapshot.state !== "ready") return snapshot.state === "absent" ? PERPS_ABSENT : PERPS_UNREAD;
-    if (!usablePerpsAccount(snapshot, now())) return "The Perps permission is expired or unreadable. Renew it on the Perps desk; no practice exit was sent.";
+    if (!usablePerpsAccount(snapshot, now())) return "The Perps permission is expired or unreadable. Renew it on the Perps page; no practice exit was sent.";
     if (flatten) {
       parkedKills.delete(key);
       parkedFlattens.set(key, {account: snapshot.account, expiresAt: now() + CONFIRM_TTL_SEC});

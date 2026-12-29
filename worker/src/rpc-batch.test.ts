@@ -127,7 +127,8 @@ describe("the send edge is never batched", () => {
     // never-re-send. A batch fails as a unit, which is the wrong shape for an
     // operation that must not be retried alongside somebody else's read.
     const src = readFileSync(new URL("./executor.ts", import.meta.url), "utf8");
-    assert.match(src, /bundlerTransport:\s*metered\(http\(opts\.bundlerUrl\), "bundler"\)/);
+    // (`bundlerSeen` hears how each request ended and has no say in it.)
+    assert.match(src, /bundlerTransport:\s*metered\(http\(opts\.bundlerUrl\), "bundler", bundlerSeen\)/);
     assert.ok(
       !/bundlerTransport:\s*chainRead/.test(src),
       "the bundler must not use the batched read transport",

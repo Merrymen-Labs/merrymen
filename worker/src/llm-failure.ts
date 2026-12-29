@@ -156,7 +156,7 @@ export function describeLlmFailure(message: string): LlmFailure {
       // Settings — so it says both, and which one is whose to fix.
       text:
         `${name} has put the account behind the API key I'm using on hold over billing, so I can't answer in my own words until that's settled. ` +
-        `If it's a ${name} key you saved in this agent's Settings, settle it with ${name} or switch provider; ` +
+        `If it's a ${name} key you saved in Settings → My AI, settle it with ${name} or switch provider; ` +
         `if you never added one, it's the house key and that's ours to fix, not yours.`,
     };
   }
@@ -167,7 +167,7 @@ export function describeLlmFailure(message: string): LlmFailure {
       // the house key even when it is wrong, so the fix is not only "get a
       // valid key" — clearing the bad one is enough when a house key exists.
       text:
-        `${name} rejected the API key I'm using. That is the ${name} key saved in this agent's Settings — ` +
+        `${name} rejected the API key I'm using. That is the ${name} key saved in Settings → My AI — ` +
         `it overrides the house key, so either replace it with a valid one or clear it and I'll fall back to the house key.`,
     };
   }
@@ -183,7 +183,7 @@ export function describeLlmFailure(message: string): LlmFailure {
     }
     return {
       kind: "model-missing",
-      text: `${name} says the model this agent is set to use doesn't exist or isn't available on this key. Check the model name in Settings.`,
+      text: `${name} says the model this agent is set to use doesn't exist or isn't available on this key. Check “Which model” in Settings → My AI.`,
     };
   }
   if (status >= 500) {

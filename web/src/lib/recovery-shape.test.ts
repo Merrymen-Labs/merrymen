@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { encodeFunctionData, erc20Abi } from "viem";
+import { TRENCHER_VAULT_ABI } from "@merrymen/core";
 import { isRecoveryShape } from "./recovery-shape";
 
 /**
@@ -344,5 +345,114 @@ describe("a ticket blessing two vaults, after v2", () => {
       { to: VAULT_V1, value: 0n, data: (sweep(DOGGOS) + "00".repeat(32)) as `0x${string}` },
     ]);
     assert.equal(isRecoveryShape(fat, opts).ok, false, "a sweep with unexpected arguments");
+  });
+});
+
+/**
+ * AND THE VAULT FOR NEW COINS, which gives one coin, all of it, back to the
+ * account it belongs to: `recover(address token)`. It takes neither a recipient
+ * nor an amount, so it is an operation of its own before the transfers, the way
+ * the class vault's sweep is.
+ *
+ * What is refused stands first and is most of this: the allowance is one
+ * function of one contract, named in the ticket.
+ */
+describe("bringing coins back from the vault for new coins", () => {
+  const NEW_COINS = "0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c" as const;
+  const back = (token: `0x${string}`) => encodeFunctionData({ abi: TRENCHER_VAULT_ABI, functionName: "recover", args: [token] });
+  const coin = (n: number) => `0x${(0xc0de00 + n).toString(16).padStart(40, "0")}` as `0x${string}`;
+  const leg = (n: number, to: `0x${string}` = NEW_COINS) => ({ to, value: 0n, data: back(coin(n)) });
+  const why = (v: ReturnType<typeof isRecoveryShape>) => (v.ok ? "it was let through" : v.why);
+  const own = { newCoinVault: NEW_COINS } as const;
+
+  it("nothing aimed at another vault, alone or among others", async () => {
+    for (const cd of [await single(leg(1, OTHER)), await batch([leg(1), leg(2, OTHER)]), await batch([leg(1, OTHER), leg(2)]), await batch([leg(1, coin(1)), leg(2, coin(2))])]) {
+      const v = isRecoveryShape(cd, own);
+      assert.equal(v.ok, false);
+      assert.match(why(v), /other than this account's own vault for new coins/);
+    }
+  });
+
+  it("nothing that carries a value, however small", async () => {
+    for (const cd of [await single({ ...leg(1), value: 1n }), await batch([leg(1), { ...leg(2), value: 1n }])]) {
+      const v = isRecoveryShape(cd, own);
+      assert.equal(v.ok, false);
+      assert.match(why(v), /native value/);
+    }
+  });
+
+  it("nothing but one whole address: no second argument, no byte more or less, no address with something in front of it", async () => {
+    const said = back(coin(1));
+    for (const data of [`${said}${"00".repeat(32)}`, `${said}${back(coin(2)).slice(10)}`, `${said}00`, said.slice(0, -2), said.slice(0, 10), `${said.slice(0, 10)}01${said.slice(12)}`, `${said.slice(0, 33)}1${said.slice(34)}`] as `0x${string}`[]) {
+      for (const cd of [await single({ to: NEW_COINS, value: 0n, data }), await batch([leg(2), { to: NEW_COINS, value: 0n, data }])]) {
+        const v = isRecoveryShape(cd, own);
+        assert.equal(v.ok, false, data);
+        assert.match(why(v), /unexpected arguments/, data);
+      }
+    }
+  });
+
+  it("nothing else in the same operation: no transfer, no ETH, no sweep of the class vault, no other call", async () => {
+    const also = { classVaults: [VAULT], newCoinVault: NEW_COINS } as const;
+    for (const other of [
+      { to: USDG, value: 0n, data: xfer(DEST, 5n) },
+      { to: USDG, value: 0n, data: xfer(NEW_COINS, 5n) },
+      { to: DEST, value: 1n, data: "0x" as const },
+      { to: VAULT, value: 0n, data: sweep(DOGGOS) },
+      { to: ROUTER, value: 0n, data: "0xdeadbeef" as const },
+    ]) for (const calls of [[leg(1), other], [other, leg(1)], [leg(1), other, leg(2)]]) {
+      const v = isRecoveryShape(await batch(calls), also);
+      assert.equal(v.ok, false);
+      assert.match(why(v), /cannot be mixed/);
+    }
+  });
+
+  it("no more than twenty coins at a time", async () => {
+    const v = isRecoveryShape(await batch(Array.from({ length: 21 }, (_, n) => leg(n))), own);
+    assert.equal(v.ok, false);
+    assert.match(why(v), /at most 20/);
+  });
+
+  it("nothing on a ticket that names no such vault, whatever else it names", async () => {
+    for (const opts of [{}, { newCoinVault: null }, { newCoinVault: undefined }, { classVaults: [NEW_COINS] }] as const) {
+      for (const cd of [await single(leg(1)), await batch([leg(1), leg(2)])]) {
+        const v = isRecoveryShape(cd, opts);
+        assert.equal(v.ok, false);
+        assert.match(why(v), /names no vault for new coins/);
+      }
+    }
+  });
+
+  it("and none of the vault's other functions, nor a function of another contract at its address", async () => {
+    const soon = 9_999_999_999n;
+    for (const data of [
+      encodeFunctionData({ abi: TRENCHER_VAULT_ABI, functionName: "buy", args: [coin(1), 3000, 0, 5n, 1n, soon] }),
+      encodeFunctionData({ abi: TRENCHER_VAULT_ABI, functionName: "sell", args: [coin(1), 3000, 0, 5n, 1n, soon] }),
+      encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [OTHER, 5n] }),
+      sweep(DOGGOS),
+      "0xdeadbeef",
+    ] as `0x${string}`[]) assert.equal(isRecoveryShape(await single({ to: NEW_COINS, value: 0n, data }), own).ok, false, data.slice(0, 10));
+  });
+
+  it("carries one coin, some, and twenty, however the vault's address is written", async () => {
+    for (const [n, cd] of [[1, await single(leg(1))], [2, await batch([leg(1), leg(2)])], [20, await batch(Array.from({ length: 20 }, (_, i) => leg(i)))]] as const) {
+      for (const newCoinVault of [NEW_COINS, `0x${NEW_COINS.slice(2).toUpperCase()}` as `0x${string}`]) {
+        const v = isRecoveryShape(cd, { newCoinVault, classVaults: [VAULT] });
+        assert.equal(v.ok, true, why(v));
+        if (!v.ok) continue;
+        assert.deepEqual([v.to.toLowerCase(), v.tokenLegs, v.nativeLeg, v.classSweep, v.newCoinVault], [NEW_COINS, n, false, false, true]);
+      }
+    }
+  });
+
+  it("and leaves the transfers and the class vault as they were", async () => {
+    const both = { classVaults: [VAULT], newCoinVault: NEW_COINS } as const;
+    const out = isRecoveryShape(await batch([{ to: USDG, value: 0n, data: xfer(DEST, 318_000000n) }, { to: DEST, value: 4n, data: "0x" }]), both);
+    assert.deepEqual([out.ok, out.ok && out.newCoinVault, out.ok && out.classSweep], [true, false, false]);
+    const swept = isRecoveryShape(await batch([{ to: VAULT, value: 0n, data: sweep(DOGGOS) }]), both);
+    assert.deepEqual([swept.ok, swept.ok && swept.classSweep, swept.ok && swept.newCoinVault], [true, true, false]);
+    // A sweep of one vault is not a giving back of the other.
+    assert.equal(isRecoveryShape(await single({ to: NEW_COINS, value: 0n, data: sweep(DOGGOS) }), both).ok, false);
+    assert.equal(isRecoveryShape(await single({ to: VAULT, value: 0n, data: back(coin(1)) }), both).ok, false);
   });
 });

@@ -42,6 +42,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { merrymenHome } from "@merrymen/home";
+import { connectPgClient, keptPgClient, type PgClientLike, type PgConnect } from "../../../worker/src/pg-kept";
 import { POST_ID_SHAPE } from "./post-id";
 
 /**
@@ -180,42 +181,27 @@ export class FileLikeStore implements LikeStore {
 
 // ── postgres backend ─────────────────────────────────────────────────────────
 
-interface PgClientLike {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-}
-
 /**
- * Postgres for the hosted deploy. `pg` is imported at RUNTIME only
- * (webpackIgnore) so the file backend builds with it absent — the same shape as
- * PgFollowStore, minus the DEK neither of them needs.
+ * Postgres for the hosted deploy, on one connection that is replaced when it
+ * dies (pg-kept.ts): the same shape as PgFollowStore, minus the DEK neither of
+ * them needs.
  */
 export class PgLikeStore implements LikeStore {
-  private ready: Promise<PgClientLike> | null = null;
-  constructor(private url: string) {}
-  private async client(): Promise<PgClientLike> {
-    if (!this.ready) {
-      this.ready = (async () => {
-        // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-        const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-          Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-        };
-        const c = new pg.Client({ connectionString: this.url });
-        await c.connect();
-        await c.query(
-          `CREATE TABLE IF NOT EXISTS post_likes (
-             liker TEXT NOT NULL,
-             post_id TEXT NOT NULL,
-             created_at BIGINT NOT NULL,
-             PRIMARY KEY (liker, post_id)
-           )`,
-        );
-        // "How many liked this post" is the only aggregate anything asks, and
-        // without this it is a full scan on every feed render.
-        await c.query(`CREATE INDEX IF NOT EXISTS post_likes_post ON post_likes (post_id)`);
-        return c;
-      })();
-    }
-    return this.ready;
+  private readonly client: () => Promise<PgClientLike>;
+  constructor(url: string, connect: PgConnect = connectPgClient) {
+    this.client = keptPgClient(() => connect(url), async (c) => {
+      await c.query(
+        `CREATE TABLE IF NOT EXISTS post_likes (
+           liker TEXT NOT NULL,
+           post_id TEXT NOT NULL,
+           created_at BIGINT NOT NULL,
+           PRIMARY KEY (liker, post_id)
+         )`,
+      );
+      // "How many liked this post" is the only aggregate anything asks, and
+      // without this it is a full scan on every feed render.
+      await c.query(`CREATE INDEX IF NOT EXISTS post_likes_post ON post_likes (post_id)`);
+    });
   }
   async liked(tenant: `0x${string}`): Promise<string[]> {
     const c = await this.client();

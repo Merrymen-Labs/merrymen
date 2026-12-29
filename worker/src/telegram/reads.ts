@@ -7,6 +7,7 @@
 
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { appBase } from "../app-address";
 import { homePaths } from "../home";
 import { esc } from "./api";
 import { distinctTrades } from "../distinct-trades";
@@ -309,7 +310,7 @@ export function readStatus(ctx: StatusContext): string {
         `• ℹ️ testnet funds you send are <b>not used and not shown</b> — merrymen only knows mainnet ` +
           `token addresses, so a funded balance reads 0 here. It paper-trades a simulated ` +
           `${ctx.paperStartUsdg ?? 1000} USDG book at live prices. For real trades, switch to mainnet; ` +
-          `they also need a bundler key, money in the account and Live trading turned on in Settings.`,
+          `they also need a bundler key, money in the account and “Trade with real money” turned on in Settings → Real money.`,
       );
     } else {
       lines.push(`• chain: <b>mainnet ${ctx.chainId}${ctx.paper || ctx.live === false ? "" : " · REAL FUNDS"}</b>`);
@@ -320,7 +321,7 @@ export function readStatus(ctx: StatusContext): string {
       `• caps: ${ctx.grant.perTradeUsdg}/trade · ${ctx.grant.dailyUsdg}/day · breaker ${ctx.grant.maxDrawdownPct}% · renew in ${ctx.grant.expiresInDays}d`,
     );
   } else {
-    lines.push(`• no grant signed — raise the permission wall in the dashboard`);
+    lines.push(`• no grant signed — make your agent in the app, at ${esc(dashboardBase())}/create`);
   }
   lines.push(`• chat trade ceiling: ${ctx.telegramMaxActionUsdg} USDG/action`);
   // One line, only while the gate enforces. readLlmState strips the tags off
@@ -399,7 +400,7 @@ export function readPnl(passedId?: string | null): string {
   if (!db) return "no ledger yet.";
   try {
     const agentId = resolveAgent(db, passedId);
-    if (!agentId) return `📈 no agent yet — grant one at ${dashboardBase()}/grant.`;
+    if (!agentId) return `📈 no agent yet — make one at ${dashboardBase()}/create.`;
     const epoch = agentEpoch(db, agentId);
     // The newest reading, held or not: what the account is worth NOW.
     const now = db
@@ -640,7 +641,7 @@ export function readReport(ctx: StatusContext, publicSafe = false): string {
   if (!db) return "🔥 no ledger yet — the band hasn't ridden. Nothing to report.";
   try {
     const agentId = resolveAgent(db, ctx.agentId);
-    if (!agentId) return `🔥 no agent yet — grant one at ${dashboardBase()}/grant.`;
+    if (!agentId) return `🔥 no agent yet — make one at ${dashboardBase()}/create.`;
     const midnight = localMidnightUnix();
     const all = equitySeries(db, agentId);
     const today = equitySeries(db, agentId, midnight);
@@ -749,7 +750,7 @@ export function readBrag(ctx: StatusContext): string {
   if (!db) return "🏹 no ledger yet — nothing to brag about (yet).";
   try {
     const agentId = resolveAgent(db, ctx.agentId);
-    if (!agentId) return `🏹 no agent yet — grant one at ${dashboardBase()}/grant.`;
+    if (!agentId) return `🏹 no agent yet — make one at ${dashboardBase()}/create.`;
     const all = equitySeries(db, agentId);
     if (all.length < 2) return "🏹 the band just saddled up — give it a few ticks, then we'll brag.";
     const first = all[0]!;
@@ -860,7 +861,7 @@ export function readWhyEvidence(agentId?: string | null): { text: string; hasTra
         "",
         `• ${esc(why.said)}`,
         // Where to fix it, only when there is something of theirs to fix.
-        ...(ownerHasRemedy(why.rule) ? ["", `Fix it at <b>${esc(dashboardBase())}</b> — the banner on your agent says which button.`] : []),
+        ...(ownerHasRemedy(why.rule) ? ["", `Fix it at <b>${esc(dashboardBase())}</b> — Home says what it is and has the button for it.`] : []),
       ].join("\n"),
       hasTrade: false,
     };
@@ -1059,14 +1060,14 @@ export async function readLlmState(ctx: StatusContext): Promise<string> {
  * rather than a dead end.
  */
 const WALLET_TEXT_LINES = [
-  "🏹 <b>your wallet lives in the dashboard</b> — not in chat.",
+  "🏹 <b>your wallet lives in the app</b> — not in chat.",
   "",
   "Open <b>http://localhost:3100/grant</b> on the machine running merrymen:",
-  "• <b>new wallet</b> — create an agent wallet, then fund it. on <b>mainnet</b>: ETH (gas) + USDG (trading capital). on <b>testnet</b>: gas only — USDG sent to a testnet account is never shown and never traded",
-  "• <b>restore a funded wallet</b> — paste your owner key to bring an already-funded wallet back: same address, same funds; cancelling the old permission first needs a little ETH in the account for the network fee (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
-  "• if it says <i>“this wallet isn’t active”</i> → hit <b>re-arm this wallet</b> (one click, no key needed)",
+  "• <b>no agent yet?</b> — make one there, then fund it. on <b>mainnet</b>: ETH (gas) + USDG (trading capital). on <b>testnet</b>: gas only — USDG sent to a testnet account is never shown and never traded",
+  "• <b>an old wallet</b> — under Money → My account: paste your owner key to bring an already-funded wallet back: same address, same funds; cancelling the old permission first needs a little ETH in the account for the network fee (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
+  "• if it says <i>“I’m stopped. My permission is still in this browser.”</i> → press <b>Renew it</b>",
   "",
-  "To move funds <b>out</b>: the dashboard’s <b>recover funds</b> panel, or run <code>merrymen recover</code> in your terminal.",
+  "To move funds <b>out</b>: <b>Take money out</b> under Money, or run <code>merrymen recover</code> in your terminal.",
   "",
   "Heads-up: the address you funded is a <b>smart account</b>, not a MetaMask wallet — importing your owner key into MetaMask shows a different, empty address. That’s normal; your funds are safe at the account address.",
   "",
@@ -1080,11 +1081,11 @@ export const WALLET_TEXT = WALLET_TEXT_LINES.join("\n");
 const hostedWalletLines = (base: string): string[] => [
   "🏹 <b>your wallet lives in the app</b> — not in chat.",
   "",
-  `Open <b>${base}/grant</b>, or in the app: Me → Wallet &amp; permissions.`,
-  "• to add money: <b>Add money</b> on the Me page shows the address to send it to",
-  "• if it says <i>“this wallet isn’t active”</i> → <b>review and renew permission</b>. That takes a new signature and a small network fee in ETH from the account",
+  `Your permission: <b>${base}/grant</b>. In the app the lantern at the top left opens it.`,
+  "• to add money: <b>Add money</b>, under Money, shows the address to send it to",
+  "• if it says <i>“I’m stopped. My permission is still in this browser.”</i> → press <b>Renew it</b>. That takes a new signature and a small network fee in ETH from the account",
   "",
-  "To move funds <b>out</b>: <b>Withdraw</b> on the Me page. You sign it yourself, and it needs a little ETH in the account.",
+  "To move funds <b>out</b>: <b>Take money out</b>, under Money. You sign it yourself, and it needs a little ETH in the account.",
   "",
   "Why not here? What signs for your money never touches chat.",
 ];
@@ -1121,9 +1122,7 @@ const hostedWalletLines = (base: string): string[] => [
  * exactly what it was, because for a self-hosted operator it was always right.
  */
 export function dashboardBase(): string {
-  const override = process.env.MERRYMEN_DASHBOARD_URL?.trim();
-  if (override) return override.replace(/\/+$/, "");
-  return isHostedMode() ? "https://app.merrymen.dev" : "http://localhost:3100";
+  return appBase();
 }
 
 export function readWallet(agentId?: string | null, dashboardUrl?: string): string {
@@ -1174,7 +1173,7 @@ export const HELP_TEXT = [
   "/name &lt;name&gt; · /soul · /remember &lt;fact&gt; · /forget — who I am and what I know of you",
   "/kill — switch off my trading permission for good (asks you to confirm)",
   "",
-  "🖥️ <b>your PC</b> (self-hosted only, switch on in Settings → remote control):",
+  "🖥️ <b>your PC</b> (self-hosted only, switch on in Settings → For experts):",
   "/shot · /look &lt;q&gt; · /sys · /open &lt;app|url&gt; · /vol · /media · /notify · /lock",
   "/ls [path] · /get &lt;path&gt; · /clip [text] · /run &lt;cmd&gt; · /type &lt;text&gt; · /key &lt;combo&gt;",
   "/remind &lt;20m&gt; &lt;msg&gt; · /watch · /pc · /agent &lt;task&gt; — or describe the task in plain words",
@@ -1183,5 +1182,5 @@ export const HELP_TEXT = [
   "/perps — read the separate simulated perpetual book",
   "/close BTC-PERP — request a practice exit; /flatten — close all and pause new entries (asks to confirm)",
   "",
-  "Voice notes work too, once an AI provider is set in Settings.",
+  "Voice notes work too, once an AI provider is set in Settings → My AI.",
 ].join("\n");

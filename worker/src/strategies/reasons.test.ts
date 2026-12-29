@@ -38,6 +38,7 @@ const ALL: Why[] = [
   { code: "legs-locked", legs: 3, locked: 3 },
   { code: "legs-locked", legs: 5, locked: 2 },
   { code: "legs-locked", legs: 1, locked: 1 },
+  ...(["day-done", "day-unread", "network-dear", "network-unread", "coins"] as const).map((no): Why => ({ code: "trench-saving", no, max: 2 })),
 ];
 
 describe("every reason is publishable prose", () => {

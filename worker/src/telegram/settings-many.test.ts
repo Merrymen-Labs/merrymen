@@ -83,7 +83,7 @@ describe("one approval in the chat, when every change is the chat's to make", ()
     if (p.kind !== "reply") return;
     const carried = Object.fromEntries(decodeProposalLink(p.approve).map((c) => [c.key, c.value]));
     assert.deepEqual(carried, { ...RISK_PROFILES.careful.settings });
-    assert.match(p.text, /only changed on the dashboard/);
+    assert.match(p.text, /only changed in the app/);
   });
 
   it("says when the signed per-trade limit will still hold a bigger buy back", () => {

@@ -6,14 +6,15 @@
  * only been repeated sits where it FIRST arrived, and "All" says each agent's
  * unchanged holds once. Every case goes through `beatsOf` from rows in
  * publisher units, the way `/api/theses` serves them, and the pills through
- * `pillBeats`, the function the Feed screen calls.
+ * `pillBeats`, which readNews calls (world/logic/news-rows.ts). What an empty
+ * page may claim (nobody read it, a refusal, a day of which only part was
+ * read) is held in world/logic/news-rows.test.ts.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { beatsOf, chorusOf, compactHolds, FRESH_HOLDS_SHOWN, lanesOf, mentionTargets, pillBeats, watchCount, whenLabel, type Beat, type FeedRow } from "./beat";
 import type { LiveAgent } from "./live";
-import { alertsOf, alertsRead, emptyAlerts, RAIL_ALERTS } from "../lib/rail-alerts";
 
 const NOW_MS = Date.UTC(2026, 8, 22, 12, 0, 0);
 const NOW = Math.floor(NOW_MS / 1000);
@@ -304,43 +305,5 @@ describe("what an @ in a post can name", () => {
     const targets = mentionTargets([actor("a1", "Robin"), actor("a2", "Robin"), actor("a3", "Tuck")]);
     assert.ok(!targets.has("robin"));
     assert.ok(targets.has("tuck"));
-  });
-});
-
-describe("the alerts rail is trades", () => {
-  it("holds are left to the feed; a refusal is still an alert", () => {
-    const rows = [
-      row({ at: NOW }),
-      buy({ outcome: "refused", outcomeText: "past today's spending cap" }),
-      row({ action: null, symbol: null }),
-      buy({ action: "sell", outcome: "landed" }),
-    ];
-    const alerts = alertsOf(rows);
-    assert.deepEqual(alerts.map((a) => `${a.action}:${a.outcome}`), ["buy:refused", "sell:landed"]);
-  });
-
-  it("and it fits the rail", () => {
-    assert.equal(alertsOf(Array.from({ length: 40 }, () => buy())).length, RAIL_ALERTS);
-  });
-
-  it("an unreadable read is not a quiet day", () => {
-    assert.equal(alertsRead({ source: "none" }), "unreadable");
-    assert.equal(alertsRead(null), "unreadable");
-    assert.equal(emptyAlerts(alertsRead(null)), "Alerts unavailable.");
-  });
-
-  it("A READ OF PART OF THE DAY DOES NOT CLAIM THE DAY", () => {
-    // The rail shows PUBLISHED trades from a bounded scan. "No trades in the
-    // last day" was printed off any read that answered — while a landed buy
-    // sat past the end of the scan, and while an owner's chat trade, which is
-    // never published, was the day's only trade.
-    assert.equal(alertsRead({ source: "sqlite", tradesComplete: true }), "complete");
-    assert.equal(alertsRead({ source: "sqlite", tradesComplete: false }), "partial");
-    assert.equal(alertsRead({ source: "sqlite" }), "partial", "a server that predates the flag proved nothing");
-    assert.equal(emptyAlerts("complete"), "No published trades in the last day.");
-    assert.equal(emptyAlerts("partial"), "No published trades among the latest posts.");
-    for (const state of ["complete", "partial", "unreadable"] as const) {
-      assert.doesNotMatch(emptyAlerts(state), /^No trades/, "never a claim about trades that were not published");
-    }
   });
 });

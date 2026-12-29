@@ -23,7 +23,7 @@
  */
 import { cache } from "react";
 import { STOCK_TOKENS } from "@merrymen/core";
-import { fetchMarket, type MarketToken } from "@/lib/market";
+import { sharedMarket, type MarketToken } from "@/lib/market";
 import { readPoolFor, type DiscoveryRow } from "@/lib/read-discoveries";
 
 export interface TokenMarket {
@@ -68,6 +68,14 @@ export interface TokenMarket {
   symbolClash: boolean;
 }
 
+/** What can be said of a token without asking anybody: which kind it is, and that its market was not read. */
+export function unreadTokenMarket(token: string, symbol: string | null = null): TokenMarket {
+  const addr = token.toLowerCase();
+  const listed = STOCK_TOKENS.find((t) => t.address.toLowerCase() === addr);
+  const symbolClash = !!symbol && STOCK_TOKENS.some((s) => s.symbol === symbol && s.address.toLowerCase() !== addr);
+  return { kind: listed?.kind ?? "memecoin", read: "unread", stock: null, coin: null, symbolClash, symbol: listed?.symbol ?? null };
+}
+
 /**
  * Memoised per request: the page asks once for its body and once for its
  * metadata, and behind this sit two shared memos it would otherwise re-enter.
@@ -94,8 +102,8 @@ export const readTokenMarket = cache(async function readTokenMarket(
     // "found" here and the per-field nulls carry any failure. A stock with no
     // chainlinkFeed at all has no price by construction, not by outage.
     try {
-      const market = await fetchMarket();
-      const row = market.tokens.find((t) => t.address.toLowerCase() === addr) ?? null;
+      const market = (await sharedMarket.get()).value;
+      const row = market?.tokens.find((t) => t.address.toLowerCase() === addr) ?? null;
       return { kind: listed.kind, read: row ? "found" : "unread", stock: row, coin: null, symbolClash, symbol: registrySymbol };
     } catch {
       return { kind: listed.kind, read: "unread", stock: null, coin: null, symbolClash, symbol: registrySymbol };

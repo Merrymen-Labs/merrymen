@@ -166,7 +166,7 @@ describe("an escape that collapsed into a control character", () => {
    * A word-boundary escape written through one escaping layer too few becomes
    * the literal byte it names. The source still LOOKS right in an editor, the
    * regex compiles, and it quietly requires a control character beside the word
-   * — so it matches nothing. web/src/lib/status-line.test.ts lost five of its
+   * — so it matches nothing. a test of the web's old status line lost five of its
    * eight banned words that way, and its own comment records that the same
    * thing had already happened to it once before. worker/src/revert.ts carries
    * a comment ABOUT the trap that fell into it.

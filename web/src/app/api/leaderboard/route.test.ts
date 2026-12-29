@@ -2,33 +2,44 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
-import { NextResponse } from "next/server";
-import type { LeaderboardRead, LeaderRow } from "@/lib/read-leaderboard";
+import { withoutDollars, type LeaderboardRead, type LeaderRow } from "@/lib/read-leaderboard";
 import type { AgentDirectory } from "@/lib/agent-directory";
+import { boardAnswers } from "@/lib/public-board";
 import { walletNotSupported } from "@/lib/route-guard";
 
 const PRIVATE_DIRECTORY_CACHE = "public, s-maxage=60, stale-while-revalidate=120";
 
-/** Execute the saved GET handler; only the database read is replaced. */
+const OWNER = "0x00000000000000000000000000000000000000a1" as const;
+
+/**
+ * Execute the saved GET handler; only the database reads are replaced: the
+ * board's, the directory's, and the look at who still publishes their dollars.
+ */
 function handler(readLeaderboard: () => Promise<LeaderboardRead>, readAgentDirectory: () => Promise<AgentDirectory> = async () => {
   throw new Error("Directory was not requested");
-}) {
+}, stillPublic = () => true) {
   const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
   const javascript = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports: Partial<typeof import("./route")> = {};
+  const publicBoard = boardAnswers({
+    board: async () => {
+      const body = await readLeaderboard();
+      return { body, whole: true, owners: body.agents.some((a) => a.performance?.publicBook) ? [OWNER] : [], bare: () => withoutDollars(body) };
+    },
+    directory: readAgentDirectory,
+    shows: async () => new Set(stillPublic() ? [OWNER] : []),
+  });
   const require = (name: string) => {
-    if (name === "next/server") return { NextResponse };
     if (name === "@/lib/route-guard") return { walletNotSupported };
-    if (name === "@/lib/read-leaderboard") return { readLeaderboard };
-    if (name === "@/lib/agent-directory") return { readAgentDirectory };
+    if (name === "@/lib/public-board") return { publicBoard };
     throw new Error(`Unexpected route dependency: ${name}`);
   };
   new Function("require", "module", "exports", javascript)(require, { exports }, exports);
   assert.equal(exports.dynamic, "force-dynamic");
   assert.ok(exports.GET);
-  return exports.GET;
+  return Object.assign(exports.GET, { forget: publicBoard.forget });
 }
 
 function row(publicBook: boolean, equityUsdg: number | null = 1000.25, pnlUsdg: number | null = 12.5): LeaderRow {
@@ -60,12 +71,13 @@ function cdn(origin: (request: Request) => Promise<Response>) {
 test("a compliant shared cache cannot replay published leaderboard dollars after publication is disabled", async () => {
   let published = true;
   let reads = 0;
-  const GET = handler(async () => { reads++; return board([row(published)]); });
+  const GET = handler(async () => { reads++; return board([row(published)]); }, undefined, () => published);
   const cachedGet = cdn(GET);
   const first = await cachedGet();
   assert.equal(first.headers.get("cache-control"), "no-store");
   assert.equal((await first.json()).agents[0].performance.equityUsdg, 1000.25);
   published = false;
+  GET.forget(); // what the settings page does the moment the change is stored
   const second = await cachedGet();
   assert.equal(reads, 2, "the opt-in response was never stored by the shared cache");
   assert.equal(second.headers.get("cache-control"), PRIVATE_DIRECTORY_CACHE);
@@ -78,17 +90,18 @@ test("a compliant shared cache cannot replay published leaderboard dollars after
 
 test("directory requests never run financial reads and never cache an unread directory", async () => {
   let fullReads = 0;
-  let source: AgentDirectory["source"] = "sqlite";
   const GET = handler(async () => { fullReads++; return board([]); }, async () => ({
-    source, directory: true, fetchedAt: 123000, retired: null, agents: [],
+    source: "sqlite", directory: true, fetchedAt: 123000, retired: 0, agents: [],
   }));
   const req = new Request("https://example.test/api/leaderboard?view=directory");
   const response = await GET(req);
   assert.equal(fullReads, 0);
   assert.equal(response.headers.get("cache-control"), "public, max-age=5, s-maxage=15");
   assert.equal((await response.json()).directory, true);
-  source = "none";
-  assert.equal((await GET(req)).headers.get("cache-control"), "no-store");
+  const unread = handler(async () => { fullReads++; return board([]); }, async () => ({
+    source: "none", directory: true, fetchedAt: 123000, retired: null, agents: [],
+  }));
+  assert.equal((await unread(req)).headers.get("cache-control"), "no-store");
   assert.equal(fullReads, 0);
 });
 

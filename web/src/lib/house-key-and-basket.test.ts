@@ -58,21 +58,9 @@ describe("the model list falls back to the house key", () => {
     assert.match(src, /bodyUrl && bodyUrl !== saved\.llmBaseUrl && !body\.apiKey/);
   });
 
-  it("AND THE FAILURE STOPS BLAMING THE READER FOR OUR OMISSION", () => {
-    // The route already returns what actually happened — "provider returned
-    // 401", a 502, a timeout — and Settings captured it into state and then
-    // rendered one fixed sentence about the user's key instead. Telling
-    // somebody to check a working key because we sent no key is the same shape
-    // as reporting the market closed when it was our read that failed.
-    const ui = read("../terminal/screens/Settings.tsx");
-    assert.match(ui, /Could not load the model list — \{modelsError\}/);
-    assert.ok(
-      !/Could not load AI models\. Check your provider and key, or enter a model name\.<\/p>/.test(ui),
-      "the fixed key-blaming sentence must be gone",
-    );
-    // And it still says the list is optional, because it is.
-    assert.match(ui, /the list is a convenience, not a requirement/);
-  });
+  // And the failure stops blaming the reader for our omission: what the route
+  // said happened is said on the page, and that a name can still be typed.
+  // Drawn and tried in world/places/settings/honesty.test.ts.
 });
 
 describe("the agent can see its own basket", () => {

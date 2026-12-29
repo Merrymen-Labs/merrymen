@@ -38,7 +38,7 @@ after(() => { for (const raw of handles) raw.close(); rmSync(root, { recursive: 
 const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
 const dek = Buffer.alloc(32, 77);
 const source = { deploymentId: "original-deployment", gitCommit: "1".repeat(40), orchestratorPid: 999, orchestratorStart: "original-start", quiescent: true, singleReplicaConfirmed: true };
-const PERP_TABLES = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
+const PERP_TABLES = ["perp_orders", "perp_order_legs", "perp_fills", "perp_funding", "perp_funding_owed", "perp_transfers", "perp_positions", "perp_accounts", "perp_carries"];
 const REFUSED = /Original ledger import refused/;
 
 let fixtureId = 0;
@@ -89,6 +89,7 @@ function paperPerpBook(raw: DatabaseSync, account: string): void {
     VALUES (?, 'paper', 1, 'paper:open:1:1790000000001', 'bid', 1, 'long', 'taker', '20', '800000', '16000000', '0', '0', '0', '0', 'trade', 'intent', 'o1', 14320000000008, 1790000000001, 1000)`).run(account);
   raw.prepare(`INSERT INTO perp_funding (agent_id, mode, epoch, market_id, funding_id, funding_hour, payment_micro, rate_ppm, position_base, position_side, created_at)
     VALUES (?, 'paper', 1, 1, 'paper:funding:1:3600', 3600, '-192', 12, '20', 'long', 1100)`).run(account);
+  raw.prepare("INSERT INTO perp_funding_owed (agent_id, mode, market_id, from_hour, to_hour, side, base, margin_micro) VALUES (?, 'paper', 1, 7200, 7200, 'long', '40', '9000000')").run(account);
   raw.prepare(`INSERT INTO perp_positions (agent_id, mode, market_id, side, base, entry_price, allocated_margin_micro, imf_bp, margin_mode, realized_micro, funding_micro,
       stop_trigger, stop_price, recorded_stop_trigger, recorded_stop_price, take_trigger, take_price, funding_hour_applied, opened_at, updated_at, source)
     VALUES (?, 'paper', 1, 'long', '20', '800000', '7999808', 5000, 'isolated', '0', '-192', NULL, NULL, '760000', '744800', NULL, NULL, 3600, 1000, 1200, 'paper')`).run(account);
@@ -108,7 +109,7 @@ it("a Perps paper book — a gapped stop's recorded level included — is captur
   assert.equal(artifact.tenant, f.tenant);
   await stageLedgerImport({ artifact, targetVolumeId: f.volume.id, shared: f.shared, dek, lease: f.lease, assertSource() {}, dialect: "sqlite" });
   const verified = await verifyLedgerImport({ artifact, home: f.sourceHome, shared: f.shared, dek, lease: f.lease, assertSource() {}, dialect: "sqlite" });
-  assert.equal(verified.tables, 21 + 7, "every Spot table, and each perp table that holds a row");
+  assert.equal(verified.tables, 21 + 8, "every Spot table, and each perp table that holds a row");
   assert.equal(await restoreLedgerImport(f.options), "restored");
   assert.deepEqual(await verifyRestoredLedgerImport({ ...f.options, artifact, assertSource() {} }), verified);
   const imported = new DatabaseSync(path.join(f.home, "merrymen.db")); handles.push(imported);

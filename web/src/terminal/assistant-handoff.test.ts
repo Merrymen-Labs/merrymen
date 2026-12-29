@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import React, { act } from "react";
 import { JSDOM } from "jsdom";
 import type { AccountState } from "./HostedControls";
-import type { CreateAgent as CreateAgentType } from "./screens/CreateAgent";
+import type { Setup } from "@/world/places/outside/Setup";
 import type { fetchAccountForSession } from "./account-session";
 
 type AccountRead = Awaited<ReturnType<typeof fetchAccountForSession>>;
-type CreationProps = Parameters<typeof CreateAgentType>[0];
+type CreationProps = Parameters<typeof Setup>[0];
 let SetupClient: typeof import("../app/connect/setup/[id]/SetupClient").SetupClient;
 let testDom: typeof import("./test-dom").testDom;
 let ui: ReturnType<typeof testDom>;
@@ -33,7 +33,7 @@ before(async () => {
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, name: string, parent: { filename?: string }, isMain: boolean) {
     if (parent?.filename === file) {
       if (name === "@/terminal/account-session") return { fetchAccountForSession: () => answer() };
-      if (name === "@/terminal/screens/CreateAgent") return { CreateAgent: (incoming: CreationProps) => {
+      if (name === "@/world/places/outside/Setup") return { Setup: (incoming: CreationProps) => {
         const [finished,setFinished]=React.useState(false);
         props = incoming;
         return React.createElement("div", null,

@@ -157,8 +157,8 @@ describe("counts never ride on the cacheable public read", () => {
     const likes = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "likes.ts"), "utf8"));
     assert.match(likes, /if \(j\.read === false\) \{/);
     assert.match(likes, /mineRead: boolean;/);
-    const wire = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "wire.tsx"), "utf8"));
-    assert.match(wire, /!likes\.mineRead\s*\n?\s*\? "Likes could not be loaded just now"/);
+    // What that reader is told, and that no way to sign in stands beside it,
+    // is read off the page: world/places/agents/liked.test.ts.
   });
 
   it("but the per-caller route is never cached", () => {
@@ -178,44 +178,28 @@ describe("counts never ride on the cacheable public read", () => {
   });
 });
 
-describe("the button is where invalid HTML would have put it", () => {
-  it("A SIBLING OF wire-hit, NOT A CHILD", () => {
-    // `.wire-hit` is a <button>. A button inside a button is invalid: browsers
-    // recover by hoisting the inner one out of the DOM you wrote, so the layout
-    // silently differs from the source and activation is undefined.
-    const wire = readFileSync(join(ROOT, "web", "src", "terminal", "wire.tsx"), "utf8");
-    const hitOpen = wire.indexOf('className="wire-hit"');
-    const hitClose = wire.indexOf("</button>", hitOpen);
-    const like = wire.indexOf("<LikeButton");
-    assert.ok(hitOpen > 0 && hitClose > hitOpen && like > hitClose, "the like slot sits after the hit closes");
-  });
-
-  it("and a post with no id renders no button at all", () => {
-    const wire = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "wire.tsx"), "utf8"));
-    assert.match(wire, /likes && beat\.postId \? <LikeButton/);
-  });
-
+/**
+ * WHERE A LIKE STANDS ON THE PAGE is read off the page, in
+ * world/places/agents/liked.test.ts: beside the words and never inside another
+ * control, not at all on a post without an id, and without a number when the
+ * number was not read.
+ */
+describe("one store for the whole page", () => {
   it("ONE STORE PER PAGE, NOT ONE PER FEED", () => {
-    // Two <Feed>s mount at once on desktop: the tab and the sidebar rail, which
-    // stays mounted because `hidden` hides an element without unmounting it.
-    // Per-component state meant two polls of every like route and two different
-    // answers — a heart filled in the rail and empty in the body, for one post.
-    // The same class of bug as the phone mounting AccountEntry twice.
-    const feed = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "screens", "Feed.tsx"), "utf8"));
-    assert.match(feed, /import \{ useLikes \} from "\.\.\/likes"/);
-    assert.ok(!/fetch\("\/api\/like/.test(feed), "a screen must not fetch likes itself");
+    // Two lists of posts were mounted at once: the tab and the rail beside it,
+    // which stays mounted because `hidden` hides an element without unmounting
+    // it. Per-component state meant two polls of every like route and two
+    // different answers — a heart filled in the rail and empty in the body, for
+    // one post. The same class of bug as the phone mounting AccountEntry twice.
+    const world = walk(join(ROOT, "web", "src", "world")).filter((f) => !/\.test\.tsx?$/.test(f));
+    assert.ok(world.length > 100 && world.some((f) => f.endsWith("useFeed.ts")), "the app must be in the scan");
+    const byItself = world.filter((f) => /\/api\/like/.test(codeOf(readFileSync(f, "utf8"))));
+    assert.deepEqual(byItself.map((f) => f.slice(ROOT.length)), [], "a screen must not fetch likes itself");
+    assert.match(codeOf(readFileSync(join(ROOT, "web", "src", "world", "logic", "useFeed.ts"), "utf8")), /import \{ useLikes \} from "@\/terminal\/likes"/);
     const store = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "likes.ts"), "utf8"));
     assert.match(store, /useSyncExternalStore\(subscribe, snapshot, serverSnapshot\)/);
     // And the poll stops when the last feed unmounts, rather than running for
     // the life of the tab on a screen nobody is looking at.
     assert.match(store, /if \(mounted <= 0 && timer !== null\)/);
-  });
-
-  it("no count is shown when the count was not read", () => {
-    // A zero would be a claim about the post. The absence is a claim about our
-    // read, and the two must not render the same — the distinction this whole
-    // codebase is built on.
-    const wire = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "wire.tsx"), "utf8"));
-    assert.match(wire, /likes\.read && n > 0 \?/);
   });
 });

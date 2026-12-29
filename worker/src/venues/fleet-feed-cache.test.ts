@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
-import { FleetFeedCache, LocalFeedCache, credentialFingerprint, endpointFamily, isPlanRefusal, type FeedCache, type FeedCacheOptions, type FeedClock, type FeedResult } from "./fleet-feed-cache";
+import { FleetFeedCache, LocalFeedCache, credentialFingerprint, dropOverlongFeedCaches, endpointFamily, isPlanRefusal, type FeedCache, type FeedCacheOptions, type FeedClock, type FeedResult } from "./fleet-feed-cache";
 
 /**
  * A CLOCK THE TEST DRIVES, because the pace cannot be measured from outside.
@@ -511,4 +511,48 @@ test("endpoint families drop queries and ids, never keep addresses", () => {
   assert.equal(endpointFamily("/networks/solana/tokens/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/pools?page=1"), "networks/solana/tokens/{id}/pools");
   assert.equal(endpointFamily("/networks/robinhood/trending_pools?page=2"), "networks/robinhood/trending_pools");
   assert.deepEqual(["http-401", "http-403", "plan-restricted", "http-429", "http-500", "http-404", undefined].map(isPlanRefusal), [true, false, true, false, false, false, false]);
+});
+
+test("A PAGE NOBODY CAN USE ANY MORE IS FORGOTTEN, so that the file does not grow with every coin ever looked at", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "gecko-cache-"));
+  const clock = fakeClock(), cache = new FleetFeedCache(home, 1, clock);
+  const raw = new DatabaseSync(path.join(home, "gecko-feed-cache.sqlite"));
+  const keys = () => (raw.prepare("SELECT key FROM pages ORDER BY key").all() as { key: string }[]).map((r) => r.key);
+  try {
+    const page = async () => ({ failed: false, observedAt: clock.now() });
+    const unavailable = (failure: string) => ({ failed: true, failure });
+    for (let i = 0; i < 50; i++) await cache.get<FeedResult>(`pool-${i}`, page, unavailable);
+    assert.equal(keys().length, 50);
+    raw.prepare("INSERT INTO pages(key,lease,lease_until) VALUES('being-fetched','x',?)").run(clock.now() + 2 * 3_600_000);
+    await clock.sleep(5 * 60_000);
+    await cache.get<FeedResult>("later", page, unavailable);
+    assert.equal(keys().length, 52, "minutes old: kept");
+    await clock.sleep(7 * 60_000);
+    await cache.get<FeedResult>("now", page, unavailable);
+    assert.deepEqual(keys(), ["being-fetched", "later", "now"]);
+  } finally { raw.close(); cache.close(); rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test("a file of old pages is thrown away whole before anybody opens it; a small one stays", () => {
+  const fleet = mkdtempSync(path.join(tmpdir(), "gecko-fleet-"));
+  try {
+    const file = (source: string) => path.join(fleet, source, "gecko-feed-cache.sqlite");
+    for (const [source, bytes] of [["paid", 3000], ["public", 1000]] as const) {
+      mkdirSync(path.join(fleet, source));
+      writeFileSync(file(source), Buffer.alloc(bytes));
+    }
+    writeFileSync(`${file("paid")}-journal`, "");
+    assert.equal(dropOverlongFeedCaches(fleet, 2000, ["paid", "public", "never-made"]), 3000);
+    assert.deepEqual([existsSync(file("paid")), existsSync(`${file("paid")}-journal`), existsSync(file("public"))], [false, false, true]);
+    const cache = new FleetFeedCache(path.join(fleet, "paid"), 1);
+    cache.close();
+    assert.ok(existsSync(file("paid")), "and is made anew by whoever needs it");
+  } finally { rmSync(fleet, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test("the supervisor asks for it at its start, before it can start a worker", () => {
+  const src = readFileSync(new URL("../orchestrator.ts", import.meta.url), "utf8"), start = src.slice(src.indexOf("export async function runOrchestrator"));
+  const asked = start.indexOf("dropOverlongFeedCaches(merrymenHome())");
+  assert.ok(asked > start.indexOf("preparePersistentHomeForHandover()"), "after the volume is proven");
+  assert.ok(asked < start.indexOf("runResumeAdmissionControls(") && asked < start.indexOf("orderFerryLoop()"));
 });

@@ -98,6 +98,15 @@ async function restoredChats(tenant: string) {
   finally {copy.close();}
 }
 
+/** Everything the supervisor says while `fn` runs. */
+async function said(fn: () => Promise<void>): Promise<string> {
+  const lines: string[] = [], real = console.log;
+  console.log = (...args: unknown[]) => { lines.push(args.join(" ")); };
+  try { await fn(); } finally { console.log = real; }
+  return lines.join("\n");
+}
+const copied=async(table: string,account: string)=>Number((await shared.prepare(`SELECT count(*) AS n FROM ${table} WHERE agent_id=?`).get(account) as {n:number}).n);
+
 it("two queued ordinary live passes refuse a rebuilt source before either cursor or protected snapshot changes", async () => {
   const tenant = address(0xc11), account = address(0xc12), proc = new FakeProc(76_001), releases = {n:0};
   await protectedShared(tenant, account); await book(tenant, account);
@@ -222,6 +231,41 @@ it("a transient continuity read failure stops the writer without rewriting curso
   setRetirementMemoryStoreForTest(null);
 });
 
+it("A COPY THAT COULD NOT BEGIN STOPS NOBODY: the database restarts, or the disk is full, and the agent trades on; the next pass copies all of it", async () => {
+  for (const [n, name, hinder] of [
+    [0xc6a1, "database", async (home: string, run: (db: Db) => Promise<void>) => run({exec: sql=>shared.exec(sql),tx: fn=>shared.tx(fn),prepare(sql) {
+      const s=shared.prepare(sql);
+      return {...s,async get(...args) {
+        if (/FROM mirror_state/.test(sql)) throw Object.assign(new Error("terminating connection due to administrator command"),{code:"57P01"});
+        return s.get(...args);
+      }};
+    }})],
+    [0xc6b1, "disk", async (home: string, run: (db: Db) => Promise<void>) => {
+      chmodSync(home,0o500);
+      try { await run(shared); } finally { chmodSync(home,0o700); }
+    }],
+  ] as const) {
+    if (name === "disk" && process.getuid?.() === 0) continue; // nothing is unwritable for root
+    const tenant=address(n),account=address(n+1),proc=new FakeProc(n),releases={n:0};
+    await protectedShared(tenant,account); const {home,local}=await book(tenant,account,100);
+    await local.prepare("INSERT INTO events(id,agent_id,message,created_at) VALUES (1,?,'while it was away',210)").run(account);
+    adoptChildForTest(tenant,account,proc,lease(tenant,releases));
+    // Both ways in: the copy itself, and the pass that says so once.
+    await hinder(home,async db=>{
+      await assert.rejects(mirrorRunningLedgerForTest(tenant,db),{name:"CopyNotStarted"});
+      setLiveMirrorStoreForTest({shared:db,dek:null,dialect:"sqlite"});
+      const lines=await said(async()=>{ await mirrorLedgersForTest(); await mirrorLedgersForTest(); });
+      setLiveMirrorStoreForTest(null);
+      assert.equal(lines.split(`${tenant}: its ledger is not being copied`).length,2,`${name}: said once\n${lines}`);
+    });
+    assert.deepEqual(proc.signals,[],`${name}: the worker is left alone`); assert.equal(hasLeaseForTest(tenant),true); assert.equal(releases.n,0);
+    assert.equal(existsSync(path.join(home,"ledger-source-blocked.json")),false,`${name}: no marker stands for a copy that never began`);
+    assert.equal(await copied("events",account),0);
+    await mirrorRunningLedgerForTest(tenant,shared);
+    assert.equal(await copied("events",account),1); assert.deepEqual(proc.signals,[]); proc.exit();
+  }
+});
+
 it("an unlinked live ledger stops trading and keeps a durable source-loss marker and the healthy lease", async () => {
   const tenant=address(0xc71),account=address(0xc72),proc=new FakeProc(76_007),releases={n:0};
   await protectedShared(tenant,account); const {home}=await book(tenant,account,100);
@@ -249,6 +293,64 @@ it("lease loss during a copy leaves the pending barrier instead of certifying th
   await assert.rejects(mirrorRunningLedgerForTest(tenant,loss),/ownership changed/);
   assert.equal(existsSync(path.join(home,"ledger-source-blocked.json")),true);
   assert.equal(proc.signals[0],"SIGTERM"); assert.equal(releases.n,0); proc.exit();
+});
+
+/** An agent whose copy was cut off after its first table: the rows of the others are still to come. */
+async function cutOff(n: number) {
+  const tenant=address(n),account=address(n+1),proc=new FakeProc(n),releases={n:0};
+  await protectedShared(tenant,account); const b=await book(tenant,account,100);
+  await b.local.prepare(`INSERT INTO trades(id,agent_id,kind,target,amount_usdg,status,created_at) VALUES (101,?,'swap','fixture',1,'rejected',200)`).run(account);
+  await b.local.prepare(`INSERT INTO positions(agent_id,symbol,token,raw_balance,ui_multiplier,price_usd,value_usdg,updated_at) VALUES (?,'COIN',?,'10','1',1,10,100)`).run(account,tenant);
+  await b.local.prepare(`INSERT INTO cost_basis(agent_id,mode,symbol,qty_raw,cost_usdg,updated_at) VALUES (?,'live','COIN','10','20',100)`).run(account);
+  for (const [id,at] of [[1,210],[2,220]]) await b.local.prepare("INSERT INTO events(id,agent_id,message,created_at) VALUES (?,?,'before the end',?)").run(id,account,at);
+  await getGrantStore("spot").put(tenant,grant(account));
+  let healthy=true, batches=0;
+  adoptChildForTest(tenant,account,proc,{...lease(tenant,releases),healthy:()=>healthy});
+  const ending: Db={exec: sql=>shared.exec(sql),prepare: sql=>shared.prepare(sql),async tx(fn) {
+    if (batches++ > 0) throw new Error("the process is gone");
+    const result=await shared.tx(fn); healthy=false; return result;
+  }};
+  await assert.rejects(mirrorRunningLedgerForTest(tenant,ending),/ownership changed/); proc.exit();
+  const marker=path.join(b.home,"ledger-source-blocked.json");
+  assert.equal(JSON.parse(readFileSync(marker,"utf8")).version,2);
+  return {tenant,account,marker,...b};
+}
+
+it("A COPY CUT OFF HALF WAY IS COMPARED AND FINISHED: the agent goes on, and every row is on the shared side once", async () => {
+  const c=await cutOff(0xd01);
+  assert.ok((await copied("events",c.account))+(await copied("trades",c.account)) < 3,"the copy was cut off with rows still to come");
+  setRetirementMemoryStoreForTest({shared,dek,dialect:"sqlite"}); setPaperRestoreForTest(async()=>({ok:true,line:null}));
+  try {
+    const before=spawned.length; await reconcile();
+    assert.equal(existsSync(c.marker),false); assert.equal(spawned.length,before+1,"started again by itself");
+    await mirrorRunningLedgerForTest(c.tenant,shared); await mirrorRunningLedgerForTest(c.tenant,shared);
+    assert.equal(await copied("events",c.account),2); assert.equal(await copied("trades",c.account),1,"the row the cursor already stood on is not copied again");
+    await assertProtected(c.tenant,c.account,101);
+  } finally {
+    await getGrantStore("spot").remove(c.tenant); await reconcile(); spawned.at(-1)!.exit();
+    setPaperRestoreForTest(null); setRetirementMemoryStoreForTest(null);
+  }
+});
+
+it("A CUT-OFF COPY THAT CANNOT BE PROVEN STAYS SHUT, and the reason is said by name", async () => {
+  const cases: Array<[number, string, (c: Awaited<ReturnType<typeof cutOff>>) => Promise<void>]> = [
+    [0xd11,"not the file that was being copied",async c=>{ rmSync(path.join(c.home,"merrymen.db")); writeFileSync(path.join(c.home,"placeholder"),""); await book(c.tenant,c.account,100); }],
+    [0xd21,"lacks a row that was already copied",async c=>{ c.localRaw.prepare("DELETE FROM trades WHERE id=100").run(); }],
+    [0xd31,"the shared copy has gone back since",async c=>{ await shared.prepare("UPDATE mirror_state SET last_id=99 WHERE tenant=? AND table_name='trades'").run(c.tenant); }],
+    [0xd41,"holds no record to compare",async c=>{ writeFileSync(c.marker,JSON.stringify({version:1,state:"pending-mirror"})); }],
+  ];
+  setRetirementMemoryStoreForTest({shared,dek,dialect:"sqlite"}); setPaperRestoreForTest(async()=>({ok:true,line:null}));
+  try {
+    for (const [n,reason,change] of cases) {
+      const c=await cutOff(n); await change(c);
+      const bytes=readFileSync(c.marker,"utf8"), rows=[await copied("events",c.account),await copied("trades",c.account)];
+      const before=spawned.length, lines=await said(async()=>{ await reconcile(); await reconcile(); });
+      assert.equal(spawned.length,before,reason); assert.equal(readFileSync(c.marker,"utf8"),bytes,reason);
+      assert.match(lines,new RegExp(`${c.tenant}: .*${reason}`)); assert.equal(lines.split(reason).length,2,"said once, not on every pass");
+      assert.deepEqual([await copied("events",c.account),await copied("trades",c.account)],rows,"nothing is copied from a doubtful book");
+      await getGrantStore("spot").remove(c.tenant);
+    }
+  } finally { await reconcile(); setPaperRestoreForTest(null); setRetirementMemoryStoreForTest(null); }
 });
 
 it("a full live pass with a missing source retains sealed DM history and still applies the requested chat forget", async () => {

@@ -2,9 +2,9 @@
  * SIGNING OUT HAS TO END BOTH SESSIONS, OR IT ENDS NEITHER.
  *
  * The button POSTed `/api/auth/logout` and stopped there. That clears the
- * SERVER cookie and leaves Privy authenticated in the browser — and
- * `PrivySignIn`'s prove-on-authenticated effect fires immediately, re-proves,
- * and mints a fresh session. Reported verbatim: "I signed out and it forcefully
+ * SERVER cookie and leaves Privy authenticated in the browser, and the sign-in's
+ * prove-on-authenticated effect fires immediately, re-proves, and mints a fresh
+ * session. Reported verbatim: "I signed out and it forcefully
  * signed me back in."
  *
  * There is no way out of that loop from the UI, which also means no way to sign
@@ -19,10 +19,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const SIGNOUT = readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
-const APP = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
-const WALLET = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
-const PRIVY = readFileSync(new URL("./PrivySignIn.tsx", import.meta.url), "utf8");
+/** The sign-out: which session ends first, then its button. */
+const SIGNOUT = readFileSync(new URL("../world/logic/useSignOut.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
+const place = (path: string) => readFileSync(new URL(`../world/places/${path}`, import.meta.url), "utf8");
+/** The sign-in: what it knows and proves. Every page that signs somebody in draws from this one. */
+const PRIVY = readFileSync(new URL("../world/logic/usePrivySignIn.ts", import.meta.url), "utf8");
 
 /** Comments stripped — this repo explains its refusals where it makes them. */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -38,8 +40,8 @@ describe("sign out ends the browser session too", () => {
     // The order is the fix. Clear the cookie first and the effect can win the
     // race and re-prove; log out of Privy first and `authenticated` is already
     // false, so the guard holds.
-    const fn = code(SIGNOUT).slice(code(SIGNOUT).indexOf("function SignOutWithPrivy"));
-    const body = fn.slice(0, fn.indexOf("function SignOutServerOnly"));
+    const fn = code(SIGNOUT).slice(code(SIGNOUT).indexOf("function useSignOutWithPrivy"));
+    const body = fn.slice(0, fn.indexOf("function useSignOutServerOnly"));
     const privyAt = body.indexOf("await logout()");
     const serverAt = body.indexOf("clearServerSession()");
     assert.ok(privyAt >= 0, "the Privy session must be ended");
@@ -50,8 +52,8 @@ describe("sign out ends the browser session too", () => {
   it("still clears the server session when Privy logout throws", () => {
     // A half-sign-out that forgets the server is recoverable. One that leaves
     // Privy live is not — it just re-proves.
-    const fn = SIGNOUT.slice(SIGNOUT.indexOf("function SignOutWithPrivy"));
-    assert.match(fn.slice(0, fn.indexOf("function SignOutServerOnly")), /catch \{[\s\S]*?\}\s*try \{/);
+    const fn = SIGNOUT.slice(SIGNOUT.indexOf("function useSignOutWithPrivy"));
+    assert.match(fn.slice(0, fn.indexOf("function useSignOutServerOnly")), /catch \{[\s\S]*?\}\s*try \{/);
   });
 
   it("does not call usePrivy where there is no provider", () => {
@@ -70,26 +72,24 @@ describe("sign out ends the browser session too", () => {
 });
 
 describe("sign out is findable, and says who you are", () => {
-  it("is on the account tab AND on the wallet page", () => {
-    // /grant is titled "Wallet & permissions" and is where anyone changing
-    // accounts arrives. It had no sign-out at all — which is how this was
-    // reported: "no logout button".
-    assert.match(APP, /<SignOut/);
-    assert.match(WALLET, /<SignOut/);
+  it("is on the page about me, in Settings, and wherever another sign-in is what is needed", () => {
+    // Whoever wants another account comes by the page about money, and once
+    // found no sign-out there at all: that is how this was reported, "no
+    // logout button". It is asked before it is done, and sends nothing but
+    // the end of the session: world/places/money/account.test.ts.
+    for (const path of ["money/account.tsx", "money/out-door.tsx", "settings/things/account.tsx", "first/decide.tsx"]) assert.match(place(path), /useSignOut\(\{/, path);
+    // From the permission and from the money one touch leads there.
+    assert.match(place("money/permission.tsx"), /href="\/you#keys"/);
+    assert.match(place("money/keys.tsx"), /href="\/you"/);
+    assert.match(place("money/front.tsx"), /href="\/you"/);
   });
 
   it("shows the signed-in address, which no screen used to", () => {
     // The tenant address is the one fact that says which account you are
     // operating, and the owner had to be told it out of an API response.
-    assert.match(APP, /signed in as <code>\{account\.session\.address\}<\/code>/);
-    assert.match(WALLET, /signed in as <code>\{session\.address\}<\/code>/);
-  });
-
-  it("shows the ADDRESS only — never a key", () => {
-    // /api/auth/session returns {hosted,address} and nothing else. The wallet
-    // page holds an owner recovery key elsewhere in its state; it must not be
-    // anywhere near this block.
-    const block = WALLET.slice(WALLET.indexOf("grant-session"), WALLET.indexOf("desync banner"));
-    assert.doesNotMatch(block, /ownerKey|privateKey|recovery|secret/i);
+    // That it stands there whole, and that no key does, is held where the page
+    // is drawn: "the address of the sign-in is behind a word" and "whoever
+    // keeps a key here is told that it stays" in world/places/money/account.test.ts.
+    assert.match(place("money/account.tsx"), /<Address value=\{session\.address\}/);
   });
 });

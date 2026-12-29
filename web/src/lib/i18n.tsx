@@ -1,13 +1,15 @@
-"use client";
-
-import { createContext, useContext, useMemo } from "react";
-
 import { DEFAULT_LOCALE, type LocaleTag } from "./locale";
 import { EN, type MessageKey } from "./messages/en";
 import { CATALOGUES } from "./messages";
 
 /**
- * THE UI'S OWN WORDS.
+ * THE CATALOGUE THE PHONES ARE MADE FROM, AND THE RULE IT IS READ BY.
+ *
+ * The iPhone app takes its words from lib/messages by the rule below
+ * (ios-native/Signing/export-copy.mjs repeats it when that app is built). The
+ * web's own pages have words of their own, one language at a time, by the same
+ * rule (world/words.tsx), and load nothing of this: ten languages at once is a
+ * lot for a phone to fetch.
  *
  * ── THE RULE THAT SHAPES EVERYTHING HERE ─────────────────────────────────
  *
@@ -22,33 +24,7 @@ import { CATALOGUES } from "./messages";
  * shown entirely in English. There is no arrangement of a missing key that
  * produces a mixed screen, which means a translation in progress can sit in the
  * repo without anybody seeing it until it is finished.
- *
- * ── WHY THE LOCALE ARRIVES AS A PROP AND NOT FROM THE DOM ────────────────
- *
- * `displayLocale()` in format.ts reads `html[lang]`, and that is safe there for
- * a reason that does not transfer: every figure is null at SSR, so what the
- * server renders is an em dash in any language. COPY IS NOT NULL. It renders on
- * the first paint with no data behind it, so if the server said "Meet your next
- * agent." and the client said "Conoce a tu próximo agente.", React would find a
- * mismatch on text the reader is looking at.
- *
- * The server therefore has to know. `(app)/layout.tsx` reads the cookie and
- * passes it down, which costs those routes their static rendering — they are
- * the app shell behind a sign-in, not a page anybody links to — and buys a
- * correct first paint for every reader who is not English.
  */
-
-const LocaleContext = createContext<LocaleTag>(DEFAULT_LOCALE);
-
-export function LocaleProvider({
-  locale,
-  children,
-}: {
-  locale: LocaleTag;
-  children: React.ReactNode;
-}) {
-  return <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>;
-}
 
 /** Values substituted into a message. Never concatenated — see `format`. */
 export type Vars = Record<string, string | number>;
@@ -149,13 +125,7 @@ function fill(template: string, vars?: Vars): string {
   );
 }
 
-/**
- * Look a message up, in the locale given.
- *
- * Exported for the handful of callers that are not React components. Prefer
- * `useT()` inside a component so the locale comes from context rather than
- * being threaded by hand.
- */
+/** Look a message up, in the locale given. */
 export function translate(locale: LocaleTag, key: MessageKey, vars?: Vars): string {
   const english = EN[key];
   if (locale === DEFAULT_LOCALE) return fill(english, vars);
@@ -164,55 +134,4 @@ export function translate(locale: LocaleTag, key: MessageKey, vars?: Vars): stri
   // Belt and braces: coverage already guarantees this, and a bad catalogue
   // should still never put a key name or an empty string on a screen.
   return fill(typeof value === "string" && value !== "" ? value : english, vars);
-}
-
-/**
- * A message whose VALUES are emphasised, without the translation carrying
- * markup.
- *
- * The wallet's grant summary reads "at most **$10** per trade, **$50** per
- * day…", and the bold is doing real work: it is the figure somebody is about
- * to sign. Two ways of keeping it are both worse than this one.
- *
- * Putting `<b>` inside the message makes the translator responsible for HTML,
- * and a mistyped tag on the signing screen is a rendering bug in a sentence
- * about money. Splitting the sentence into fragments around each figure forces
- * English word order on every language, which is the thing placeholders exist
- * to avoid.
- *
- * So the translation stays plain text with `{placeholders}`, and whatever is
- * substituted comes back wrapped. The translator moves the figures wherever
- * their language wants them and the emphasis follows.
- */
-export function useRichT(): (key: MessageKey, vars: Vars) => React.ReactNode {
-  const locale = useContext(LocaleContext);
-  return useMemo(
-    () => (key: MessageKey, vars: Vars) => {
-      const template = translate(locale, key);
-      const out: React.ReactNode[] = [];
-      let last = 0;
-      let n = 0;
-      for (const m of template.matchAll(/\{(\w+)\}/g)) {
-        const name = m[1]!;
-        if (!(name in vars)) continue; // left visible, as `fill` does
-        out.push(template.slice(last, m.index));
-        out.push(<b key={`v${n++}`}>{String(vars[name])}</b>);
-        last = m.index! + m[0].length;
-      }
-      out.push(template.slice(last));
-      return out;
-    },
-    [locale],
-  );
-}
-
-/** The message lookup for the current reader. */
-export function useT(): (key: MessageKey, vars?: Vars) => string {
-  const locale = useContext(LocaleContext);
-  return useMemo(() => (key: MessageKey, vars?: Vars) => translate(locale, key, vars), [locale]);
-}
-
-/** The current reader's locale, for the rare caller that needs the tag itself. */
-export function useLocale(): LocaleTag {
-  return useContext(LocaleContext);
 }

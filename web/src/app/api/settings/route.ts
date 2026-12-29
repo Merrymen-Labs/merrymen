@@ -16,7 +16,7 @@
 
 import path from "node:path";
 import { mkdir, readFile, readdir } from "node:fs/promises";
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 import { writeFileAtomic } from "@merrymen/atomic-write";
 import { homePaths, merrymenHome, purposeHome } from "@merrymen/home";
 import {
@@ -56,20 +56,23 @@ import { getSettingsStore, putSettingsIfUnchanged, readSettingsVersioned } from 
 import { agentNameSave } from "@/lib/settings-agent-name";
 import { clearsStaleProviderModel } from "@/lib/settings-llm-model";
 import { withoutEnergyReserve, withoutReserveBasket } from "@/lib/energy-reserve";
+import { dollarsChanged } from "@/lib/shown-dollars";
 import {
   botClaimForSave,
   isBotToken,
   NOT_A_BOT_TOKEN_TEXT,
   SAVE_BUSY,
   SETTINGS_BUSY_TEXT,
+  SETTINGS_UNREAD_TEXT,
   withSettingsSaveLock,
   type SaveClaims,
 } from "@/lib/telegram-claims";
 import { perpsOffered } from "@/lib/perps-enabled";
-import { NO_STORE_HEADERS, walletUnknown } from "@/lib/route-guard";
+import { ownAnswer, walletUnknown } from "@/lib/route-guard";
 import { readWalletParam } from "@/lib/wallet-param";
 import { perpsSettingsVersion } from "@/lib/perps-settings-version";
 import { perpsPaperAdmission, withPerpsPaperAdmission } from "@/lib/perps-paper-admission";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 
@@ -251,7 +254,17 @@ export async function GET(req: Request) {
   // Hosted: show the signed-in tenant's own settings (a signed-out caller sees
   // defaults — nothing personal, no secrets). Self-hosted: the single file.
   const tenant = isHostedMode() ? tenantOf(req) : null;
-  const stored: MerrymenSettings = isHostedMode() && !tenant ? {} : await readStored(tenant);
+  let stored: MerrymenSettings;
+  try {
+    stored = isHostedMode() && !tenant ? {} : await whileItAnswers(PART_MS, readStored(tenant), tooLate);
+  } catch {
+    // Never the defaults: a form that shows them says that the owner chose nothing.
+    console.warn("[settings] an owner's settings could not be read");
+    return ownAnswer(
+      { error: SETTINGS_UNREAD_TEXT, code: "settings-unread", ownerFacing: true },
+      { status: 503, headers: { "Retry-After": "5" } },
+    );
+  }
   const { secrets, values } = splitSecrets(stored);
   const servedTokens = withoutEnergyReserve(values.customTokens);
   // These URL fields can embed API keys — redact before they leave the server.
@@ -279,7 +292,7 @@ export async function GET(req: Request) {
     llmProviders: LLM_PROVIDERS,
     owner: isHostedMode() ? (tenant ?? "") : null,
   };
-  return NextResponse.json(view);
+  return ownAnswer(view);
 }
 
 const KNOWN_SYMBOLS = new Set(STOCK_TOKENS.map((t) => t.symbol));
@@ -441,7 +454,7 @@ export async function PUT(req: Request) {
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ errors: ["body is not JSON"] }, { status: 400 });
+    return ownAnswer({ errors: ["body is not JSON"] }, { status: 400 });
   }
   // The Perps wallet's settings: its own allowlist, its own store or file, and
   // never the Spot wallet's bot claim (putPerps, at the end of this file).
@@ -465,12 +478,12 @@ export async function PUT(req: Request) {
     // bundler or flip on PC-control; without the field strip, an authenticated
     // tenant still could.
     tenant = tenantOf(req);
-    if (!tenant) return NextResponse.json({ errors: ["not signed in"] }, { status: 401 });
+    if (!tenant) return ownAnswer({ errors: ["not signed in"] }, { status: 401 });
     // FOR THE OWNER WHO CONFIRMED IT, OR NOT AT ALL — before any field is read
     // or written. Another tab can sign a different wallet in unseen, and a
     // chat card's change would otherwise be made to that wallet's agent. A
     // body that names nobody (the Settings screen's own form) is judged as before.
-    if (ownerMismatch(claimedOwner, tenant)) return NextResponse.json({ errors: [OWNER_CHANGED_SETTING] }, { status: 409 });
+    if (ownerMismatch(claimedOwner, tenant)) return ownAnswer({ errors: [OWNER_CHANGED_SETTING] }, { status: 409 });
     // Drop every house-key + remote-execution field before the handler sees it.
     // Silent strip, not a 4xx: a normal save echoes back masked/empty secret
     // fields, and rejecting the whole payload for their mere presence would break
@@ -485,7 +498,7 @@ export async function PUT(req: Request) {
   // withSettingsSaveLock). Held on the shared database, across web processes.
   const account = tenant;
   const saved = await withSettingsSaveLock(account, (claims) => saveSettings(body, account, moveBot, claims));
-  if (saved === SAVE_BUSY) return NextResponse.json({ error: "settings_busy", errors: [SETTINGS_BUSY_TEXT] }, { status: 503 });
+  if (saved === SAVE_BUSY) return ownAnswer({ error: "settings_busy", errors: [SETTINGS_BUSY_TEXT] }, { status: 503 });
   return saved;
 }
 
@@ -505,7 +518,7 @@ async function saveSettings(
   if (!read.ok) {
     // Before any field is judged: nothing in this request can be saved without
     // throwing away the rest of a file this handler could not read.
-    return NextResponse.json(
+    return ownAnswer(
       { errors: [`${read.why} — nothing was saved, so the rest of it is not lost. Fix or remove ${SETTINGS_FILE}, then save again.`] },
       { status: 409 },
     );
@@ -974,7 +987,7 @@ async function saveSettings(
     console.warn(`[settings] ignored unknown keys: ${ignored.join(", ")}`);
   }
 
-  if (errors.length > 0) return NextResponse.json({ errors }, { status: 400 });
+  if (errors.length > 0) return ownAnswer({ errors }, { status: 400 });
 
   /**
    * ONE BOT, ONE TENANT. A save carrying the Telegram token claims its bot
@@ -999,7 +1012,7 @@ async function saveSettings(
     settings: { before: stored, read: (t) => getSettingsStore("spot").get(t) },
     claims,
   });
-  if (botClaim && !botClaim.ok) return NextResponse.json(botClaim.body, { status: botClaim.status });
+  if (botClaim && !botClaim.ok) return ownAnswer(botClaim.body, { status: botClaim.status });
 
   if (tenant) {
     // Hosted: the tenant's own settings go to the per-tenant store (sealed at
@@ -1011,6 +1024,9 @@ async function saveSettings(
       await botClaim?.undo().catch((u) => console.warn(`[settings] telegram bot claim not undone: ${u instanceof Error ? u.message : String(u)}`));
       throw e;
     }
+    // Whether their dollars may be shown is changed from this moment on, for
+    // every public answer that is being kept (shown-dollars.ts).
+    if (touched.has("publicBook")) dollarsChanged();
     // The claims made to match the token stored NOW, read back after this
     // write: the bot this account left, if it left one, is free for whoever
     // takes it next, and the one it stores stays claimed. After the write,
@@ -1028,7 +1044,7 @@ async function saveSettings(
     // Telegram allowlist. Async, so the fsync does not hold the event loop.
     await writeFileAtomic(SETTINGS_FILE, JSON.stringify(next, null, 2), 0o600);
   }
-  return NextResponse.json({
+  return ownAnswer({
     ok: true,
     appliesWithin: "one worker tick",
     // The bot now answers here and nowhere else; its owner links it again
@@ -1138,8 +1154,8 @@ const PERPS_WALLET_DRIVERS = ["perp-trend", "manual"] as const satisfies readonl
 const PERPS_LIVE_NOT_HERE =
   "perpsLiveEnabled: real-money perpetuals are not available on this server yet, so no consent to them was recorded. Practice perpetuals are not affected";
 
-/** The headers every Perps settings answer carries: per-owner, never stored, and varying with the session that read it. */
-const PERPS_VIEW_HEADERS = { ...NO_STORE_HEADERS, Vary: "Cookie" };
+/** What a Perps settings answer carries besides being kept by nobody: it varies with the session that read it. */
+const PERPS_VIEW_HEADERS = { Vary: "Cookie" };
 
 /**
  * What a Perps read found: the settings and the version a write compares
@@ -1181,9 +1197,9 @@ async function perpsSettingsView(req: Request): Promise<NextResponse> {
   let stored: MerrymenSettings = {};
   let version: string | null = null;
   if (!hosted || tenant) {
-    const read = await readPerpsStoredStrict(tenant);
+    const read = await whileItAnswers(PART_MS, readPerpsStoredStrict(tenant), (): PerpsStoredRead => ({ ok: false, why: "your Perps wallet's settings could not be read" }));
     if (!read.ok) {
-      return NextResponse.json(
+      return ownAnswer(
         { error: `${read.why[0]!.toUpperCase()}${read.why.slice(1)}. Nothing was changed; try again in a moment.`, code: "settings-unreadable", ownerFacing: true },
         { status: 503, headers: PERPS_VIEW_HEADERS },
       );
@@ -1213,7 +1229,7 @@ async function perpsSettingsView(req: Request): Promise<NextResponse> {
     llmProviders: [],
     owner: hosted ? (tenant ?? "") : null,
   };
-  return NextResponse.json(view, { headers: PERPS_VIEW_HEADERS });
+  return ownAnswer(view, { headers: PERPS_VIEW_HEADERS });
 }
 
 /**
@@ -1223,7 +1239,7 @@ async function perpsSettingsView(req: Request): Promise<NextResponse> {
  */
 async function putPerps(req: Request, raw: unknown): Promise<NextResponse> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return NextResponse.json({ errors: ["the body must be a JSON object of settings"] }, { status: 400 });
+    return ownAnswer({ errors: ["the body must be a JSON object of settings"] }, { status: 400 });
   }
   const body = raw as Record<string, unknown>;
   // Not settings, and taken off before anything reads the body: the owner who
@@ -1239,8 +1255,8 @@ async function putPerps(req: Request, raw: unknown): Promise<NextResponse> {
   let tenant: `0x${string}` | null = null;
   if (isHostedMode()) {
     tenant = tenantOf(req);
-    if (!tenant) return NextResponse.json({ errors: ["not signed in"] }, { status: 401 });
-    if (ownerMismatch(claimedOwner, tenant)) return NextResponse.json({ errors: [OWNER_CHANGED_SETTING] }, { status: 409 });
+    if (!tenant) return ownAnswer({ errors: ["not signed in"] }, { status: 401 });
+    if (ownerMismatch(claimedOwner, tenant)) return ownAnswer({ errors: [OWNER_CHANGED_SETTING] }, { status: 409 });
     for (const k of HOSTED_FORBIDDEN_SETTING_FIELDS) delete body[k];
   }
   if (!tenant) return savePerpsSettings(body, null);
@@ -1249,7 +1265,7 @@ async function putPerps(req: Request, raw: unknown): Promise<NextResponse> {
   // admission reads (savePerpsSettings): a save holding it must never wait for
   // a second connection from the same pool, which ten saves at once would fill.
   const saved = await withSettingsSaveLock(account, (claims) => savePerpsSettings(body, account, claims.db));
-  if (saved === SAVE_BUSY) return NextResponse.json({ error: "settings_busy", errors: [SETTINGS_BUSY_TEXT] }, { status: 503 });
+  if (saved === SAVE_BUSY) return ownAnswer({ error: "settings_busy", errors: [SETTINGS_BUSY_TEXT] }, { status: 503 });
   return saved;
 }
 
@@ -1284,7 +1300,7 @@ async function savePerpsSettings(body: Record<string, unknown>, tenant: `0x${str
     const answer = await judgePerpsSave(body, tenant, read, firstSawOn === true, expectedVersion, held);
     if (answer !== PERPS_SAVE_RACED) return answer;
   }
-  return NextResponse.json(
+  return ownAnswer(
     { errors: ["Your Perps wallet's settings kept changing while this save was being written, so nothing was saved. Reload and try again."] },
     { status: 503 },
   );
@@ -1309,8 +1325,8 @@ async function judgePerpsSave(
     // Before any field is judged: nothing here can be saved without throwing
     // away the rest of what could not be read.
     return tenant
-      ? NextResponse.json({ errors: [`${read.why}, so nothing was saved. Try again in a moment.`] }, { status: 503 })
-      : NextResponse.json(
+      ? ownAnswer({ errors: [`${read.why}, so nothing was saved. Try again in a moment.`] }, { status: 503 })
+      : ownAnswer(
           { errors: [`${read.why} — nothing was saved, so the rest of it is not lost. Fix or remove ${perpsSettingsFile()}, then save again.`] },
           { status: 409 },
         );
@@ -1603,7 +1619,7 @@ async function judgePerpsSave(
     }
   };
   const notSaved = () =>
-    NextResponse.json({ errors: ["Your Perps wallet's settings could not be saved. Nothing was changed; try again."] }, { status: 503 });
+    ownAnswer({ errors: ["Your Perps wallet's settings could not be saved. Nothing was changed; try again."] }, { status: 503 });
   /** The offs alone, over what was stored: the keys switched off, that they could not be written, or "raced". */
   const saveOffs = async (): Promise<{ saved: string[] } | "failed" | "raced"> => {
     if (offs.length === 0) return { saved: [] };
@@ -1623,9 +1639,9 @@ async function judgePerpsSave(
     if (wrote === "raced") return PERPS_SAVE_RACED;
     if (wrote === "failed") return notSaved();
     if (Object.keys(body).every((k) => offOnly.has(k))) {
-      return NextResponse.json({ ok: true, appliesWithin: "one worker tick", ...(wrote.saved.length > 0 ? { saved: wrote.saved } : {}) });
+      return ownAnswer({ ok: true, appliesWithin: "one worker tick", ...(wrote.saved.length > 0 ? { saved: wrote.saved } : {}) });
     }
-    return NextResponse.json(
+    return ownAnswer(
       {
         errors: [
           "Perps wallets are not offered on this server yet, so only switching perpetuals off can be saved for one." +
@@ -1635,16 +1651,16 @@ async function judgePerpsSave(
         ownerFacing: true,
         ...(wrote.saved.length > 0 ? { saved: wrote.saved } : {}),
       },
-      { status: 403, headers: NO_STORE_HEADERS },
+      { status: 403 },
     );
   }
 
   if (errors.length > 0) {
-    if (offs.length === 0) return NextResponse.json({ errors }, { status: admission === "unavailable" ? 503 : pilotRefused ? 403 : staleEnable ? 409 : 400 });
+    if (offs.length === 0) return ownAnswer({ errors }, { status: admission === "unavailable" ? 503 : pilotRefused ? 403 : staleEnable ? 409 : 400 });
     const wrote = await saveOffs();
     if (wrote === "raced") return PERPS_SAVE_RACED;
     if (wrote === "failed") return notSaved();
-    return NextResponse.json(
+    return ownAnswer(
       { errors, saved: wrote.saved, note: `Switched off (${wrote.saved.join(", ")}) — that was saved. Nothing else in this save was, because of the errors above.` },
       { status: admission === "unavailable" ? 503 : pilotRefused ? 403 : staleEnable ? 409 : 400 },
     );
@@ -1659,18 +1675,18 @@ async function judgePerpsSave(
       const offResult = await saveOffs();
       if (offResult === "raced") return PERPS_SAVE_RACED;
       if (offResult === "failed") return notSaved();
-      return NextResponse.json({
+      return ownAnswer({
         errors: [result.status === "unavailable"
           ? "perpsEnabled: paper access could not be verified; try again shortly"
           : "perpsEnabled: administrator approval is required; submit an invite code to request access and wait for approval"],
         ...(offResult.saved.length > 0 ? { saved: offResult.saved } : {}),
-      }, { status: result.status === "unavailable" ? 503 : 403, headers: NO_STORE_HEADERS });
+      }, { status: result.status === "unavailable" ? 503 : 403 });
     }
     wrote = result.value;
   } else wrote = await persist(next);
   if (wrote === "raced") return PERPS_SAVE_RACED;
   if (wrote === "failed") return notSaved();
-  return NextResponse.json({
+  return ownAnswer({
     ok: true,
     appliesWithin: "one worker tick",
     ...(ignored.length > 0 ? { ignored } : {}),

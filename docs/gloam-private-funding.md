@@ -25,11 +25,8 @@ under the agent account address:
 - Clipboard failure leaves the address visible with instructions to copy it manually.
 - The URL carries nothing about the agent. See "Gloam side" below for why.
 
-The component (`web/src/terminal/GloamFunding.tsx`) reads no session, grant or wallet,
-signs nothing and calls no API. The copy is in `web/src/lib/messages/en.ts` under
-`fund.gloam.*`, English only until the rest of the funding panel is extracted (the
-namespace rule in `web/src/lib/i18n.tsx`). `web/src/terminal/gloam-funding.test.ts` pins
-these properties.
+The page (`web/src/world/places/money/add.tsx`, through `web/src/world/logic/useGloamFunding.ts`) reads no session, grant or wallet,
+signs nothing and calls no API. Its words are in `web/src/world/places/money/words.ts`.
 
 ## The flow
 

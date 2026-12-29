@@ -27,14 +27,14 @@
  * header used to repeat their own conditions, and each repetition is a place
  * to disagree.
  *
- * NOTHING HERE GRANTS ANYTHING. It picks words and links. The figures on a
- * stopped card come only from the owner-only /own route, which checks the
- * session against the identity store itself (read-agent.ts readOwnBook); a
- * wrong guess here gets a refusal, never somebody's money.
+ * NOTHING HERE GRANTS ANYTHING. It picks words and links. The figure beside a
+ * stopped agent (world/places/home/worth.ts) comes only from the owner-only
+ * /own route, which checks the session against the identity store itself
+ * (read-agent.ts readOwnBook); a wrong guess here gets a refusal, never
+ * somebody's money.
  *
  * Pure, so a test runs every state.
  */
-import { dayLabel, usd } from "@/lib/format";
 import type { AccountState } from "./HostedControls";
 import type { ReadState } from "./live";
 import type { OwnBookView } from "./profile-view";
@@ -50,7 +50,7 @@ export type PerpsWalletRead = "held" | "none" | "unread" | null;
 /**
  * The one way back for a stopped agent: /create, for a held record and a
  * removed one alike. It already sends a browser holding the saved wallet to
- * its renewal (CreateAgent.tsx "Resume your saved wallet", /grant#resign), and
+ * its renewal ("Resume your saved wallet", /grant#resign), and
  * signs a login-owned agent again otherwise. /grant#resign straight away gave
  * a Privy owner on another browser the owner-key restore form, which has no
  * key of his to take.
@@ -197,18 +197,3 @@ export function ownsProfile(feedIsOwn: boolean, named: { slug: string | null } |
 
 /** The owner's own book as read: undefined while in flight, null when refused or unreachable. */
 export type OwnBookRead = OwnBookView | null | undefined;
-
-/**
- * THE STOPPED CARD'S ONE FIGURE, from the owner's own read and nothing else.
- *
- * Nothing at all while the read is in flight or was refused: no figure is
- * better than one nobody read. A read that answered without a value is a dash,
- * never $0.00. Paper is said once, in the label beside the figure.
- */
-export function stoppedFigure(book: OwnBookRead): { label: string; value: string; asOf: string | null; held: boolean } | null {
-  if (!book) return null;
-  const f = book.figures;
-  const label = f?.book === "paper" ? "Paper value" : "Value";
-  if (!f || f.equityUsdg === null) return { label, value: "—", asOf: null, held: false };
-  return { label, value: usd(f.equityUsdg), asOf: f.equityAt === null ? null : dayLabel(f.equityAt * 1000), held: f.held };
-}

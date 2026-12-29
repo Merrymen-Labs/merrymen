@@ -1,0 +1,63 @@
+name: Phone
+
+on:
+  pull_request:
+    paths:
+      - "phone/android/**"
+      - ".github/workflows/phone.yml"
+  push:
+    branches: [main]
+    paths:
+      - "phone/android/**"
+      - ".github/workflows/phone.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: phone · android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: phone/android
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            phone/android/**/*.gradle.kts
+            phone/android/gradle/libs.versions.toml
+            phone/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Check Android SDK packages
+        run: |
+          android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$android_sdk"
+          # Only this app's pinned platform and tools; no new agreement is ever accepted.
+          "$android_sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$android_sdk" \
+            "platforms;android-36" "build-tools;35.0.0" </dev/null
+
+      - name: Test, lint and build both kinds
+        run: |
+          mkdir -p "$RUNNER_TEMP/pages"
+          echo '<!doctype html><title>Try-out</title>' > "$RUNNER_TEMP/pages/index.html"
+          ./gradlew --no-daemon --max-workers=2 -Pmerrymen.tryout="$RUNNER_TEMP/pages" \
+            testDebugUnitTest lintRelease minifyReleaseWithR8 assembleDebug assembleTryout
+
+      - name: A release without the upload key is refused
+        run: |
+          if ./gradlew --no-daemon --max-workers=2 checkRelease > "$RUNNER_TEMP/refused.log" 2>&1; then exit 1; fi
+          grep -F "Release packaging requires all four" "$RUNNER_TEMP/refused.log"

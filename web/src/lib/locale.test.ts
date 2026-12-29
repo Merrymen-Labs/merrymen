@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
@@ -19,7 +18,8 @@ import {
  * case. A boot script that throws leaves the page in whatever language the
  * server guessed, with nothing in the console for anyone who is not looking.
  * And a language added to the picker without a font stack renders in a
- * substitute face, which looks like a design choice.
+ * substitute face, which looks like a design choice: that every language on this
+ * list can be written is measured on the sheet itself, world/look.test.ts.
  */
 
 describe("a tag the browser offers becomes a tag we ship", () => {
@@ -108,36 +108,6 @@ describe("the script that runs before the first paint", () => {
     // the list before use rather than assigned through.
     assert.match(SRC, /document\.documentElement\.lang=S\[k\]/);
     assert.ok(!/documentElement\.lang=want/.test(SRC), "the raw value must not be assigned");
-  });
-});
-
-describe("the picker and the fonts agree", () => {
-  const CSS = readFileSync(new URL("../terminal/terminal.css", import.meta.url), "utf8");
-
-  it("EVERY LANGUAGE OFFERED HAS GLYPHS TO RENDER IT", () => {
-    // The cross-file rule. Adding a row to the picker without a font stack
-    // gives that reader a substitute face rather than an error, which reads as
-    // a design choice rather than a missing file.
-    //
-    // A tag needs a rule of its own only if DM Sans cannot write it; the five
-    // Latin-script languages are served by the default stack.
-    const LATIN_OK = new Set(["en", "es", "pt-BR", "id", "tr"]);
-    for (const { tag } of SUPPORTED) {
-      if (LATIN_OK.has(tag)) continue;
-      const base = tag.split("-")[0]!;
-      const hasRule =
-        CSS.includes(`html[lang="${tag}"]`) || CSS.includes(`html[lang|="${base}"]`);
-      assert.ok(hasRule, `${tag} is offered but terminal.css gives it no font stack`);
-    }
-  });
-
-  it("and the five Latin ones are deliberately left on the default", () => {
-    // Stated rather than assumed: if one of these ever gains a rule, it is
-    // because somebody found a glyph DM Sans is missing, and that belongs in
-    // fonts.test.ts as a measurement rather than here as a silent change.
-    for (const tag of ["en", "es", "pt-BR", "id", "tr"]) {
-      assert.ok(!CSS.includes(`html[lang="${tag}"]`), `${tag} unexpectedly has its own stack`);
-    }
   });
 });
 

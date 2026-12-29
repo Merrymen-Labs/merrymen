@@ -72,7 +72,7 @@ import {
   type Verdict,
 } from "../policy";
 import { perpsCeilingFor, type ResolvedConfig } from "../settings";
-import type { PerpAccountRow, PerpOrderRow } from "../store";
+import type { PerpAccountRow, PerpFundingOwed, PerpOrderRow } from "../store";
 import { renderWhy, type Why } from "../strategies/reasons";
 import { ownerRejectRuleLabel } from "../thesis-policy";
 import { buildExitDraft } from "./drafts";
@@ -84,6 +84,7 @@ import {
   type PerpPlaceResult,
   type PerpReview,
   type PerpTickEvent,
+  type PerpTickResult,
   type PerpTickUnread,
 } from "./executor";
 import type { LighterFeedRead } from "./feed-reader";
@@ -180,6 +181,7 @@ export interface PerpLaneStore extends PaperPerpStore {
   }>;
   getAgentEpoch(agentId: string): Promise<number>;
   setAgentPerps(agentId: string, json: string | null): Promise<void>;
+  dropPerpFundingOwed(agentId: string, owed: PerpFundingOwed, through: number): Promise<void>;
 }
 
 /** The armed agent as index.ts's `active` knows it. */
@@ -532,6 +534,9 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
   let reportJson: string | null = null;
   let loop: ProtectLoop | null = null;
   let lastHeldMarkets: number[] = [];
+  /** Markets an exit still owes funding hours in, as last read. */
+  let owedMarkets: number[] = [];
+  let owedUnread: string | null = null;
   /** Whether the last read found the lane on — so the moment it turns on is noticed (noteActive). */
   let lastActive = false;
   /** What the paper venue's clock could not run last pass, keyed per episode (noteTickUnread). */
@@ -585,6 +590,8 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
     tickUnreadKeys = new Set();
     fundingGaps = new Map();
     ledgerHaltRead = null;
+    owedMarkets = [];
+    owedUnread = null;
   }
 
   /**
@@ -794,8 +801,18 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
     const collateral = account?.paperCollateralMicro ?? 0n;
     const heldRows = positions.filter((p) => p.base > 0n && p.side !== null);
     const held = heldRows.length > 0 || unresolved.length > 0 || collateral !== 0n;
-    lastHeldMarkets = heldRows.map((p) => p.marketId);
+    // A market an exit still owes hours in stays in the feed until they are paid.
+    // Unreadable, the last known ones stand: a small debt never makes the whole book unread and holds a Close.
+    try {
+      owedMarkets = (await store.listPerpFundingOwed(a.agentId)).map((o) => o.marketId);
+      owedUnread = null;
+    } catch (e) {
+      if (errText(e) !== owedUnread) log(`funding an exit still owes is unreadable: ${errText(e)}`);
+      owedUnread = errText(e);
+    }
+    lastHeldMarkets = [...heldRows.map((p) => p.marketId), ...owedMarkets];
     const active = rail.mode === "paper" || held;
+    if (active || owedMarkets.length > 0) deps.onActive?.();
     if (!active) {
       // Nothing held and perps not on: the known zero of an agent with no
       // perps (rule 11) — Lighter's prices are not even read.
@@ -818,7 +835,6 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
       await announceRail(r, a);
       return r;
     }
-    deps.onActive?.();
     noteActive(true);
 
     const facts = await store.perpLaneLedgerFacts(a.agentId, "paper", nowSec - 86_400);
@@ -1233,6 +1249,7 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
       deps.budget.release(spend);
     }
     lastRefusalKey = null;
+    if (placed.clock) await announceClock(placed.clock, false);
     await announcePlaced(intent, review, placed, r);
     // Re-read after a booking so the next reader (the report, a pass) sees it.
     await refreshLocked();
@@ -1323,12 +1340,58 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
     fundingGaps = gaps;
   }
 
+  /** What the paper venue's clock booked and what it could not: the same words from a pass and from an exit. */
+  async function announceClock(t: PerpTickResult, pass = true): Promise<void> {
+    for (const ev of t.events) if (ev.booked === "booked") await announceTick(ev);
+    const failKey = t.failed ? `${t.failed.marketId}|${t.failed.kind}|${t.failed.error}` : null;
+    if (failKey !== null && failKey !== tickFailureKey) {
+      try {
+        await deps.events(
+          "err",
+          `perps (paper): the venue's clock could not book ${t.failed?.kind} on ${perpMarketById(t.failed?.marketId ?? -1)?.key ?? "a market"} — ` +
+            `${t.failed?.error}. Nothing moved; it is tried again on the next pass.`,
+        );
+      } catch {
+        // said next time
+      }
+    }
+    // An exit that booked everything says nothing about what the last pass could not.
+    if (pass || failKey !== null) tickFailureKey = failKey;
+  }
+
+  /** Hours an exit left owed that the feed no longer reaches: said to the owner, and only then ended. */
+  async function endLostHours(a: PerpLaneAgent, lost: PerpTickResult["lost"] = []): Promise<void> {
+    for (const { owed, through } of lost) {
+      const hours = (through - owed.fromHour) / 3600 + 1;
+      const from = new Date(owed.fromHour * 1000).toISOString().slice(0, 16).replace("T", " ");
+      try {
+        await deps.events(
+          "warn",
+          `perps (paper): the funding of ${hours === 1 ? "one hour" : `${hours} hours`} from ${from} UTC on your earlier ` +
+            `${perpMarketById(owed.marketId)?.key ?? "practice"} ${owed.side} could not be read. ` +
+            `It is not in your practice result and will not be added later.`,
+        );
+        await deps.store.dropPerpFundingOwed(a.agentId, owed, through);
+      } catch (e) {
+        log(`lost funding hours not ended: ${errText(e)}`);
+      }
+    }
+  }
+
   async function protectLocked(signal: AbortSignal): Promise<void> {
     const a = agentNow();
     if (a === null) return;
     let r = await refreshLocked();
     const cfg = deps.config();
     if (!r.active || r.bookMode !== "paper") {
+      // Perps switched off after an exit: the hours it still owes are charged all the same.
+      if (r.bookMode === "paper" && owedMarkets.length > 0) {
+        const late = await executorFor(a, await deps.store.getAgentEpoch(a.agentId)).tick?.(deps.now());
+        if (late) {
+          await announceClock(late);
+          await endLostHours(a, late.lost);
+        }
+      }
       protectAtMs = deps.now();
       return;
     }
@@ -1339,20 +1402,8 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
     const nowMs = deps.now();
     const t = await ex.tick?.(nowMs);
     if (t) {
-      for (const ev of t.events) if (ev.booked === "booked") await announceTick(ev);
-      const failKey = t.failed ? `${t.failed.marketId}|${t.failed.kind}|${t.failed.error}` : null;
-      if (failKey !== null && failKey !== tickFailureKey) {
-        try {
-          await deps.events(
-            "err",
-            `perps (paper): the venue's clock could not book ${t.failed?.kind} on ${perpMarketById(t.failed?.marketId ?? -1)?.key ?? "a market"} — ` +
-              `${t.failed?.error}. Nothing moved; it is tried again on the next pass.`,
-          );
-        } catch {
-          // said next time
-        }
-      }
-      tickFailureKey = failKey;
+      await announceClock(t);
+      await endLostHours(a, t.lost);
       const gapsBefore = [...fundingGaps].join();
       await noteTickUnread(t.unread);
       // Re-read after a booking — or when the funding that reads unread
@@ -1578,7 +1629,7 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
     const json = JSON.stringify(r.report);
     if (json === reportJson) return;
     await deps.store.setAgentPerps(a.agentId, json);
-    reportJson = json;
+    if (deps.armed()?.agentId === a.agentId) reportJson = json;
   }
 
   const lane: PerpLane = {
@@ -1887,7 +1938,7 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
           }
           const paused = haltSaved
             ? "New practice positions are paused until you reset the practice book."
-            : "New practice positions are paused in this worker, but the pause could not be saved — turn perps off in Settings before it restarts.";
+            : "New practice positions are paused in this worker, but the pause could not be saved — switch new trades off in Settings → Perps before it restarts.";
           const r = await refreshLocked();
           if (r.bookMode !== "paper") return { ok: false, sentence: `${PRACTICE_BOOK_FROZEN} ${paused}` };
           if (r.view === null) {

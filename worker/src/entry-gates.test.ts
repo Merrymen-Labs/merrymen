@@ -82,6 +82,7 @@ const SHAPES: { name: string; over: Partial<AgentLimits> }[] = [
   { name: "both lists", over: {} },
   { name: "no sellable list (fixture/backtest)", over: { sellableAssets: undefined } },
   { name: "an empty sellable list", over: { sellableAssets: [] } },
+  { name: "a coin that is only held", over: { exitOnly: [OK.toLowerCase()] } },
   { name: "mixed-case lists", over: { allowedAssets: [USDG, OK.toUpperCase().replace("0X", "0x") as `0x${string}`, WATCHED], sellableAssets: [USDG.toUpperCase().replace("0X", "0x"), OK, SIGNED] } },
 ];
 

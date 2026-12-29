@@ -7,7 +7,7 @@
  */
 
 import { createPublicClient, http, parseAbi, type PublicClient } from "viem";
-import { chainRead } from "./rpc-meter";
+import { chainRead, readFirst } from "./rpc-meter";
 import {
   CASH,
   CHAINLINK_ABI,
@@ -145,6 +145,12 @@ export interface MarketSafety {
    * reason with a name.
    */
   unreadable: boolean;
+  /**
+   * `unreadable`, and for one reason only: no stock's feed gave a price. The
+   * chain's height and at least one pause were read and blocks are coming, so
+   * a coin can still be judged by its own pool.
+   */
+  onlyStockPricesMissing: boolean;
 }
 
 export async function readMarketSafety(): Promise<MarketSafety> {
@@ -156,7 +162,10 @@ export async function readMarketSafety(): Promise<MarketSafety> {
   // written — so a busy provider read as a dead worker and the orchestrator
   // SIGKILLed a process that was working. 14.6% of ticks died that way, and
   // every death fed the restart loop that caused the rate limiting.
-  const [block, pausedResults, feedResults] = await Promise.all([
+  //
+  // Asked before whatever the same process is scouting (`readFirst`): every stop
+  // and every exit of this tick waits for it.
+  const [block, pausedResults, feedResults] = await readFirst(() => Promise.all([
     mainnet.getBlock({ blockTag: "latest" }).catch(() => null),
     mainnet
       .multicall({
@@ -173,7 +182,7 @@ export async function readMarketSafety(): Promise<MarketSafety> {
         ),
       })
       .catch(() => null),
-  ]);
+  ]));
 
   const now = Math.floor(Date.now() / 1000);
 
@@ -236,6 +245,9 @@ export async function readMarketSafety(): Promise<MarketSafety> {
   // entirely unknown, or when NO feed answered at all. A handful of missing
   // feeds is ordinary and stays a per-symbol fact.
   const unreadable = block === null || pausedResults === null || (withFeed.length > 0 && prices.size === 0);
+  const onlyStockPricesMissing = unreadable && block !== null && sequencerUp &&
+    // A node that refuses every call answers with one failure for each, not with null.
+    pausedResults !== null && pausedResults.some((r) => r.status === "success");
 
   return {
     pausedTokens,
@@ -246,6 +258,7 @@ export async function readMarketSafety(): Promise<MarketSafety> {
     blockNumber: block === null ? null : block.number,
     unread,
     unreadable,
+    onlyStockPricesMissing,
   };
 }
 

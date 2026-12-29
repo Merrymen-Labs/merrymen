@@ -123,3 +123,37 @@ describe("the class vault a ticket blesses", () => {
     assert.equal(readTicket(`${body}.whatever`), null);
   });
 });
+
+/** AND THE VAULT FOR NEW COINS, which stands inside the same signature. */
+describe("the vault for new coins a ticket names", () => {
+  const NEW_COINS = "0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c" as const, CLASS = "0x3fcdde6e011769ca05f0115f1543290862473216" as const;
+  const named = () => mintTicket({ smartAccount: ACCOUNT, chainId: 4663, classVaults: [CLASS], newCoinVault: NEW_COINS });
+
+  it("comes back as it went in, beside everything else", () => {
+    const t = readTicket(named());
+    assert.deepEqual([t?.newCoinVault, t?.classVaults, t?.smartAccount, t?.chainId, t?.purpose], [NEW_COINS, [CLASS], ACCOUNT, 4663, undefined]);
+    const shouted = readTicket(mintTicket({ smartAccount: ACCOUNT, chainId: 4663, classVaults: [], newCoinVault: `0x${NEW_COINS.slice(2).toUpperCase()}` }));
+    assert.equal(shouted?.newCoinVault, NEW_COINS);
+  });
+
+  it("a ticket without one says nothing about one, a Perps ticket and those from before included", () => {
+    for (const purpose of ["spot", "perps"] as const) assert.equal("newCoinVault" in readTicket(mintTicket({ smartAccount: ACCOUNT, chainId: 4663, classVaults: [], purpose }))!, false);
+    assert.equal(readTicket(mintTicket({ smartAccount: ACCOUNT, chainId: 4663, classVaults: [] }))!.newCoinVault, undefined);
+  });
+
+  it("cannot be put in, taken out or exchanged afterwards", () => {
+    const parts = named().split("."), at = parts.indexOf(NEW_COINS);
+    assert.equal(at, 4);
+    const other = [...parts]; other[at] = "0x2222222222222222222222222222222222222222";
+    const without = parts.filter((_, i) => i !== at);
+    const perps = [...parts]; perps[at] = "perps";
+    const plain = mintTicket({ smartAccount: ACCOUNT, chainId: 4663, classVaults: [CLASS] }).split("."); plain.splice(4, 0, NEW_COINS);
+    for (const changed of [other, without, perps, plain]) assert.equal(readTicket(changed.join(".")), null);
+  });
+
+  it("is a whole address and never on a Perps ticket", () => {
+    const t = { smartAccount: ACCOUNT, chainId: 4663, classVaults: [] } as const;
+    assert.throws(() => mintTicket({ ...t, newCoinVault: NEW_COINS, purpose: "perps" }), /no vault for new coins/);
+    for (const bad of ["0x12", "perps", `${NEW_COINS}.perps`, `${NEW_COINS}-${CLASS}`]) assert.throws(() => mintTicket({ ...t, newCoinVault: bad as `0x${string}` }), /no address/, bad);
+  });
+});

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import ts from "typescript";
 import { NextResponse } from "next/server";
 import { walletNotSupported } from "@/lib/route-guard";
+import { sharedAnswers } from "@/lib/shared-answer";
+import { sharedJson, unreadJson } from "@/lib/shared-json";
 
 function handler(reads: { readAgent: (slug: string) => Promise<unknown>; readAgentSummary: (slug: string) => Promise<unknown>; readTheses: (opts: unknown) => Promise<unknown> }) {
   const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
@@ -14,6 +16,9 @@ function handler(reads: { readAgent: (slug: string) => Promise<unknown>; readAge
     if (name === "@/lib/route-guard") return { walletNotSupported };
     if (name === "@/lib/read-agent") return reads;
     if (name === "@/lib/read-theses") return reads;
+    if (name === "@/lib/shared-answer") return { sharedAnswers };
+    if (name === "@/lib/shared-json") return { sharedJson, unreadJson };
+    if (name === "@/lib/shown-dollars") return { onDollarsChange: () => {} };
     throw new Error(`Unexpected route dependency: ${name}`);
   };
   new Function("require", "module", "exports", javascript)(require, { exports }, exports);

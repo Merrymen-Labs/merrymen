@@ -4,8 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { rankPnl } from "@/lib/rank-pnl";
-import { pnlBasisOf } from "@/lib/feed-pnl";
+import { moreOrLess, readOwnerFeed } from "@/world/logic/owner-feed";
 
 /**
  * THE OWNER'S DESK SHOWS THE VALUE AS READ, AND MEASURES THE RETURN ON A
@@ -74,8 +73,7 @@ it("the curve ends on the held mark; the return is measured on the newest measur
   assert.equal(feed.netContributionsUsdg, 90, "every booked flow, as before");
   assert.equal(feed.measured?.equityUsdg, 100);
   assert.equal(feed.measured?.netContributionsUsdg, 100, "only what was booked by the measured mark");
-  // The /you page's return, through the shared gate: flat, not +55.6%.
-  const basis = pnlBasisOf(feed);
-  const rank = rankPnl({ ...basis, gasUsdg: feed.gasUsdg, landed: feed.landed, contributionsKnown: feed.contributionsKnown });
-  assert.equal(rank.pnlBps, 0);
+  // What Money makes of this very answer: neither more nor less than was put in, and not $50 more.
+  const said = moreOrLess(readOwnerFeed(feed), { simulated: false, moneyCheck: false });
+  assert.deepEqual([said.usdg, said.way, said.why], [0, "even", null]);
 });

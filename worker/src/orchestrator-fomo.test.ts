@@ -2023,9 +2023,10 @@ describe("the orchestrator's wiring", () => {
     const spawnChild = SRC.slice(SRC.indexOf("async function spawnChild("), SRC.indexOf("export type PaperRestore"));
     assert.ok(spawnChild.length > 0, "spawnChild found");
     assert.ok(
-      /WORKER_ENTRY\][\s\S]*?stdio: perpsSlot \|\| fomoBootNow\(\)\.off \? \["ignore", "pipe", "pipe"\] : \["ignore", "pipe", "pipe", "ipc"\]/.test(spawnChild),
-      "the worker child gets an ipc channel whenever the pass can answer on it (a Perps worker never: it asks nothing)",
+      /WORKER_ENTRY\][\s\S]*?stdio: perpsSlot \? \["ignore", "pipe", "pipe"\] : \["ignore", "pipe", "pipe", "ipc"\]/.test(spawnChild),
+      "the worker child gets an ipc channel (a Perps worker never: it asks nothing)",
     );
+    assert.match(spawnChild, /fomoOff: fomoBootNow\(\)\.off,/, "and is told when nobody answers Fomo on it");
     assert.ok(/attachFomoBroker\(tenant, proc\);/.test(spawnChild), "and its broker is attached after spawn");
     const attach = SRC.slice(SRC.indexOf("function attachFomoBroker("), SRC.indexOf("function noteFomoFailure("));
     assert.ok(/serveBrokerRequests\(childProcessBrokerPort\(proc\), tenant\.toLowerCase\(\), rt\.service/.test(attach), "stamped with the tenant this process spawned");
@@ -2068,7 +2069,7 @@ describe("the orchestrator's wiring", () => {
     assert.equal(count(/fomoRuntime = \{/g), 1, "the runtime is assigned in one place");
     // The held-coin read on the mirror: gated by the same switch, and a failed read is not an empty book.
     assert.equal(count(/heldCoinAddressesFor\(handle\.db\)/g), 1);
-    assert.ok(/if \(!fomoBootNow\(\)\.off\) \{\s*const heldCoins = await heldCoinAddressesFor\(handle\.db\);\s*if \(heldCoins\) tenantHeldCoins\.set\(tenant\.toLowerCase\(\), heldCoins\);\s*else tenantHeldCoins\.delete\(tenant\.toLowerCase\(\)\);/.test(code), "read only while the pass is on");
+    assert.ok(/if \(!fomoBootNow\(\)\.off \|\| finderOn\(process\.env\)\) \{\s*const heldCoins = await heldCoinAddressesFor\(handle\.db\);\s*if \(heldCoins\) tenantHeldCoins\.set\(tenant\.toLowerCase\(\), heldCoins\);\s*else tenantHeldCoins\.delete\(tenant\.toLowerCase\(\)\);/.test(code), "read only while the pass or the look at held coins is on");
     assert.ok(/if \(held === null \|\| classHeld === null\) return null;/.test(code), "either read failing is no reading");
   });
 

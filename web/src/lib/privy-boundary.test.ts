@@ -59,6 +59,8 @@ function sources(roots: string[]): string[] {
 }
 
 const ALL = () => sources(["web/src", "worker/src", "packages/core/src", "services/brain", "mobile/src"]);
+/** What the web app runs: neither its tests nor their stand-ins. */
+const WEB = () => sources(["web/src"]).filter((f) => !/\.test\.tsx?$|\/(test|stand-in)-?[^/]*$/.test(f));
 
 describe("privy smart wallets are absent, not merely unused", () => {
   it("nothing imports the smart-wallets subpath or its hooks", () => {
@@ -196,22 +198,31 @@ describe("the beta flag is separate from the credentials", () => {
     assert.match(src, /return BETA && /, "both the switch AND a well-formed id");
   });
 
-  it("the provider and the button ask the same question", () => {
-    // If they ever disagreed, the button renders, calls usePrivy(), and throws
-    // because no provider is above it.
-    assert.match(codeOf("web/src/terminal/Providers.tsx"), /privyEnabled()/);
-    assert.match(codeOf("web/src/terminal/HostedControls.tsx"), /PRIVY_BETA = privyEnabled()/);
+  it("the provider and every page that signs somebody in ask the same question", () => {
+    // If they ever disagreed, the boards would stand there with no service
+    // behind them, and never become ready.
+    assert.match(codeOf("web/src/terminal/Providers.tsx"), /if \(!privyEnabled\(\)\) return /);
+    assert.match(codeOf("web/src/terminal/HostedControls.tsx"), /PRIVY_BETA = privyEnabled\(\);/);
+    const pages = WEB().filter((f) => / = usePrivySignIn\(\{ /.test(codeOf(f)));
+    for (const page of ["first/connect.tsx", "money/sign-in.tsx", "money/huts/sign-in.tsx", "outside/SignIn.tsx"]) assert.ok(pages.includes(`web/src/world/places/${page}`), page);
+    for (const f of pages) assert.match(codeOf(f), /privyEnabled\(\) \? </, f);
   });
 });
 
 describe("the client picks the embedded wallet deliberately", () => {
-  it("it never indexes into useWallets()", () => {
-    const src = codeOf("web/src/terminal/PrivySignIn.tsx");
-    assert.match(src, /getEmbeddedConnectedWallet\(/);
-    assert.ok(
-      !/wallets\[0\]/.test(src),
-      "with the wallet login enabled, index zero can be the user's MetaMask — signing with it makes THEIR address the tenant",
-    );
+  it("nobody indexes into useWallets(): whoever takes a wallet out of that list asks for the embedded one", () => {
+    const users = WEB().filter((f) => /[{,]\s*wallets\b[^}]*\} = useWallets\(\)/.test(codeOf(f)));
+    for (const f of ["web/src/world/logic/usePrivySignIn.ts", "web/src/terminal/usePrivyOwner.ts"]) assert.ok(users.includes(f), f);
+    for (const f of users) {
+      const src = codeOf(f);
+      assert.ok(
+        !/wallets\[0\]/.test(src),
+        `${f}: with the wallet login enabled, index zero can be the user's MetaMask — signing with it makes THEIR address the tenant`,
+      );
+      // Solana's list is another one: it is matched to the login's own wallets, and two of them are never guessed between.
+      if (src.includes('from "@privy-io/react-auth/solana"')) assert.match(src, /matches\.length === 1 \?/, f);
+      else assert.match(src, /getEmbeddedConnectedWallet\(/, f);
+    }
   });
 
   it("X is the primary login method and the config uses the v3 shape", () => {

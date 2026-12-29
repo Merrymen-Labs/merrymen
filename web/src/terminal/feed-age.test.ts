@@ -18,24 +18,22 @@
  * formatter, `ageOf`, which normalises units. Two rails, one fact, one of them
  * guessing.
  *
- * WHY THERE WAS NO TEST. `whenOf` was private to `wire.tsx`, and the runner
- * globs `*.test.ts` — there is not one `.test.tsx` in this repo — so nothing in
- * that file was reachable from a test at all. `format.test.ts` exercises
- * `elapsed` only with hand-built millisecond literals (`now - 59_000`), which
- * can never catch a caller passing the wrong unit, and pins `ageOf`, the
- * function that was already correct. The fix moved `whenOf` into `clock.ts`;
- * this file is what that move was for.
+ * WHY THERE WAS NO TEST. The formatter was private to a component, and the
+ * tests of the clock exercised it only with hand-built millisecond literals
+ * (`now - 59_000`), which can never catch a caller passing the wrong unit.
  *
  * EVERY CASE BELOW STARTS FROM A REAL `Thesis.at` IN PUBLISHER UNITS and goes
- * through `beatsOf`, because the defect lived in the conversion between them and
- * a test built on literals would have reproduced the blind spot it exists to
- * close.
+ * through `beatsOf` into the row that the page draws (`readNews`), because the
+ * defect lived in the conversion between them and a test built on literals would
+ * have reproduced the blind spot it exists to close. The two drawn pages are
+ * read side by side in world/places/agents/arrivals.test.ts.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { readNews, type NewsRow } from "@/world/logic/news-rows";
+import { agoWords } from "@/world/logic/when";
 import { beatsOf, lanesOf } from "./beat";
-import { whenOf } from "./clock";
 import { ageOf, type LiveAgent, type Thesis } from "./live";
 
 /** A published row, exactly as `/api/theses` serves one. */
@@ -72,27 +70,27 @@ const agent = (over: Partial<LiveAgent> = {}): LiveAgent =>
 const NOW_MS = Date.UTC(2026, 8, 13, 12, 0, 0);
 const NOW_SEC = Math.floor(NOW_MS / 1000);
 
-describe("the feed rail and the agent screen agree about one row's age", () => {
+/** How long ago, as the row of the news says it. */
+const saidIn = (row: Thesis): string => {
+  const beats = beatsOf([row], [agent()]);
+  const [one] = readNews({ beats, replies: new Map(), likes: null, tokens: [], read: "ok", tradesComplete: true, show: "everything", order: "newest", nowMs: NOW_MS }).rows;
+  assert.ok(one);
+  return (one as NewsRow).when;
+};
+
+describe("the news and the agent's own page agree about one row's age", () => {
   it("A TWO-MINUTE-OLD TRADE READS AS TWO MINUTES, not as fifty-six years", () => {
-    const [beat] = beatsOf([t({ at: NOW_SEC - 120 })], [agent()]);
-    assert.ok(beat);
-    assert.equal(whenOf(beat.atMs, NOW_MS), "2m");
+    assert.equal(saidIn(t({ at: NOW_SEC - 120 })), "2 min ago");
   });
 
-  it("AND THE TWO SCREENS DO NOT DISAGREE ABOUT IT — the reporter's sentence, as an assertion", () => {
+  it("AND THE TWO PAGES DO NOT DISAGREE ABOUT IT — the reporter's sentence, as an assertion", () => {
     // Pinned as a RELATIONSHIP rather than as two separate expected strings, so
     // a future divergence fails whichever side drifts. That is the property the
     // owner actually observed: not "the number is wrong" but "these two screens
     // tell me different things about the same trade."
     for (const agoSec of [30, 120, 3 * 3600, 5 * 86_400]) {
       const row = t({ at: NOW_SEC - agoSec });
-      const [beat] = beatsOf([row], [agent()]);
-      assert.ok(beat);
-      const rail = whenOf(beat.atMs, NOW_MS);
-      const screen = ageOf(row, NOW_MS);
-      // Under a minute too: the rail said "now" there until the feed began
-      // reading every ten seconds, and now both print the seconds.
-      assert.equal(rail, screen, `${agoSec}s ago`);
+      assert.equal(saidIn(row), agoWords(row.at! * 1000, NOW_MS), `${agoSec}s ago`);
     }
   });
 

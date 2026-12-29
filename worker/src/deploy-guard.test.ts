@@ -151,10 +151,25 @@ describe("--phase=start", () => {
       for (const role of ["start:evil", "dev:worker", "start:web ", "", "$(id)"]) {
         const r = await start(role, env);
         assert.equal(r.code, EX_USAGE, role);
-        assert.deepEqual(r.err, ["[deploy-guard] refused: --role is not one of: start:web start:orchestrator start:recovery-replies start:solana"]);
+        assert.deepEqual(r.err, ["[deploy-guard] refused: --role is not one of: start:web start:orchestrator start:recovery-replies start:solana start:finder"]);
         assert.deepEqual(r.out, []);
       }
     }
+  });
+});
+
+describe("the coin finder's role", () => {
+  const finder = { ...RAILWAY, RAILWAY_SERVICE_ID: OTHER_SERVICE, MERRYMEN_FLEET_SERVICE_ID: SERVICE, DATABASE_URL: "postgres://fixture.invalid/finder", MERRYMEN_IMAGE: DEPLOY_GUARD_IMAGE };
+  for (const [name, env, refusal] of [
+    ["its own service and the shared database", finder, null],
+    ["the RH fleet service", { ...finder, MERRYMEN_FLEET_SERVICE_ID: OTHER_SERVICE }, /cannot replace the RH fleet service/],
+    ["missing shared database", without(finder, "DATABASE_URL"), /DATABASE_URL is not set/],
+    ["wrong image", { ...finder, MERRYMEN_IMAGE: "old-image" }, /MERRYMEN_IMAGE is not/],
+  ] as const) it(name, async () => {
+    const start = await runDeployGuard(["--phase=start", "--role=start:finder"], env), pre = await runDeployGuard(["--phase=predeploy"], { ...env, MERRYMEN_START: "start:finder", RAILWAY_GIT_BRANCH: "main", RAILWAY_GIT_COMMIT_SHA: SHA });
+    assert.deepEqual([start.code, pre.code, start.err.length], refusal ? [EX_CONFIG, EX_CONFIG, 1] : [0, 0, 0]);
+    if (refusal) assert.match(start.err[0]!, refusal);
+    assert.deepEqual(start.err, pre.err);
   });
 });
 
@@ -268,7 +283,7 @@ describe("--phase=predeploy", () => {
         const r = await predeploy({ ...PROD, ...FLEET, MERRYMEN_START: role }, noFetch);
         assert.equal(r.code, EX_CONFIG, JSON.stringify(role));
         assert.deepEqual(r.out, []);
-        assert.deepEqual(r.err, ["[deploy-guard] refused: MERRYMEN_START is not one of: start:web start:orchestrator start:recovery-replies start:solana (unset means start:web) — the start script would refuse it once this deploy had replaced the live one"]);
+        assert.deepEqual(r.err, ["[deploy-guard] refused: MERRYMEN_START is not one of: start:web start:orchestrator start:recovery-replies start:solana start:finder (unset means start:web) — the start script would refuse it once this deploy had replaced the live one"]);
       }
     });
 

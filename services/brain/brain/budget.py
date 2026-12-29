@@ -22,12 +22,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from .schemas import Cost, ModelUse, Tier
+
+log = logging.getLogger(__name__)
 
 
 class BudgetExceeded(RuntimeError):
@@ -70,21 +74,56 @@ TIERS: dict[Tier, TierLimits] = {
     "desk": TierLimits(max_calls=2, max_tokens=12_000, max_seconds=20.0),
 }
 
-#: USD per 1M tokens, by model. Unknown models price at 0 and SAY SO in the
-#: report rather than silently reporting a free run.
+#: USD per 1M tokens, in and out, by model: the public list of the house's host
+#: (https://console.groq.com/docs/models) as it read on 25 December 2026. Input
+#: the host has seen before is charged at half there, so a sum made from here is
+#: at most too high. The worker keeps the same list for its own questions
+#: (worker/src/model-prices.ts), and its test compares the two.
 PRICES: dict[str, tuple[float, float]] = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+    "qwen/qwen3.8-27b": (0.80, 4.00),
+    # No longer on that list; the last price each of them had there.
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),
-    "openai/gpt-oss-120b": (0.15, 0.75),
-    "openai/gpt-oss-20b": (0.10, 0.50),
     "moonshotai/kimi-k2-instruct-0905": (1.00, 3.00),
     "qwen/qwen3-32b": (0.29, 0.59),
 }
 
 
-def price_of(model: str, tokens_in: int, tokens_out: int) -> float:
-    rate = PRICES.get(model)
+@lru_cache(maxsize=4)
+def _own_prices(raw: str) -> dict[str, tuple[float, float]]:
+    """
+    WHAT ANOTHER HOST ASKS FOR THE SAME MODEL: `BRAIN_MODEL_PRICES`, a list with
+    commas of `model=in/out`, or of `provider:model=in/out` for one host alone
+    (`second:openai/gpt-oss-120b=0.04/0.19`). An entry nobody can read is said
+    and left out.
+    """
+    own: dict[str, tuple[float, float]] = {}
+    for entry in filter(None, (e.strip() for e in raw.split(","))):
+        name, _, price = entry.rpartition("=")
+        try:
+            tin, tout = (float(p) for p in price.split("/"))
+            if not name.strip() or not (0 <= tin < 1000 and 0 <= tout < 1000):
+                raise ValueError(entry)
+        except ValueError:
+            log.warning("prices: %r in BRAIN_MODEL_PRICES is not model=in/out", entry[:80])
+            continue
+        own[name.strip()] = (tin, tout)
+    return own
+
+
+@lru_cache(maxsize=64)
+def _say_unpriced(provider: str, model: str) -> None:
+    """Once for each model: a sum with a call in it that counts as nothing reads too low."""
+    log.warning("prices: none is known for %s at %s, so its calls count as nothing; set BRAIN_MODEL_PRICES", model, provider)
+
+
+def price_of(model: str, tokens_in: int, tokens_out: int, provider: str = "") -> float:
+    own = _own_prices(os.getenv("BRAIN_MODEL_PRICES", ""))
+    rate = own.get(f"{provider}:{model}") or own.get(model) or PRICES.get(model)
     if rate is None:
+        _say_unpriced(provider, model)
         return 0.0
     return (tokens_in / 1_000_000) * rate[0] + (tokens_out / 1_000_000) * rate[1]
 
@@ -112,6 +151,14 @@ class RunBudget:
     #: Per-node call counts, so an ablation can say WHERE the tokens went.
     by_node: dict[str, int] = field(default_factory=dict)
     by_node_tokens: dict[str, int] = field(default_factory=dict)
+
+    @classmethod
+    def spent(cls, run_id: str, agent_id: str, tier: Tier, cost: Cost, started_at: float) -> RunBudget:
+        """A run that is over, as its own answer says what it cost."""
+        return cls(
+            run_id, agent_id, tier, TIERS[tier], started_at,
+            model_calls=cost.model_calls, tokens_in=cost.tokens_in, tokens_out=cost.tokens_out, usd=cost.usd,
+        )
 
     @property
     def elapsed(self) -> float:
@@ -154,7 +201,7 @@ class RunBudget:
         self.model_calls += 1
         self.tokens_in += tin
         self.tokens_out += tout
-        self.usd += price_of(model, tin, tout)
+        self.usd += price_of(model, tin, tout, provider)
         self.models.append(ModelUse(node=node, provider=provider, model=model))
         self.by_node[node] = self.by_node.get(node, 0) + 1
         self.by_node_tokens[node] = self.by_node_tokens.get(node, 0) + tin + tout
@@ -225,6 +272,11 @@ class DeskSlots:
         self.in_flight = max(0, self.in_flight - 1)
 
 
+#: The usage log is kept in two pieces of this size at most, the older one as
+#: `….1`: a file that only grows ends as a full disk.
+USAGE_LOG_MAX_BYTES = 10_000_000
+
+
 def usage_log_path() -> Path:
     return Path(os.getenv("BRAIN_USAGE_LOG", "brain-usage.jsonl"))
 
@@ -255,6 +307,8 @@ def persist_usage(budget: RunBudget, outcome: str, detail: str = "") -> None:
     try:
         path = usage_log_path()
         path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > USAGE_LOG_MAX_BYTES:
+            path.replace(path.with_name(f"{path.name}.1"))
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
     except OSError:

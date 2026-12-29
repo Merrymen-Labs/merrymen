@@ -31,12 +31,11 @@
  *   un-verify the handle, exactly as /api/holder records `at` and never
  *   re-checks a balance. What was true when we looked is what we recorded.
  */
-import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
 import { getSettingsStore } from "@merrymen/settings-store";
 import { consumeChallengeNonce, issueChallengeNonce, requestOrigin, tenantOf } from "@/lib/auth";
 import { normaliseXHandle } from "@/lib/x-handle";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,20 +91,20 @@ export async function GET(req: Request) {
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
   if (!tenant) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: isHostedMode() ? "not signed in" : "self-hosted: set xHandle in settings instead" },
       { status: isHostedMode() ? 401 : 400 },
     );
   }
   const handle = normaliseXHandle(new URL(req.url).searchParams.get("handle"));
   if (!handle) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "x handle: letters, numbers and underscores, up to 15 characters" },
       { status: 400 },
     );
   }
   const nonce = issueChallengeNonce(requestOrigin(req));
-  return NextResponse.json({ handle, nonce, message: xProofMessage(nonce) });
+  return ownAnswer({ handle, nonce, message: xProofMessage(nonce) });
 }
 
 interface Syndicated {
@@ -119,27 +118,27 @@ export async function POST(req: Request) {
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
   if (!tenant) {
-    return NextResponse.json({ error: "not signed in" }, { status: isHostedMode() ? 401 : 400 });
+    return ownAnswer({ error: "not signed in" }, { status: isHostedMode() ? 401 : 400 });
   }
 
   let body: { handle?: string; nonce?: string; tweet?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "bad request body" }, { status: 400 });
+    return ownAnswer({ error: "bad request body" }, { status: 400 });
   }
 
   const handle = normaliseXHandle(body.handle);
   const nonce = typeof body.nonce === "string" ? body.nonce.trim() : "";
   const tweetId = typeof body.tweet === "string" ? tweetIdFrom(body.tweet) : null;
-  if (!handle) return NextResponse.json({ error: "that is not an x handle" }, { status: 400 });
+  if (!handle) return ownAnswer({ error: "that is not an x handle" }, { status: 400 });
   if (!tweetId) {
-    return NextResponse.json({ error: "paste the link to your post, or its id" }, { status: 400 });
+    return ownAnswer({ error: "paste the link to your post, or its id" }, { status: 400 });
   }
   // SPENT BEFORE THE FETCH, so one nonce cannot be replayed against a race.
   const gate = await consumeChallengeNonce(nonce, requestOrigin(req));
   if (!gate.ok) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "that code has expired or was already used — start again" },
       { status: 401 },
     );
@@ -154,7 +153,7 @@ export async function POST(req: Request) {
     if (!res.ok) {
       // A MISSING POST IS NOT A FAILED PROOF WE CAN ATTRIBUTE. It is deleted,
       // protected, or we are being refused — and we cannot tell which.
-      return NextResponse.json(
+      return ownAnswer(
         {
           error:
             "we couldn't read that post. It may be deleted, or from a protected account, " +
@@ -165,7 +164,7 @@ export async function POST(req: Request) {
     }
     post = (await res.json()) as Syndicated;
   } catch {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "we couldn't reach X to check that post. Try again shortly — this one is ours." },
       { status: 503 },
     );
@@ -175,13 +174,13 @@ export async function POST(req: Request) {
   const text = typeof post.text === "string" ? post.text : "";
 
   if (!author || author.toLowerCase() !== handle.toLowerCase()) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: `that post is by @${author ?? "someone else"}, not @${handle}` },
       { status: 400 },
     );
   }
   if (!nonce || !text.includes(nonce)) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "that post doesn't contain your code — post the exact message shown" },
       { status: 400 },
     );
@@ -194,7 +193,7 @@ export async function POST(req: Request) {
     xHandle: handle,
     xProof: { handle, at: Date.now() },
   });
-  return NextResponse.json({ ok: true, handle });
+  return ownAnswer({ ok: true, handle });
 }
 
 /** DELETE — unlink. Drops the proof AND the handle it vouched for. */
@@ -202,12 +201,12 @@ export async function DELETE(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
-  if (!tenant) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!tenant) return ownAnswer({ error: "not signed in" }, { status: 401 });
   const store = getSettingsStore("spot");
   const stored = (await store.get(tenant)) ?? {};
   const { xProof: _gone, ...rest } = stored;
   await store.put(tenant, { ...rest, xHandle: undefined });
-  return NextResponse.json({ ok: true });
+  return ownAnswer({ ok: true });
 }
 
 /** PATCH — what is proven for this account right now. */
@@ -215,9 +214,9 @@ export async function PATCH(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
-  if (!tenant) return NextResponse.json({ handle: null, at: null });
+  if (!tenant) return ownAnswer({ handle: null, at: null });
   const stored = (await getSettingsStore("spot").get(tenant)) ?? {};
   const proof = stored.xProof;
   const handle = normaliseXHandle(proof?.handle ?? null);
-  return NextResponse.json({ handle, at: handle ? (proof?.at ?? null) : null });
+  return ownAnswer({ handle, at: handle ? (proof?.at ?? null) : null });
 }

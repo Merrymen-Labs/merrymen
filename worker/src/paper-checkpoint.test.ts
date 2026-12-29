@@ -235,8 +235,9 @@ test("the upgrade path reads a paper raw balance as the split-invariant shares i
     await shared!.prepare(`INSERT INTO positions VALUES('a','NVDA',?,'2000000000000000000','2000000000000000000',110)`).run('0x'+'1'.repeat(40));
     assert.match(await restorePaperCheckpoint(fresh!,shared!,'a'),/restored/);
     const book = await fresh!.prepare('SELECT shares FROM paper_book').get() as {shares:string};
-    const held = (JSON.parse(book.shares) as Record<string,{shares:number}>).NVDA!.shares;
+    const { shares: held, unit } = (JSON.parse(book.shares) as Record<string,{shares:number;unit?:number}>).NVDA!;
     assert.ok(Math.abs(held-2)<1e-9, `expected the 2 split-invariant shares the book held, got ${held}`);
+    assert.equal(unit, 2, "and the multiplier they are counted at, or a later split would read as a gain");
   } finally {raws.forEach(r=>r.close());}
 });
 

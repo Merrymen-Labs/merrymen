@@ -27,6 +27,7 @@ from . import desk
 from .budget import AgentConcurrency, DeskSlots, desk_concurrency_from_env, persist_usage, RunBudget, TIERS
 from .credential import CredentialRefused, resolve as resolve_credential
 from .graph import BrainGraph
+from .hosts import HostState
 from .llm import Llm, LlmConfig
 from .schemas import (
     AnalyzeRequest,
@@ -76,6 +77,16 @@ def _graph() -> BrainGraph:
     return _graph_cache
 
 
+def _model_host() -> dict:
+    """
+    WHICH MODEL HOST ANSWERS, and what is wrong with the first one, in the words
+    of the fleet's heartbeat. In the envelope of every decision, beside the
+    decision and not in it: a worker that does not know the key reads past it.
+    """
+    state = getattr(_llm_cache, "host", None) or HostState()
+    return {"in_use": state.in_use, "trouble": state.trouble}
+
+
 def _credential_state() -> tuple[bool, str | None]:
     """Whether a usable credential is configured, for /health. Never the key itself."""
     try:
@@ -118,6 +129,7 @@ async def health() -> dict:
         "key": key_note if key_ok else None,
         "key_problem": None if key_ok else key_note,
         "token_configured": token_ok,
+        "model_host": _model_host(),
         "deep_model": os.getenv("BRAIN_DEEP_MODEL", "openai/gpt-oss-120b"),
         "quick_model": os.getenv("BRAIN_QUICK_MODEL", "openai/gpt-oss-20b"),
         "tiers": {k: vars(v) for k, v in TIERS.items()},
@@ -182,6 +194,7 @@ async def decide(req: DecideRequest, authorization: str | None = Header(default=
                     detail=str(e),
                     cost={"model_calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0},
                 ).model_dump(),
+                "model_host": {"in_use": "none", "trouble": "key"},
             },
         )
 
@@ -190,21 +203,24 @@ async def decide(req: DecideRequest, authorization: str | None = Header(default=
         result = await graph.run(req)
 
     elapsed = round(time.monotonic() - started, 3)
+    # EVERY RUN, WITH WHAT IT SPENT: one that ended in a refusal has often paid
+    # for most of its calls.
+    refused = result if isinstance(result, Refusal) else None
+    persist_usage(
+        RunBudget.spent(req.run_id, req.agent_id, req.tier, result.cost, started),
+        outcome=f"refused:{refused.reason}" if refused else "decision",
+        detail=refused.detail if refused else "",
+    )
     if isinstance(result, Refusal):
-        persist_usage(
-            RunBudget(req.run_id, req.agent_id, req.tier, TIERS[req.tier]),
-            outcome=f"refused:{result.reason}",
-            detail=result.detail,
-        )
         return JSONResponse(
             status_code=200,
-            content={"ok": False, "refusal": result.model_dump(), "seconds": elapsed},
+            content={"ok": False, "refusal": result.model_dump(), "seconds": elapsed, "model_host": _model_host()},
         )
 
     assert isinstance(result, BrainDecision)
     return JSONResponse(
         status_code=200,
-        content={"ok": True, "decision": result.model_dump(), "seconds": elapsed},
+        content={"ok": True, "decision": result.model_dump(), "seconds": elapsed, "model_host": _model_host()},
     )
 
 

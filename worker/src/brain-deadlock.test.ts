@@ -167,7 +167,7 @@ describe("Brain can tell a winner from a loser", () => {
     // runs earlier compiles cleanly and throws at runtime.
     const read = INDEX.indexOf("const basisBySymbol = new Map<string, bigint | null>()");
     const background = INDEX.indexOf("trenchBrain.launch(trenchContext, inputs");
-    const brain = INDEX.indexOf("const outcome: ShadowOutcome = fastTrencher");
+    const brain = INDEX.indexOf("const answered: { value: ShadowOutcome } | null = fastTrencher");
     assert.ok(read > 0 && background > 0 && brain > 0, "both Brain paths must exist");
     assert.ok(read < background && read < brain, "the basis must be built before either Brain path");
   });

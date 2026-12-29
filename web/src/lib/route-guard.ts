@@ -1,13 +1,15 @@
 /**
  * WHAT EVERY API ROUTE SHARES BEFORE IT DOES ANYTHING ITS OWN.
  *
- * Four small things, in one neutral module so no route has to import another
+ * Five small things, in one neutral module so no route has to import another
  * route's library to get them (a route file exports only its handlers, and
  * the perps branch kept two of these in its custody module, which every route
  * that wanted a header would then have dragged in):
  *
  * - NO_STORE_HEADERS: per-user answers are never stored by anything between
  *   the server and the owner.
+ * - ownAnswer: the way a route about one person answers, refusals included, so
+ *   that no branch of it can leave those headers out.
  * - perRouteLimiter: a rolling-minute budget per caller, for a route whose
  *   every call is expensive.
  * - walletNotSupported: the refusal every route that is not wallet-aware gives
@@ -24,6 +26,16 @@ import { readWalletParam, WALLET_PARAM } from "./wallet-param";
 export const NO_STORE_HEADERS = Object.freeze({ "Cache-Control": "private, no-store" });
 
 /**
+ * WHAT IS SAID TO ONE PERSON IS KEPT BY NOBODY: JSON with NO_STORE_HEADERS,
+ * whatever it says. What signed-out visitors get from such a route is theirs
+ * too: the same address answers the owner a moment later, and a kept "sign in"
+ * would be shown to somebody who has.
+ */
+export function ownAnswer(body: unknown, init: { status?: number; headers?: Readonly<Record<string, string>> } = {}): NextResponse {
+  return NextResponse.json(body, { ...init, headers: { ...init.headers, ...NO_STORE_HEADERS } });
+}
+
+/**
  * A rolling-minute budget per caller (the tenant hosted, the install
  * self-hosted). In memory and per process ON PURPOSE: it exists to keep one
  * signed-in tab from turning an expensive route into a loop, not to be a
@@ -32,6 +44,7 @@ export const NO_STORE_HEADERS = Object.freeze({ "Cache-Control": "private, no-st
  */
 export function perRouteLimiter(perMinute: number, now: () => number = Date.now) {
   const seen = new Map<string, number[]>();
+  let sweptAt = 0;
   return (key: string): { ok: true } | { ok: false; retryAfterSec: number } => {
     const t = now();
     const log = (seen.get(key) ?? []).filter((x) => x > t - 60_000);
@@ -41,8 +54,11 @@ export function perRouteLimiter(perMinute: number, now: () => number = Date.now)
     }
     log.push(t);
     seen.set(key, log);
-    // Bounded: a caller that went away is forgotten on its next miss or never.
-    if (seen.size > 10_000) {
+    // Bounded: callers that went away are let go of together, a few times a
+    // minute at most. Looking through ten thousand of them on every request
+    // would be the dearest part of it.
+    if (seen.size > 10_000 && t - sweptAt >= 15_000) {
+      sweptAt = t;
       for (const [k, v] of seen) if (!v.some((x) => x > t - 60_000)) seen.delete(k);
     }
     return { ok: true };

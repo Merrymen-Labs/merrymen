@@ -2,59 +2,40 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Logo } from "./Logo";
-import { Icon } from "./Icon";
+import { useEffect, useRef } from "react";
+import { Art } from "./world/Art";
 
-const links = [
-  ["/#features", "Features"], ["/memescope", "Markets"], ["/dashboard", "Agents"],
-  ["/watch", "Activity"], ["/claude", "Claude"], ["/grok", "Grok"], ["/api", "Developers"], ["/docs", "Docs"],
-  ["https://app.merrymen.dev/perps/join", "Pilot access"],
+const APP = "https://app.merrymen.dev";
+
+/** Beside each other on a wide window. The map holds these and all the others, and opens without any script. */
+const LINKS = [["/#features", "How it works"], ["/docs", "Docs"], ["/api", "Build"], ["/claude", "Claude"], ["/grok", "Grok"]] as const;
+const MAP: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
+  ["Look", [[`${APP}/home`, "Look around"], [`${APP}/leaderboard`, "The ranking"], [`${APP}/groupchat`, "At the fire"], ["/watch", "Watch the trades"], ["/dashboard", "What one of them holds"], ["/memescope", "New coins"]]],
+  ["Learn", [["/#features", "How it works"], ["/#safety", "Limits and the Stop rope"], ["/#cost", "What can go wrong"], [`${APP}/create#ask`, "Ask anything"], ["/docs", "Docs"], ["/app", "On your phone"], ["/#telegram", "Telegram"], ["/#install", "Run it yourself"]]],
+  ["Build", [["/api", "The API"], ["/claude", "In Claude"], ["/grok", "In Grok"], [`${APP}/perps/join`, "Perps, by invitation"]]],
+  ["The house", [["/token", "$MERRYMEN"], ["/governance", "Governance"], ["/pqc", "Quantum computers"], ["/terms", "Terms"], ["/privacy", "Privacy"]]],
 ];
-function ThemeToggle() {
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
-  }, []);
-  const next = theme === "dark" ? "light" : "dark";
-  return (
-    <button
-      type="button"
-      className="theme-toggle"
-      aria-pressed={theme === "dark"}
-      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      onClick={() => {
-        document.documentElement.dataset.theme = next;
-        try { localStorage.setItem("merrymen-theme", next); } catch { /* private browsing */ }
-        setTheme(next);
-      }}
-    >
-      {theme === "dark" ? "Light" : "Dark"}
-    </button>
-  );
-}
 
 export function Nav() {
-  const [open, setOpen] = useState(false);
-  const pathname = usePathname();
-  const toggle = useRef<HTMLButtonElement>(null);
+  const pathname = usePathname(), box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (box.current) box.current.open = false; }, [pathname]);
   useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
+    const shut = (back: boolean) => { const b = box.current; if (!b?.open) return; b.open = false; if (back) b.querySelector("summary")?.focus(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") shut(true); }, press = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) shut(false); };
+    document.addEventListener("keydown", key); document.addEventListener("pointerdown", press);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("pointerdown", press); };
+  }, []);
+  const here = (href: string) => (pathname === href ? ("page" as const) : undefined);
   return <header className="nav">
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <div className="wrap nav-inner">
-      <Link href="/" className="brand" aria-label="Merrymen home" onClick={() => setOpen(false)}><Logo size={25} /><span>merrymen</span></Link>
-      <nav className="nav-links" aria-label="Main navigation">
-        {links.map(([href, title]) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{title}</Link>)}
+    <Link href="/" className="nav-mark" aria-label="Merrymen home"><Art name="mark" size={23} /><b>merrymen</b></Link>
+    <nav className="nav-links" aria-label="Main navigation">{LINKS.map(([href, title]) => <Link key={href} href={href} aria-current={here(href)}>{title}</Link>)}</nav>
+    <a className="board board-s nav-go" href={`${APP}/create`}>Meet yours</a>
+    <details ref={box} className="map">
+      <summary aria-label="Map of all pages"><Art name="map" size={36} /><span>Map</span></summary>
+      <nav className="map-in" aria-label="All pages" onClick={(e) => { if ((e.target as HTMLElement).closest("a") && box.current) box.current.open = false; }}>
+        {MAP.map(([title, links]) => <div key={title}><p className="map-t">{title}</p><ul>{links.map(([href, name]) => <li key={href + name}><Link href={href} aria-current={here(href)}>{name}</Link></li>)}</ul></div>)}
       </nav>
-      <div className="nav-right"><ThemeToggle /><a href="https://app.merrymen.dev" className="btn btn-primary">Open app <Icon name="arrow" size={16} /></a><button ref={toggle} className="nav-menu-toggle" aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>{open ? "✕" : <span aria-hidden>☰</span>}</button></div>
-    </div>
-    <nav className="mobile-navigation" id="mobile-navigation" aria-label="Mobile navigation" hidden={!open}>
-      {[...links, ["/app", "On your phone"], ["/token", "$MERRYMEN"], ["/#telegram", "Telegram"]].map(([href, title]) => <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={pathname === href ? "page" : undefined}>{title}<span aria-hidden>↗</span></Link>)}
-    </nav>
+    </details>
   </header>;
 }

@@ -95,7 +95,7 @@ export function createPartnerService(deps: {
       // A navigation link, never a bearer capability or partner enrollment.
       // The browser authenticates its own Privy-bound owner before granting.
       return {status: 200, body: {id, wallet: "perps", mode: "paper", review_url: `${partnerAppOrigin()}/perps`,
-        authorization: "owner_review_required", message: "Open the Perps desk as the connected owner. Review and sign there; this link grants no permission and cannot enroll a wallet."}};
+        authorization: "owner_review_required", message: "Open the Perps page as the connected owner. Review and sign there; this link grants no permission and cannot enroll a wallet."}};
     }
     if ((resource === "challenge" || resource === "activate") && method === "POST") {
       requirePartnerScope(partner, "write:agents");

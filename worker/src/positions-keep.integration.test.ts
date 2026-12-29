@@ -21,6 +21,7 @@ process.env.MERRYMEN_HOME = HOME;
 
 const { DatabaseSync } = await import("node:sqlite");
 const { closeStoreForTest, initStore, setPositions } = await import("./store");
+const { written } = await import("./ledger-news");
 
 const A = "0x8e93ba0000000000000000000000000000000001";
 const B = "0x8e93ba0000000000000000000000000000000002";
@@ -77,6 +78,21 @@ describe("setPositions keeps the rows of what could not be read", () => {
     assert.equal(gato.value_usdg, 25);
     assert.equal(gato.updated_at, 1000, "its age is the truth about how old it is");
     assert.equal(rows.find((r) => r.symbol === "AAPL")!.value_usdg, 12, "a read holding is replaced as before");
+  });
+
+  it("THE SUPERVISOR HEARS OF A HOLDING THAT CAME, CHANGED OR WENT, and of a new price alone nothing: this runs every tick", async () => {
+    let said = 0;
+    written.listener = () => { said++; };
+    const C = "0x8e93ba0000000000000000000000000000000003";
+    const heard = async (...args: Parameters<typeof setPositions>) => { said = 0; await setPositions(...args); return said; };
+    try {
+      assert.equal(await heard(C, [row("AAPL", 10)]), 1);
+      assert.equal(await heard(C, [row("AAPL", 12)]), 0);
+      assert.equal(await heard(C, [row("AAPL", 12, 5n)]), 1);
+      assert.equal(await heard(C, [row("AAPL", 12, 9n)], ["AAPL"]), 0, "one that was not read stands as it was");
+      assert.equal(await heard(C, []), 1);
+      assert.equal(await heard(C, []), 0);
+    } finally { written.listener = null; }
   });
 
   it("with nothing kept, the prune is exactly today's: a symbol not in the list is deleted", async () => {

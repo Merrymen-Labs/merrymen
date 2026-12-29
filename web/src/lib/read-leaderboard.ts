@@ -29,11 +29,14 @@ import { readOperationCounts } from "./distinct-trades";
  * same reason: it is what makes the caller cacheable.
  */
 import { sameBookAsLatest } from "@merrymen/core";
-import { withReadDb } from "@/lib/ledger";
+import type { Db } from "../../../worker/src/db";
+import { withPublicReadDb } from "@/lib/ledger";
 import { getIdentityStore } from "@merrymen/identity-store";
 import type { UnrankedWhy } from "@/lib/rank-pnl";
 import { readDirectorySelection } from "./agent-directory";
-import { getSettingsStore } from "@merrymen/settings-store";
+import { lane } from "./lane";
+import { whoShows, type Shown } from "./shown-dollars";
+import { watchedDb } from "./whole-read";
 
 export interface LeaderRow {
   /** The public id. Null means no identity yet, and the row renders unlinked. */
@@ -124,56 +127,64 @@ export interface RetiredRow {
 /** Points in the sparkline. Enough to show a shape, few enough to inline. */
 const CURVE_POINTS = 40;
 
+/** Agents worked out side by side. The board is read ahead of being asked for, so it need not take every place there is. */
+const AT_ONCE = 5;
+
+type BookOf = (tenant: `0x${string}`) => Promise<{ publicBook?: boolean } | null>;
 
 export async function readLeaderboard(
-  readDb = withReadDb,
+  readDb = withPublicReadDb,
   identities = () => getIdentityStore().all(),
   nowSec = () => Math.floor(Date.now() / 1000),
-  readSettings: (tenant: `0x${string}`) => Promise<{ publicBook?: boolean } | null> = (tenant) => getSettingsStore("spot").get(tenant),
+  readSettings?: BookOf,
 ): Promise<LeaderboardRead> {
-  return readDb(async (db): Promise<LeaderboardRead> => {
-    if (!db) return { source: "none", agents: [], retired: null, retiredAgents: [] };
+  return (await readBoard(readDb, identities, nowSec, readSettings)).body;
+}
+
+/** The same board without anybody's dollars. */
+export function withoutDollars(r: LeaderboardRead): LeaderboardRead {
+  return {
+    ...r,
+    agents: r.agents.map((a) => a.performance ? { ...a, performance: { ...a.performance, publicBook: false, equityUsdg: null, pnlUsdg: null } } : a),
+    retiredAgents: r.retiredAgents.map((a) => ({ ...a, pnlUsdg: null })),
+  };
+}
+
+export interface Board extends Shown<LeaderboardRead> {
+  /** Nothing that was asked for it was refused (whole-read.ts). A board that is not whole may stand in, and is never kept. */
+  whole: boolean;
+}
+
+/** The board, and whose dollars are in it (shown-dollars.ts). */
+export async function readBoard(
+  readDb = withPublicReadDb,
+  identities = () => getIdentityStore().all(),
+  nowSec = () => Math.floor(Date.now() / 1000),
+  readSettings?: BookOf,
+): Promise<Board> {
+  const boardOf = (body: LeaderboardRead, whole: boolean, owners: `0x${string}`[] = []): Board => ({ body, owners, whole, bare: () => withoutDollars(body) });
+  const unread = () => boardOf({ source: "none", agents: [], retired: null, retiredAgents: [] }, false);
+  return readDb(async (raw): Promise<Board> => {
+    if (!raw) return unread();
+    const { db, whole } = watchedDb(raw);
 
     const selected = await readDirectorySelection(db, identities, nowSec);
-    if (!selected) return { source: "none", agents: [], retired: null, retiredAgents: [] };
+    if (!selected) return unread();
     const { rows, slugFor, tenantFor, retired, folded } = selected;
+    const inTurn = lane(AT_ONCE);
+
+    // WHO PUBLISHES THEIR DOLLARS, asked once for all of them and before any
+    // figure is read: identity or settings unavailable, no private amounts.
+    const owners = [...rows, ...folded].flatMap((r) => tenantFor.get(r.smart_account.toLowerCase()) ?? []);
+    let shows = new Set<string>();
+    if (readSettings) await Promise.all(owners.map(async (o) => { try { if ((await readSettings(o))?.publicBook === true) shows.add(o.toLowerCase()); } catch { /* private */ } }));
+    else try { shows = await whoShows(owners); } catch { /* private, every one */ }
+    const isPublic = (account: string) => { const o = tenantFor.get(account.toLowerCase()); return o !== undefined && shows.has(o.toLowerCase()); };
+
     const agents = await Promise.all(
-      rows.map(async (r): Promise<LeaderRow> => {
+      rows.map((r) => inTurn(async (): Promise<LeaderRow> => {
         const account = r.smart_account;
         const epoch = Number(r.epoch ?? 1);
-
-        let curve: number[] = [];
-        try {
-          const pts = (await db
-            .prepare(
-              `SELECT equity_usdg, mode FROM (
-                 SELECT equity_usdg, at, id, mode FROM equity
-                  WHERE LOWER(agent_id) = ? AND epoch = ? ORDER BY at DESC, id DESC LIMIT 500
-               ) ORDER BY at ASC, id ASC`,
-            )
-            .all(account.toLowerCase(), epoch)) as { equity_usdg: number; mode: string | null }[];
-          // ONE SERIES, ONE BOOK. A curve that steps from a practice book's
-          // 1,000 USDG to a funded book's real equity is published here beside
-          // a return, on a page that ranks people.
-          //
-          // RAW, held marks included (held-marks.ts): the sparkline and the
-          // list drawdown below never divide a flow out, so a booking that
-          // lands late cannot move them, and a held mark is the value the
-          // book had.
-          const vals = sameBookAsLatest(pts)
-            .map((p) => Number(p.equity_usdg))
-            .filter((n) => Number.isFinite(n));
-          // Thinned to a fixed count rather than sent whole: this is a shape,
-          // not a dataset, and 200 agents × 500 points is a payload nobody
-          // reads.
-          const step = Math.max(1, Math.ceil(vals.length / CURVE_POINTS));
-          // A public shape must never expose the private book's absolute value.
-          // Scaling leaves the sparkline identical and gives it no dollar unit.
-          const baseline = vals.find((v) => v > 0);
-          curve = baseline === undefined ? [] : vals.filter((_, i) => i % step === 0).map((v) => v / baseline);
-        } catch {
-          /* no equity history yet */
-        }
 
         let filledPaper = 0;
         let landed = 0;
@@ -193,19 +204,15 @@ export async function readLeaderboard(
           /* older ledger */
         }
 
-        let publicBook = false;
-        try {
-          const tenant = tenantFor.get(account.toLowerCase());
-          publicBook = tenant !== undefined && (await readSettings(tenant))?.publicBook === true;
-        } catch {
-          /* identity/settings unavailable: no private amounts published */
-        }
-        const figures = await readBookPerformance(db, account, epoch, publicBook);
+        const figures = await readBookPerformance(db, account, epoch, isPublic(account));
         // A heartbeat is not the book evidence. Never rank a paper valuation
         // under a live heartbeat, or an idle agent's retained book as active.
         const { pnlBps, unrankedWhy } = r.mode === "live" ? figures.liveRank
           : { pnlBps: null, unrankedWhy: r.mode === "paper" ? "paper" as const : "inactive" as const };
 
+        // The line and the fall are drawn only beside a rank, and are by far
+        // the most there is to read here.
+        const curve = pnlBps == null ? [] : await curveOf(db, account, epoch);
         const maxDdBps = drawdownBps(curve);
 
         return {
@@ -224,9 +231,9 @@ export async function readLeaderboard(
           refused,
           paperFills,
           liveFills,
-          curve: pnlBps == null ? [] : curve,
+          curve,
         };
-      }),
+      })),
     );
 
     // Ranked by return, unknown last. Sorting null to zero would silently undo
@@ -238,14 +245,10 @@ export async function readLeaderboard(
       return b.pnlBps - a.pnlBps;
     });
 
-    const retiredAgents = await Promise.all(folded.map(async (r): Promise<RetiredRow> => {
+    const retiredAgents = await Promise.all(folded.map((r) => inTurn(async (): Promise<RetiredRow> => {
       const account = r.smart_account;
       const epoch = Number(r.epoch ?? 1);
-      const tenant = tenantFor.get(account.toLowerCase());
-      let publicBook = false;
-      try {
-        publicBook = tenant !== undefined && (await readSettings(tenant))?.publicBook === true;
-      } catch { /* no private amounts published */ }
+      const publicBook = isPublic(account);
       let paperFills = 0;
       let liveFills = 0;
       try {
@@ -267,7 +270,7 @@ export async function readLeaderboard(
         trades: book === "paper" ? paperFills : liveFills || paperFills,
         lastValuedAt: p?.equityAt ?? null,
       };
-    }));
+    })));
     // Highest final return first, then the ones with none, busiest first.
     retiredAgents.sort((a, b) => {
       if (a.pnlBps === null && b.pnlBps === null) return b.trades - a.trades;
@@ -276,8 +279,43 @@ export async function readLeaderboard(
       return b.pnlBps - a.pnlBps;
     });
 
-    return { source: "sqlite", agents, retired, retiredAgents };
+    return boardOf({ source: "sqlite", agents, retired, retiredAgents }, whole(), owners.filter((o) => shows.has(o.toLowerCase())));
   }, "spot");
+}
+
+/** The last day and a half of one book as a shape of at most CURVE_POINTS points, oldest first and with no dollar in it. */
+async function curveOf(db: Db, account: string, epoch: number): Promise<number[]> {
+  try {
+    const pts = (await db
+      .prepare(
+        `SELECT equity_usdg, mode FROM (
+           SELECT equity_usdg, at, id, mode FROM equity
+            WHERE LOWER(agent_id) = ? AND epoch = ? ORDER BY at DESC, id DESC LIMIT 500
+         ) ORDER BY at ASC, id ASC`,
+      )
+      .all(account.toLowerCase(), epoch)) as { equity_usdg: number; mode: string | null }[];
+    // ONE SERIES, ONE BOOK. A curve that steps from a practice book's
+    // 1,000 USDG to a funded book's real equity is published here beside
+    // a return, on a page that ranks people.
+    //
+    // RAW, held marks included (held-marks.ts): the sparkline and the
+    // list drawdown below never divide a flow out, so a booking that
+    // lands late cannot move them, and a held mark is the value the
+    // book had.
+    const vals = sameBookAsLatest(pts)
+      .map((p) => Number(p.equity_usdg))
+      .filter((n) => Number.isFinite(n));
+    // Thinned to a fixed count rather than sent whole: this is a shape,
+    // not a dataset, and 200 agents × 500 points is a payload nobody
+    // reads.
+    const step = Math.max(1, Math.ceil(vals.length / CURVE_POINTS));
+    // A public shape must never expose the private book's absolute value.
+    // Scaling leaves the sparkline identical and gives it no dollar unit.
+    const baseline = vals.find((v) => v > 0);
+    return baseline === undefined ? [] : vals.filter((_, i) => i % step === 0).map((v) => v / baseline);
+  } catch {
+    return []; // no equity history yet
+  }
 }
 
 /**

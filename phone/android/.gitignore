@@ -1,0 +1,11 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+# The upload key never comes near the repository, and neither do the pages of a try-out.
+*.jks
+*.keystore
+*.p12
+/tryout/
