@@ -136,12 +136,13 @@ import { openCommands, readCommandState, writeCommand } from "../../../../../wor
 import { isPerpExitPurpose } from "../../../../../worker/src/perps/owner-order";
 import { tenantOf } from "@/lib/auth";
 import { withReadDb } from "@/lib/ledger";
-import { hostedAgentFor, diskAgent } from "@/lib/agent-for";
+import { hostedAgentOrUnread, diskAgent } from "@/lib/agent-for";
 import { ceilingFor, orderTtlFor } from "@/lib/order-ceiling";
 import { OWNER_CHANGED, OWNER_CHANGED_LOOKUP, ownerMismatch } from "@/lib/order-owner";
 import { placeRecoveryCheckedOrder } from "@/lib/recovery-orders";
 import { PERPS_EXIT_NOT_REPORTED, perpsBookReported } from "@/lib/perps-book-reported";
 import {
+  AGENT_UNREAD,
   LEDGER_UNREADABLE,
   SPOT_WALLET_HOLDS_NO_PERPS,
   namesPerpExit,
@@ -170,7 +171,8 @@ const buying = steadyPace({ owner: 20, words: SLOW_ORDER });
 /** A count of its own, so that no number of purchases ever stands in the way of a sale; and one a second, for whoever sells coin after coin to get out. */
 const selling = steadyPace({ owner: 60, words: SLOW_ORDER });
 
-const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hostedAgentFor(req, wallet) : diskAgent(wallet));
+/** Whose account, null for nobody's, or "unread": a store that does not answer is no sign-in that ended, and nobody is told so. */
+const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hostedAgentOrUnread(req, wallet) : diskAgent(wallet));
 
 /**
  * The refusal while no Perps worker runs here (D1): `what` is what was not
@@ -265,6 +267,7 @@ export async function POST(req: Request) {
   // Self-hosted there is no auth and the localhost middleware is the perimeter.
   const agent = await agentFor(req, wallet);
   if (!agent) return ownAnswer({ error: "not signed in" }, { status: 401 });
+  if (agent === "unread") return ownAnswer({ error: AGENT_UNREAD.order }, { status: 503 });
 
   let body: OrderBody;
   try {
@@ -441,6 +444,7 @@ export async function GET(req: Request) {
   if (wallet === "perps" && !perpsWorkersRun()) return perpsStoodDown("Its orders were not read.");
   const agent = await agentFor(req, wallet);
   if (!agent) return ownAnswer({ error: "not signed in" }, { status: 401 });
+  if (agent === "unread") return ownAnswer({ error: AGENT_UNREAD.look }, { status: 503 });
   const params = new URL(req.url).searchParams;
   const id = params.get("id") ?? "";
   // FOR THE OWNER WHO CONFIRMED, like POST: the chat's lookup after a lost

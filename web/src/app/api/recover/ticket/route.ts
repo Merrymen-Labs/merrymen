@@ -29,6 +29,7 @@
 import { NextResponse } from "next/server";
 import { createPublicClient, http, recoverMessageAddress } from "viem";
 import { consumeChallengeNonce, issueChallengeNonce, requestOrigin } from "@/lib/auth";
+import { webRpcFor } from "@/lib/chain-read";
 import { deriveKernelAccountAddress } from "@/lib/derive-account";
 import { newCoinVaultOf } from "@/lib/new-coin-vault";
 import { mintTicket, recoveryChallengeMessage, TICKET_TTL_MS } from "@/lib/recovery-ticket";
@@ -152,7 +153,7 @@ export async function POST(req: Request) {
   for (const factory of [PONS_CLASS_VAULT_FACTORY_V2[chainId], PONS_CLASS_VAULT_FACTORY[chainId]]) {
     if (!factory) continue;
     try {
-      const client = createPublicClient({ chain, transport: http() });
+      const client = createPublicClient({ chain, transport: http(webRpcFor(chainId)) });
       const vault = await resolveClassVault(client, factory as `0x${string}`, smartAccount);
       if (!classVaults.some((v) => v.toLowerCase() === vault.toLowerCase())) classVaults.push(vault);
     } catch {

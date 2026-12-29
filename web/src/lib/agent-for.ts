@@ -68,6 +68,16 @@ export async function hostedAgentFor(req: Request, wallet: GrantPurpose): Promis
 }
 
 /**
+ * The same for a route that acts on the owner's word or answers their question:
+ * null is nobody signed in, or no agent. "unread" is a store that did not
+ * answer, and nobody is told then that they are not signed in. HOSTED ONLY.
+ */
+export async function hostedAgentOrUnread(req: Request, wallet: GrantPurpose): Promise<`0x${string}` | null | "unread"> {
+  const tenant = tenantOf(req);
+  return tenant ? accountOf(tenant, wallet).catch(() => "unread" as const) : null;
+}
+
+/**
  * The same for a tenant whose session was already checked, for a page that has
  * to tell "has no agent" from "could not be read": this one THROWS when the
  * store cannot be read, and null means that there is no agent.

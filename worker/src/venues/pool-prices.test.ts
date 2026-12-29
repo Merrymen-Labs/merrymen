@@ -245,6 +245,17 @@ describe("createPoolPriceReader — cache holds reads, never verdicts", () => {
     assert.ok((await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_001 })).quotes.has("CATE"));
   });
 
+  it("WETH itself, with nobody answering: refused, and no promise is left that would end the whole worker", async () => {
+    const loose: unknown[] = [], note = (e: unknown) => loose.push(e);
+    process.on("unhandledRejection", note);
+    try {
+      const { refused } = await createPoolPriceReader().read({ client: flaky, tokens: [{ ...CATE, symbol: "WETH", address: CASH.WETH as `0x${string}` }], guard: GUARD, nowSec: 1_000 });
+      assert.deepEqual(refused.map((r) => r.kind), ["stale-read"]);
+      await new Promise((r) => setTimeout(r, 2_500));
+      assert.deepEqual(loose, []);
+    } finally { process.off("unhandledRejection", note); }
+  });
+
   it("one flaky read does not yank a held position's valuation away", async () => {
     const reader = createPoolPriceReader({ ttlSec: 1 });
     await reader.read({ client, tokens: [CATE], guard: GUARD, nowSec: 1_000 });

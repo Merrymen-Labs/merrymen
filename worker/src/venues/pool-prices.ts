@@ -212,8 +212,13 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
       // ONE WETH/USDG read for the whole pass, shared by every two-hop route in
       // it (pool-price.ts, readWethLeg). Started only if something is stale.
       let wethLeg: Promise<PoolPrice | null> | undefined;
-      const sharedWethLeg = () =>
-        (wethLeg ??= readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 }));
+      const sharedWethLeg = () => {
+        if (!wethLeg) {
+          wethLeg = readWethLeg(client, { weth: CASH.WETH as `0x${string}`, cash: CASH.USDG as `0x${string}`, cashDecimals: 6 });
+          wethLeg.catch(() => {}); // WETH's own price needs no such leg: nobody waits for it then, and a promise nobody heard ends the worker
+        }
+        return wethLeg;
+      };
 
       await Promise.all(
         stale.map(async (t) => {

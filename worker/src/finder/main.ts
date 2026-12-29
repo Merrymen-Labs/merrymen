@@ -51,6 +51,8 @@ async function work(db: Db, own: Db, parts: readonly FinderPart[], line: Line, s
       throw e;
     }
   });
+  // Without this a question that rides along would wait for a bundle nobody sends, and the finder would stand still for good.
+  end.addEventListener("abort", () => line.close());
   const ctx: FinderCtx = { db, write, line, say }, notes = new Map<string, string>();
   say(`at work: ${parts.map((p) => p.name).join(", ")}`);
   const loop = async (part: FinderPart) => {

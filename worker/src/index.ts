@@ -1242,7 +1242,7 @@ async function main() {
       }
       return true;
     } catch (e) {
-      console.log(`[trench] discovery failed: ${errorText(e)}`);
+      console.log(`[trench] discovery failed: ${errorText(e).split("\n")[0]}`); // the rest is the whole request, six lines of it
       trenchNotice(current.agentId, "Autonomous discovery could not verify its pool or custody data. Retrying; no new token authorized.");
       return false;
     }
@@ -7432,6 +7432,10 @@ async function main() {
     const mode: BasisMode = paperActive() ? "paper" : "live";
     const out: OpenPosition[] = [];
     for (const t of watchTokens) {
+      // The hunt buys coins and never a stock. A stock here was bought on the
+      // owner's word, and stays until they say so: every purchase leaves an
+      // entry row, and by it the clock for new coins sold it after half an hour.
+      if (t.kind !== "memecoin") continue;
       const basis = await getBasis(active.agentId, mode, t.symbol);
       const custodyQty = autoTrenchBalances.get(t.address.toLowerCase());
       let entry = await getTrenchEntry(active.agentId, mode, t.symbol);

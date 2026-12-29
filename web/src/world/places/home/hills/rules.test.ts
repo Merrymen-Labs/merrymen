@@ -88,7 +88,7 @@ describe("what sells a coin by itself", () => {
     assert.deepEqual([TRENCHER_DEFAULTS.takeProfitBps, TRENCHER_DEFAULTS.stopLossBps, TRENCHER_DEFAULTS.maxHoldSec], [10_000, 3_500, 3 * 86_400]); assert.match(HILLS.ruleHuntSlow, /doubles.*about a third.*3 days/);
     assert.deepEqual([TRENCHER_FAST.takeProfitBps, TRENCHER_FAST.stopLossBps, TRENCHER_FAST.maxHoldSec], [2_000, 1_000, 30 * 60]); assert.match(HILLS.ruleHuntFast, /a fifth.*a tenth.*30 minutes/);
     assert.deepEqual([false, true, null].map((fast) => ruleOnce(facts({ way: "trencher", fast }))), ["huntSlow", "huntFast", "unread"]);
-    for (const w of [HILLS.ruleHuntSlow, HILLS.ruleHuntFast]) assert.match(w, /^What I bought on the hunt, .* No rule sells the rest\.$/);
+    for (const w of [HILLS.ruleHuntSlow, HILLS.ruleHuntFast]) assert.match(w, /^A coin that I buy, .* No rule sells the rest\.$/);
   });
 
   it("knows every way the worker can run, and promises nothing for one it does not", () => {

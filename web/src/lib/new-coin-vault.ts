@@ -18,7 +18,7 @@
 import { BaseError, ContractFunctionZeroDataError, createPublicClient, type Address } from "viem";
 import { grantTrencher, robinhoodChain, TRENCHER_VAULT_ABI, type StoredGrant } from "@merrymen/core";
 import { getGrantStore } from "@merrymen/grant-store";
-import { webChainRead } from "./chain-read";
+import { webChainRead, webRpcFor } from "./chain-read";
 import { LOCAL, readOwnAgent } from "./own-agent";
 import { resolveTrencherPermission, TRENCHER_FACTORY } from "./trencher-permission";
 import { budget, within } from "./within";
@@ -34,7 +34,7 @@ export async function newCoinVaultOf(
 ): Promise<Address | null> {
   // The factory and every vault it made are on the main network alone.
   if (chainId !== robinhoodChain.id) return null;
-  const client = createPublicClient({ chain: robinhoodChain, transport: webChainRead() }), left = budget(WAIT_MS);
+  const client = createPublicClient({ chain: robinhoodChain, transport: webChainRead(webRpcFor(chainId)) }), left = budget(WAIT_MS);
   const named = await within(left(ONE_MS), namedVault(account, hosted), () => null).catch(() => null);
   if (named) {
     const owner = await within(left(ONE_MS), client.readContract({ address: named, abi: TRENCHER_VAULT_ABI, functionName: "owner" }), () => null).catch((e) => (hasNone(e) ? "nobody" : null));

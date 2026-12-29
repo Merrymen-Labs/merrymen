@@ -13,8 +13,8 @@ export const HILLS = {
 
   // the rule that sells it: first what is said once for all of them, then what is said beside one
   ruleOff: "My sell rules are off now.", rulePractice: "My sell rules run on the practice money too.", ruleUnread: "I haven't read my sell rules yet.", ruleUnknown: "I can't tell from here what sells by itself.",
-  ruleHuntSlow: "What I bought on the hunt, I try to sell when it doubles, when it has lost about a third, or after 3 days. No rule sells the rest.",
-  ruleHuntFast: "What I bought on the hunt, I try to sell when it is up a fifth, when it is down a tenth, or after 30 minutes. No rule sells the rest.",
+  ruleHuntSlow: "A coin that I buy, I try to sell when it doubles, when it has lost about a third, or after 3 days. No rule sells the rest.",
+  ruleHuntFast: "A coin that I buy, I try to sell when it is up a fifth, when it is down a tenth, or after 30 minutes. No rule sells the rest.",
   ruleFall: "I try to sell all of it if it falls {fall} below cost.", ruleRise: "I try to sell all of it if it rises {rise} above cost.", ruleBoth: "I try to sell all of it {fall} below cost, or {rise} above.",
   ruleFallPast: "It is down {fall} or more, where I try to sell all of it. If it stays here, sell it yourself.", ruleRisePast: "It is up {rise} or more, where I try to sell all of it. If it stays here, sell it yourself.",
   ruleNone: "No rule sells this by itself.", ruleNoneMind: "No rule sells this by itself. I may still decide to.",

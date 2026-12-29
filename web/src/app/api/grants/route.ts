@@ -12,7 +12,7 @@
  * DELETE's kill names no wallet and stops every one.
  */
 
-import { webChainRead } from "@/lib/chain-read";
+import { webChainRead, webRpcFor } from "@/lib/chain-read";
 import { readGrantBalancesFrom, type GrantBalances } from "@/lib/grant-balances";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -1153,7 +1153,7 @@ const balancesOf = sharedAnswers<{ balances: GrantBalances; at: number }>({
     // is what told funded owners to "Add funds" whenever the node was slow. The
     // calls themselves live there too, where a test runs them against a client
     // that refuses.
-    return { at, balances: await readGrantBalancesFrom(createPublicClient({ chain: chainForId(Number(chainId)), transport: webChainRead() }), account) };
+    return { at, balances: await readGrantBalancesFrom(createPublicClient({ chain: chainForId(Number(chainId)), transport: webChainRead(webRpcFor(Number(chainId))) }), account) };
   },
   ok: ({ balances: b }) => b.ethWei !== null && b.cashUsdg !== null && b.vaultUsdg !== null,
   freshMs: 2_000,

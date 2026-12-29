@@ -49,6 +49,9 @@ export class Line {
   private room: Map<Address, number>;
   private turn: Promise<unknown> = Promise.resolve();
   private next = 0;
+  private closed = false;
+  private shut!: () => void;
+  private readonly over = new Promise<void>((r) => { this.shut = r; });
   /** Since the last look: bundles sent, refused, and answered by another address than the first. */
   count = { sent: 0, refused: 0, second: 0 };
   private readonly widest: Map<Address, number>;
@@ -72,7 +75,8 @@ export class Line {
 
   private async send(at: Address, calls: readonly Call[]): Promise<Said[]> {
     const wait = Math.max(this.next, this.held.get(at)?.until ?? 0) - Date.now();
-    if (wait > 0) await sleep(wait);
+    if (wait > 0) await Promise.race([sleep(wait), this.over]);
+    if (this.closed) throw new Refused("nothing is asked any more");
     this.count.sent++;
     let status = 0, body: unknown;
     try {
@@ -159,8 +163,15 @@ export class Line {
   /** With the next bundle that has room. An error of one question is a null, or FAILED. */
   ride(calls: Call[]): Promise<unknown[]> {
     return new Promise((done, fail) => {
-      if (this.riders.length > 20) fail(new Refused("too many questions are waiting"));
+      if (this.closed) fail(new Refused("nothing is asked any more"));
+      else if (this.riders.length > 20) fail(new Refused("too many questions are waiting"));
       else this.riders.push({ since: Date.now(), calls, done, fail });
     });
+  }
+  /** Nothing is asked any more, and who waits for a turn or to ride along hears so at once. */
+  close(): void {
+    this.closed = true;
+    this.shut();
+    for (const r of this.riders.splice(0)) r.fail(new Refused("nothing is asked any more"));
   }
 }

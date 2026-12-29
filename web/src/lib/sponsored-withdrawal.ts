@@ -26,7 +26,7 @@ import { getIdentityStore } from "@merrymen/identity-store";
 import { sweepList } from "@merrymen/recover";
 import { userOpGasConfig } from "../../../worker/src/gas";
 import { createSponsor, SponsorRefused } from "../../../worker/src/paymaster";
-import { webChainRead } from "./chain-read";
+import { webChainRead, webRpcFor } from "./chain-read";
 import { viewAccountOf } from "./derive-account";
 import { holderWalletFor } from "./holder-wallet";
 import { readLastAccount } from "./last-account";
@@ -96,7 +96,7 @@ async function arrange(ask: Ask): Promise<object> {
   // The account may have been made in the meantime, by a trade: then an operation that makes it cannot run any more.
   const same = `${nonce} ${keccak256(callData)}`, before = await paidFor(mine, same, Date.now() + TIME_TO_SIGN_MS);
   if (before && "factory" in before === !!factory) return before;
-  const fees = await userOpGasConfig(createPublicClient({ chain, transport: webChainRead() }), url).estimateFeesPerGas({ bundlerClient });
+  const fees = await userOpGasConfig(createPublicClient({ chain, transport: webChainRead(webRpcFor(chainId)) }), url).estimateFeesPerGas({ bundlerClient });
   const op = { sender: account.address, nonce, ...(factory && factoryData ? { factory, factoryData } : {}), callData, ...fees };
   const signature = await account.getStubSignature(op as never), sponsor = createSponsor({ url, policyId: ask.policy }), about = { chainId, entryPointAddress, context: sponsor.paymasterContext };
 

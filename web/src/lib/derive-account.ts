@@ -1,4 +1,4 @@
-import { webChainRead } from "@/lib/chain-read";
+import { webChainRead, webRpcFor } from "@/lib/chain-read";
 import { createPublicClient, http, type Address } from "viem";
 import { toAccount } from "viem/accounts";
 import { createKernelAccount } from "@zerodev/sdk";
@@ -50,9 +50,7 @@ export async function deriveKernelAccountAddress(owner: Address, chainId: number
  */
 export async function viewAccountOf(owner: Address, chainId: number, wallet: GrantPurpose) {
   const chain = chainForId(chainId);
-  // http() with no URL uses the chain's built-in default RPC — the same transport
-  // the grants route already uses for balance reads.
-  const publicClient = createPublicClient({ chain, transport: webChainRead() });
+  const publicClient = createPublicClient({ chain, transport: webChainRead(webRpcFor(chainId)) });
 
   const viewSigner = toAccount({
     address: owner,

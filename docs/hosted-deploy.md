@@ -1,4 +1,4 @@
-# Deploying hosted merrymen on Railway (testnet slice)
+# Deploying hosted merrymen on Railway
 
 The hosted stack is **three Railway pieces from one repo**:
 
@@ -55,6 +55,11 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_SESSION_SECRET` | the secret from step 2 |
 | `MERRYMEN_PUBLIC_ORIGIN` | the web service's public URL, e.g. `https://merrymen.up.railway.app` — auth binds signatures to it |
 | `PORT` | set by Railway automatically; `start:web` honours it |
+| `MERRYMEN_RPC_MAINNET` | your address for chain 4663. Unset: the chain's public one, which refuses who asks too much. A new agent's account and the way home of an owner's money are asked for once each, and a refusal there is a no to the owner |
+| `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_MERRYMEN_PRIVY_BETA` (`1`) | signing in with an email or an X account. **Read while the image is built**, as every `NEXT_PUBLIC_…`: after a change the service has to be built again, not only started |
+| `PRIVY_APP_SECRET`, `PRIVY_VERIFICATION_KEY` | the other half of it, read at run time |
+| `NEXT_PUBLIC_TRENCHER_FACTORY`, `NEXT_PUBLIC_TRENCHER_FACTORY_CODE_HASH` | the vault for new coins, read while the image is built (`docs/autonomous-trencher.md`). Without them a new permission holds no new coins |
+| `MERRYMEN_OPS_TOKEN` *(optional)* | opens `/api/ops/heartbeat` to who sends it. Without it that address answers nobody |
 | `GROQ_API_KEY` *(or `ANTHROPIC_API_KEY`)* | **the dashboard chat's brain.** Not optional if you want the chat to think — see below |
 | `MERRYMEN_BUNDLER_API_KEY` | the Pimlico key, for the withdrawal relay |
 | `MERRYMEN_WITHDRAW_SPONSOR_POLICY_ID` *(optional)* | Pimlico policy id (`sp_…`) that pays the network fee of money going home. Off without it; see step 3 |
@@ -78,6 +83,17 @@ The orchestrator injects these into each child; a tenant never sets them (they a
 | `MERRYMEN_SPONSOR_GAS` *(optional)* | `1` to pay tenants' trading gas from the house Pimlico account. Off by default. |
 | `MERRYMEN_SPONSORSHIP_POLICY_ID` *(with the above)* | Pimlico policy id (`sp_…`) — where the real spend limits live |
 | `GROQ_API_KEY` *(optional)* | strategist brain |
+| `MERRYMEN_RPC_MAINNET` | your address for chain 4663, and `MERRYMEN_RPC_MAINNET_RESERVE` for its reserves (section 5) |
+| `MERRYMEN_BRAIN_URL`, `MERRYMEN_BRAIN_TOKEN` | the Brain's private address and the word they share. Without them no agent buys a coin |
+| `TRENCHER_FACTORY_CODE_HASH` | the same hash as web's. Without it, or with another one, agents find no new coins |
+| `MERRYMEN_HOME`, `MERRYMEN_HOME_VOLUME_ID` | the volume's mount path, exactly, and the volume's own id |
+| `MERRYMEN_PERSISTENT_HOME_REQUIRED` | `1`. **On Railway the container refuses to start without it** (exit 78) |
+| `MERRYMEN_FLEET_SERVICE_ID` | this service's own id, from its settings. **Without it, or on any other service, the same refusal** |
+| `MERRYMEN_FLEET_ROLLOUT` | who may run, by address: `0x…:trade,0x…:observe`, or `none`, or `all`. **On Railway it has to be set** |
+| `MERRYMEN_ROLLOUT_NEW_TENANTS` | what an agent made from now on may do, beside such a list: `observe`, `paper`, `exits-only` or `trade`. Unset: nothing at all, and its owner waits. Nothing beside `all` or `none` |
+
+How the last six belong together, and what to do when one agent is held:
+[`fleet-resume.md`](fleet-resume.md).
 
 > The orchestrator must NOT get `MERRYMEN_SESSION_SECRET`. The web service signs nothing; its bundler key is for the withdrawal relay, which hosted owners need to take money out. It also needs its own LLM key for the dashboard chat, as above. The DEK is the one secret both hold. Children get the house keys but never the DEK / session secret / `DATABASE_URL` (the supervisor strips them at fork).
 >
@@ -281,7 +297,7 @@ that anybody can read, and the web service needs nothing set for it.
 | Var | Service | Default | What it does |
 |---|---|---|---|
 | `MERRYMEN_PROVING` | orchestrator | off | `1` starts it |
-| `MERRYMEN_PROVING_RPC` | orchestrator | a free public address | where it reads the chain. Not the agents' address: its questions would count against theirs |
+| `MERRYMEN_PROVING_RPC` | orchestrator | a free public address | where it reads the chain. Not the agents' address: its questions would count against theirs. It has to answer for blocks of the last weeks: the chain's own public address does not, and with it the first look never comes |
 
 ### The three records (off by default)
 

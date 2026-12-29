@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { translateQuery, wrapSqlite, type Db, type RunResult } from "./db";
-import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant } from "./ledger-mirror";
+import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTalk, mirrorTenant } from "./ledger-mirror";
 
 const TRADES =
   "CREATE TABLE trades (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT, kind TEXT, target TEXT," +
@@ -478,6 +478,20 @@ describe("the mirror's log line", () => {
     assert.equal(mirrorCountsLine("t1", { copied: { trades: 0, events: 0 } }), "ledger mirror: t1 idle");
     // The STALLED line is printed separately; "idle" beside it would be false.
     assert.equal(mirrorCountsLine("t1", { copied: { trades: 0 }, failed: { events: "boom" } }), null);
+  });
+
+  it("rows that arrive are added up and said once a minute; whatever is odd is said at once, and nothing is lost", () => {
+    const say = mirrorTalk(60_000);
+    assert.match(say("t1", { copied: { trades: 1, equity: 2 } }, 0)!, /\+3 rows \(trades 1, equity 2\)/, "the first copy is heard");
+    for (let s = 5; s < 60; s += 5) assert.equal(say("t1", { copied: { trades: 0, equity: 2 } }, s * 1000), null);
+    assert.match(say("t2", { copied: { trades: 4 } }, 30_000)!, /t2 \+4 rows/, "each tenant has a minute of its own");
+    assert.match(say("t1", { copied: { trades: 1 } }, 60_000)!, /\+23 rows \(trades 1, equity 22\)/, "eleven quiet copies and this one");
+    assert.equal(say("t1", { copied: { trades: 1 } }, 61_000), null);
+    assert.match(say("t1", { copied: { trades: 0, trades_already_mirrored: 5 } }, 62_000)!, /\+1 rows \(trades 1\) · skipped 5 already mirrored/);
+    assert.equal(say("t1", { copied: { trades: 2 } }, 63_000), null);
+    assert.match(say("t1", { copied: { trades: 0 }, failed: { events: "boom" } }, 64_000)!, /\+2 rows/, "the rows before a failure are said beside it");
+    assert.equal(say("t1", { copied: { trades: 0 }, failed: { events: "boom" } }, 65_000), null, "the STALLED line stands alone");
+    assert.equal(say("t1", { copied: { trades: 0 } }, 125_000), "ledger mirror: t1 idle");
   });
 
   it("read off a real rewind, the headline is the two rows that arrived", async () => {

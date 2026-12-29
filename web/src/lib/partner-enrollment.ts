@@ -201,8 +201,8 @@ export function createPartnerEnrollmentService(overrides: Partial<PartnerEnrollm
   const identities = async () => overrides.identities ?? (await import("../../../worker/src/identity-store")).getIdentityStore();
   const derive = overrides.derive ?? (async (owner, chain) => (await import("./derive-account")).deriveKernelAccountAddress(owner, chain, "spot"));
   const classVault = overrides.classVault ?? (async (factory: Address, account: Address, chain: number) => {
-    const [{ createPublicClient }, { chainForId, resolveClassVault }, { webChainRead }] = await Promise.all([import("viem"), import("@merrymen/core"), import("./chain-read")]);
-    return resolveClassVault(createPublicClient({ chain: chainForId(chain), transport: webChainRead() }), factory, account);
+    const [{ createPublicClient }, { chainForId, resolveClassVault }, { webChainRead, webRpcFor }] = await Promise.all([import("viem"), import("@merrymen/core"), import("./chain-read")]);
+    return resolveClassVault(createPublicClient({ chain: chainForId(chain), transport: webChainRead(webRpcFor(chain)) }), factory, account);
   });
 
   return {

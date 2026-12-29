@@ -40,7 +40,7 @@ import { handoffRecoveryReplyOffset, recoveryReplyPrivacyAllowsFork } from "./re
 import { readRiskPeriod, RISK_PERIOD_SCHEMA } from "./risk-period";
 import { DatabaseSync } from "node:sqlite";
 import { wrapSqlite } from "./db";
-import { restorePaperCheckpoint, recordPaperRecoveryHealth } from "./paper-checkpoint";
+import { ensurePaperCheckpointSchema, restorePaperCheckpoint, recordPaperRecoveryHealth } from "./paper-checkpoint";
 import { FLEET_RECOVERY_SCHEMA, recordFleetRecoveryHold, recordFleetSourceVerified, readFleetRecoveryHold, readFleetCommandRefusal, readFleetCommandBoundary, withFleetRecoveryLock, type RecoveryCause } from "./fleet-recovery";
 import { AUTONOMY_HOLDS_SQL, AUTONOMY_TRADE_FUNNEL_SQL, FLEET_RAILS_SQL, autonomyLines, fleetRails, foldFunnel, railsLine, type AgentRailRow, type FleetRails } from "./autonomy-funnel";
 import { guardStdio, lineRedactor } from "./redact-stdio";
@@ -182,7 +182,7 @@ import { scanFleetCapital } from "./chain-capital";
 import { getFollowStore, MAX_FOLLOWS } from "./follow-store";
 import { BookMarks, OWNER_NEWS_DDL, OwnerLanes, tellOwner } from "./ledger-copies";
 import { LEDGER_NEWS, NEWS_EVERY_MS } from "./ledger-news";
-import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant, openChildLedger } from "./ledger-mirror";
+import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTalk, mirrorTenant, openChildLedger } from "./ledger-mirror";
 import { LedgerNotContinuous, assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
 import { LEDGER_IMPORT_PENDING_FILE, refusedWhy, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed, type LedgerRefusal } from "./ledger-import";
 import {
@@ -12774,6 +12774,9 @@ const fleetCosts = new FleetCosts(meterPosition(), (line) => log(line));
 /** Where buys are lost, every agent and the fleet (buy-day.ts). */
 const fleetBuys = new FleetBuys((line) => log(line));
 
+/** What the copying of each agent's book brought, said once a minute. */
+const copiedLine = mirrorTalk();
+
 /**
  * COPY ONE RUNNING WORKER'S BOOK, on the round or on its word. The caller has
  * seen its lease; the copy asks for it again. True when the shared side holds
@@ -12855,7 +12858,7 @@ async function copyBook(tenant: string, worker: Child, shared: Db): Promise<bool
     }
     // What arrived, and apart from it what was deliberately not copied; see
     // mirrorCountsLine for why the two are never summed.
-    const counts = mirrorCountsLine(tenant, r);
+    const counts = copiedLine(tenant, r);
     if (counts) log(counts);
     if (mark !== null && told && !r.failed && !r.hasMore) copiedBooks.set(tenant, { worker, shared, mark, at: Date.now() - Math.random() * COPY_ANYWAY_MS / 2 });
   } catch (e) {
@@ -12919,7 +12922,9 @@ async function mirrorLedgers(): Promise<void> {
   // Held tenants count: their Telegram is published below, and a fleet whose
   // only tenants are held would otherwise never show their link codes, or
   // promote a chat linked through a hold process.
-  if ((!url && !liveMirrorStoreForTest) || (children.size === 0 && holders.size === 0)) return;
+  // The first round goes through with nobody running: on a new database it makes the tables, without which no first
+  // tenant can be proved new, and so none would ever run (new-tenant-admission.ts).
+  if ((!url && !liveMirrorStoreForTest) || (planned && children.size === 0 && holders.size === 0)) return;
   let shared;
   // Null unless the group-memory schema is in place and the DEK is present.
   let tgGroupsDekThisPass: Buffer | null = null;
@@ -12962,6 +12967,7 @@ async function mirrorLedgers(): Promise<void> {
         /* already there */
       }
       await shared.exec(translateSchema(OWNER_NEWS_DDL));
+      await ensurePaperCheckpointSchema(shared);
       planned = { shared, at: Date.now(), groups: false, memory: false };
     }
     const plan = planned; // a copy that meets a fault meanwhile takes `planned` away

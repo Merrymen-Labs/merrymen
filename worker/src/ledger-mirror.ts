@@ -369,6 +369,24 @@ export function mirrorCountsLine(tenant: string, r: Pick<MirrorReport, "copied" 
 }
 
 /**
+ * THE SAME LINE, ONCE A MINUTE FOR EACH TENANT. Rows that simply arrived are
+ * added up until then: a line for every copy was a quarter of the whole log,
+ * and whoever reads a log is shown its last five hundred lines. Whatever was
+ * refused, kept back or failed is said at once, with all that was saved up.
+ */
+export function mirrorTalk(everyMs = 60_000): (tenant: string, r: Pick<MirrorReport, "copied" | "failed">, nowMs?: number) => string | null {
+  const saved = new Map<string, { copied: Record<string, number>; saidAt: number }>();
+  const plain = (k: string) => !k.endsWith(NOT_COPIED) && !NOT_COPIED_FOR_CAUSE.some((suffix) => k.endsWith(suffix));
+  return (tenant, r, nowMs = Date.now()) => {
+    const had = saved.get(tenant), copied = { ...had?.copied };
+    for (const [k, v] of Object.entries(r.copied)) copied[k] = (copied[k] ?? 0) + v;
+    const now = !had || !!r.failed || Object.entries(r.copied).some(([k, v]) => v > 0 && !plain(k)) || nowMs - had.saidAt >= everyMs;
+    saved.set(tenant, now ? { copied: {}, saidAt: nowMs } : { copied, saidAt: had.saidAt });
+    return now ? mirrorCountsLine(tenant, { copied, ...(r.failed ? { failed: r.failed } : {}) }) : null;
+  };
+}
+
+/**
  * Open a child's ledger READ-ONLY. Its worker is running and writing to it.
  *
  * RETURNS A HANDLE THE CALLER MUST CLOSE. It used to return a bare Db, which

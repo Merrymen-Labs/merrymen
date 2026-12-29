@@ -103,6 +103,18 @@ test("a database that is away is said to be away at once, and the last good word
   assert.doesNotMatch(text, /10\.0|ECONN/);
 });
 
+test("a server that can let nobody in is not well, though everything else is", async () => {
+  const secret = process.env.MERRYMEN_SESSION_SECRET;
+  try {
+    for (const none of [undefined, "too short"]) {
+      if (none === undefined) delete process.env.MERRYMEN_SESSION_SECRET; else process.env.MERRYMEN_SESSION_SECRET = none;
+      const { status, body } = await ask();
+      assert.deepEqual([status, body], [503, { ...WELL, ok: false, signIn: false }]);
+    }
+  } finally { process.env.MERRYMEN_SESSION_SECRET = secret; }
+  assert.deepEqual((await ask()).body, WELL);
+});
+
 test("a thousand who ask at once are one question to the database", async (t) => {
   const real = DatabaseSync.prototype.prepare;
   let asked = 0;

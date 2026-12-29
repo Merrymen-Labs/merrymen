@@ -17,7 +17,7 @@ import { createKernelAccount } from "@zerodev/sdk";
 import { KERNEL_V3_3, getEntryPoint } from "@zerodev/sdk/constants";
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator";
 import { chainForId } from "@merrymen/core";
-import { webChainRead } from "./chain-read";
+import { webChainRead, webRpcFor } from "./chain-read";
 import { deriveKernelAccountAddress } from "./derive-account";
 
 const OWNER = "0x1111111111111111111111111111111111111111" as const;
@@ -26,10 +26,13 @@ const META_FACTORY = parseAbi(["function deployWithFactory(address factory, byte
 
 /** Every getSenderAddress init code asked about, in order. */
 const asked: Hex[] = [];
+/** The address of every request. */
+const went: string[] = [];
 const realFetch = globalThis.fetch;
 
 before(() => {
-  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    went.push(String(url));
     const body = JSON.parse(String(init?.body)) as unknown;
     const answer = (req: { id: number; method: string; params?: Array<{ data?: Hex }> }) => {
       if (req.method === "eth_chainId") return { jsonrpc: "2.0", id: req.id, result: "0x1237" };
@@ -88,4 +91,19 @@ it("Perps is the same owner at index 1: another address, and nothing else in the
   assert.equal(perpsData, spotData, "the same owner validator: only the index moves the address");
   assert.equal(BigInt(spotSalt), 0n);
   assert.equal(BigInt(perpsSalt), 1n);
+});
+
+it("an account is asked for at the address this service was given, and at the chain's public one only without", async () => {
+  const before = process.env.MERRYMEN_RPC_MAINNET;
+  try {
+    process.env.MERRYMEN_RPC_MAINNET = "https://rpc.example/v2/made-up"; went.length = 0;
+    assert.ok((await deriveKernelAccountAddress(OWNER, 4663, "spot")).ok);
+    assert.deepEqual([...new Set(went)], ["https://rpc.example/v2/made-up"]);
+    assert.equal(webRpcFor(1), undefined, "and never another chain's");
+    process.env.MERRYMEN_RPC_MAINNET = " "; went.length = 0;
+    assert.ok((await deriveKernelAccountAddress(OWNER, 4663, "spot")).ok);
+    assert.deepEqual([...new Set(went)], [new URL(chainForId(4663).rpcUrls.default.http[0]!).href]);
+  } finally {
+    if (before === undefined) delete process.env.MERRYMEN_RPC_MAINNET; else process.env.MERRYMEN_RPC_MAINNET = before;
+  }
 });

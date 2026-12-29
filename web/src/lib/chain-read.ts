@@ -34,6 +34,15 @@
  */
 import { http, type Transport } from "viem";
 
+/**
+ * The address this service was given for a chain, or none: then the chain's own public one, which refuses everybody
+ * now and then. For what an owner waits for once and cannot ask in parts: a new agent's account, a way home.
+ */
+export function webRpcFor(chainId: number): string | undefined {
+  const given = chainId === 4663 ? process.env.MERRYMEN_RPC_MAINNET : chainId === 46630 ? process.env.MERRYMEN_RPC_TESTNET : undefined;
+  return given?.trim() || undefined;
+}
+
 /** Twenty logical calls in one request. A batch fails as a unit, so it stays small. */
 const BATCH_SIZE = 20;
 /** How long to hold a request open for others to join it. */

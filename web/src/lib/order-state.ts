@@ -470,6 +470,13 @@ export function hostedOrderReply(
   };
 }
 
+/** The store did not say who the owner's agent is. That is no sign-in that ended, and the first two say what did not happen. */
+export const AGENT_UNREAD = {
+  order: "Your agent could not be read just now. Nothing was queued. Try again in a minute.",
+  reset: "Your agent could not be read just now. Nothing was reset. Try again in a minute.",
+  look: "Your agent could not be read just now. Try again in a minute.",
+} as const;
+
 /** A ledger that could not be read, as GET answers it. */
 export const LEDGER_UNREADABLE = { status: 503, body: { error: "the ledger could not be read" } } as const;
 

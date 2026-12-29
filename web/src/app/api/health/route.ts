@@ -13,6 +13,7 @@
  * build out for as long as the agents are quiet. /api/version is the one for it.
  */
 import { NextResponse } from "next/server";
+import { isHostedMode, sessionSecret } from "@merrymen/core";
 import { beginTheList } from "@/lib/begin-list";
 import { healthOf, readHealth, type HealthRead } from "@/lib/health";
 import { withReadDb } from "@/lib/ledger";
@@ -39,6 +40,8 @@ export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   beginTheList();
-  const said = healthOf((await health.get()).value, Math.floor(Date.now() / 1000));
+  const read = healthOf((await health.get()).value, Math.floor(Date.now() / 1000));
+  // Without its secret a hosted server lets nobody in, while every page and the database answer as ever: only this says so.
+  const said = isHostedMode() && !sessionSecret() ? { ...read, ok: false, signIn: false } : read;
   return NextResponse.json(said, { status: said.ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

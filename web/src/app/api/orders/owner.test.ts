@@ -100,6 +100,25 @@ describe("POST /api/orders", () => {
     assert.equal((await place(null, TENANT)).status, 401, "signed out is still signed out");
   });
 
+  it("signed in while the store does not answer: that is said, and never that nobody is signed in", async () => {
+    process.env.MERRYMEN_HOSTED = "1";
+    const store = getGrantStore("spot"), get = store.get;
+    store.get = async () => { throw new Error("read ECONNRESET"); };
+    try {
+      const own = await place(TENANT, TENANT);
+      assert.equal(own.status, 503);
+      assert.match(own.error, /could not be read just now\. Nothing was queued/);
+      const open = await GET(new Request("https://app.example.test/api/orders", { headers: { cookie: `mm_session=${mintSession(TENANT)}` } }));
+      assert.equal(open.status, 503);
+      assert.equal((await place(null, TENANT)).status, 401);
+      const { POST: reset } = await import("../paper-reset/route");
+      const again = (cookie: Record<string, string>) => reset(new Request("https://app.example.test/api/paper-reset", { method: "POST", headers: cookie }));
+      const held = await again({ cookie: `mm_session=${mintSession(TENANT)}` });
+      assert.equal(held.status, 503); assert.match((await held.json() as { error: string }).error, /could not be read just now\. Nothing was reset/);
+      assert.equal((await again({})).status, 401);
+    } finally { store.get = get; }
+  });
+
   it("self-hosted there is no sign-in to hold it against, and the order is queued", async () => {
     writeFileSync(path.join(dir, "grant.json"), JSON.stringify({ smartAccount: "0x00000000000000000000000000000000000000a1" }));
     const res = await place(null, TENANT);
